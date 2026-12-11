@@ -58,17 +58,14 @@ class AqsatiViewModel(private val dao: AqsatiDao) : ViewModel() {
         val remaining = (total - downPaymentPiasters).coerceAtLeast(0)
         if (downPaymentPiasters < 0 || downPaymentPiasters > total) return
         viewModelScope.launch {
-            val contractId = dao.addContract(ContractEntity(
+            val contract = ContractEntity(
                 customerId = customerId, productName = productName.trim(),
                 cashPricePiasters = cashPricePiasters, increasePercent = increasePercent,
                 downPaymentPiasters = downPaymentPiasters, totalInstallmentPiasters = total,
                 purchaseCostPiasters = purchaseCostPiasters, installmentCount = installmentCount,
                 firstDueAt = firstDueAt, scheduleType = scheduleType,
                 productPhotoUri = photoUri, notes = notes
-            ))
-            if (downPaymentPiasters > 0) dao.addCashEntry(CashEntryEntity(
-                title = "مقدم عملية تقسيط #$contractId", amountPiasters = downPaymentPiasters, direction = "IN"
-            ))
+            )
             val base = remaining / installmentCount
             val remainder = remaining % installmentCount
             val calendar = Calendar.getInstance().apply { timeInMillis = firstDueAt }
@@ -78,12 +75,15 @@ class AqsatiViewModel(private val dao: AqsatiDao) : ViewModel() {
                     else calendar.add(Calendar.MONTH, 1)
                 }
                 InstallmentEntity(
-                    contractId = contractId,
+                    contractId = 0,
                     amountPiasters = base + if (index == installmentCount - 1) remainder else 0,
                     dueAt = calendar.timeInMillis
                 )
             }
-            if (schedule.isNotEmpty()) dao.addInstallments(schedule)
+            val downEntry = if (downPaymentPiasters > 0) CashEntryEntity(
+                title = "مقدم عملية تقسيط", amountPiasters = downPaymentPiasters, direction = "IN"
+            ) else null
+            dao.addContractWithSchedule(contract, schedule, downEntry)
         }
     }
 
