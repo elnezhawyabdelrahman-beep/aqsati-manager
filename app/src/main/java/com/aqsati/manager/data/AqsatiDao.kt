@@ -42,7 +42,7 @@ interface AqsatiDao {
     @Query("SELECT COALESCE(SUM(totalInstallmentPiasters), 0) FROM contracts")
     fun observeInstallmentSalesPiasters(): Flow<Long>
 
-    @Query("SELECT COALESCE(SUM(totalInstallmentPiasters - downPaymentPiasters), 0) FROM contracts")
+    @Query("SELECT COALESCE(SUM(amountPiasters - paidPiasters), 0) FROM installments")
     fun observeContractBalancesPiasters(): Flow<Long>
 
     @Query("SELECT COALESCE(SUM(paidPiasters), 0) FROM installments")
@@ -63,7 +63,7 @@ interface AqsatiDao {
     @Query("SELECT COALESCE(SUM(amountPiasters), 0) FROM expenses")
     fun observeExpensesPiasters(): Flow<Long>
 
-    @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'IN'), 0) + COALESCE((SELECT SUM(downPaymentPiasters) FROM contracts), 0) + COALESCE((SELECT SUM(amountPiasters) FROM payments), 0)")
+    @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'IN'), 0) + COALESCE((SELECT SUM(amountPiasters) FROM payments), 0)")
     fun observeCashInPiasters(): Flow<Long>
 
     @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'OUT'), 0) + COALESCE((SELECT SUM(amountPiasters) FROM expenses), 0)")
