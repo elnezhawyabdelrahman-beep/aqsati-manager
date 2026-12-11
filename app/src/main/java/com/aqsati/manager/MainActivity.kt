@@ -28,6 +28,7 @@ import com.aqsati.manager.ui.AqsatiViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,6 +76,7 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
     var showAddContract by remember { mutableStateOf(false) }
     var showAddExpense by remember { mutableStateOf(false) }
     var selectedLanguage by remember { mutableStateOf("ar") }
+    var assistantOpen by remember { mutableStateOf(false) }
     val customers by vm.customers.collectAsState()
     val installments by vm.installments.collectAsState()
     val contracts by vm.contracts.collectAsState()
@@ -93,8 +95,10 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
     val isArabic = selectedLanguage != "en"
     val isSmall = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 700
 
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    LaunchedEffect(drawerOpen) { if (drawerOpen) drawerState.open() else drawerState.close() }
     ModalNavigationDrawer(
-        drawerState = rememberDrawerState(if (drawerOpen) DrawerValue.Open else DrawerValue.Closed),
+        drawerState = drawerState,
         gesturesEnabled = isSmall,
         drawerContent = {
             ModalDrawerSheet {
@@ -120,11 +124,14 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                 )
             },
             floatingActionButton = {
-                when (page) {
-                    Page.CUSTOMERS -> FloatingActionButton(onClick = { showAddCustomer = true }) { Icon(Icons.Rounded.Add, "إضافة عميل") }
-                    Page.CONTRACTS -> FloatingActionButton(onClick = { showAddContract = true }) { Icon(Icons.Rounded.Add, "عملية جديدة") }
-                    Page.EXPENSES -> FloatingActionButton(onClick = { showAddExpense = true }) { Icon(Icons.Rounded.Add, "مصروف جديد") }
-                    else -> {}
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    when (page) {
+                        Page.CUSTOMERS -> FloatingActionButton(onClick = { showAddCustomer = true }) { Icon(Icons.Rounded.Add, "إضافة عميل") }
+                        Page.CONTRACTS -> FloatingActionButton(onClick = { showAddContract = true }) { Icon(Icons.Rounded.Add, "عملية جديدة") }
+                        Page.EXPENSES -> FloatingActionButton(onClick = { showAddExpense = true }) { Icon(Icons.Rounded.Add, "مصروف جديد") }
+                        else -> {}
+                    }
+                    AssistantBubble(onClick = { assistantOpen = true })
                 }
             }
         ) { padding ->
@@ -173,6 +180,7 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                 showAddContract = false
             })
     }
+    if (assistantOpen) AssistantDialog(onDismiss = { assistantOpen = false })
     if (showAddExpense) AddExpenseDialog(
         onDismiss = { showAddExpense = false },
         onSave = { title, amount, category ->
@@ -529,3 +537,47 @@ private fun parseMoney(value: String): Long {
 }
 private fun money(piasters: Long): String = "%,.2f ج.م".format(Locale.US, piasters / 100.0)
 private fun date(time: Long): String = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(time))
+
+@Composable
+private fun AssistantBubble(onClick: () -> Unit) {
+    var label by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        val phrase = "المساعد الذكي"
+        while (true) {
+            label = ""
+            phrase.forEach { char -> label += char; delay(85) }
+            delay(3000)
+            while (label.isNotEmpty()) { label = label.dropLast(1); delay(55) }
+            delay(1000)
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (label.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp), shadowElevation = 3.dp) {
+            Text(label, Modifier.padding(horizontal = 10.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
+        }
+        FloatingActionButton(onClick = onClick, containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White, modifier = Modifier.size(54.dp)) {
+            Text("🤖", style = MaterialTheme.typography.titleLarge)
+        }
+    }
+}
+
+@Composable
+private fun AssistantDialog(onDismiss: () -> Unit) {
+    var command by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf("اكتب أمرك هنا. المساعد المحلي قيد التوسيع، ولن ينفذ أي عملية مالية دون تأكيد.") }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("المساعد الذكي") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(answer)
+            OutlinedTextField(command, { command = it }, label = { Text("اكتب أمرك باللهجة المصرية أو الفصحى") })
+        }
+    }, confirmButton = {
+        Button(onClick = {
+            answer = when {
+                command.contains("العملاء") -> "افتح قسم العملاء لعرض قائمة العملاء المسجلين."
+                command.contains("الأقساط") -> "افتح قسم الأقساط والتحصيلات لمراجعة جدول الاستحقاق."
+                command.contains("مصروف") -> "افتح قسم المصروفات لتسجيل المصروفات."
+                else -> "فهمت طلبك مبدئياً، لكن تنفيذ الأوامر المالية والمحادثة الصوتية لم يكتمل بعد."
+            }
+        }) { Text("إرسال") }
+    }, dismissButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } })
+}
