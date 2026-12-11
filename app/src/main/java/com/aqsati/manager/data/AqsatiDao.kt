@@ -182,6 +182,9 @@ interface AqsatiDao {
     @Query("SELECT * FROM installments WHERE id = :id LIMIT 1")
     suspend fun getInstallment(id: Long): InstallmentEntity?
 
+    @Query("UPDATE installments SET dueAt = :newDueAt WHERE id = :id AND paidPiasters < amountPiasters")
+    suspend fun updateInstallmentDueDate(id: Long, newDueAt: Long): Int
+
     @Query("SELECT COUNT(*) FROM installments WHERE contractId = :contractId AND paidPiasters < amountPiasters")
     suspend fun countUnpaidInstallments(contractId: Long): Int
 
