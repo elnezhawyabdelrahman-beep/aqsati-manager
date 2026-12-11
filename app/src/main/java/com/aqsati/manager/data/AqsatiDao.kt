@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -11,20 +12,68 @@ interface AqsatiDao {
     @Query("SELECT * FROM customers ORDER BY fullName COLLATE NOCASE")
     fun observeCustomers(): Flow<List<CustomerEntity>>
 
+    @Query("SELECT * FROM customers WHERE id = :id LIMIT 1")
+    fun observeCustomer(id: Long): Flow<CustomerEntity?>
+
     @Query("SELECT COUNT(*) FROM customers")
     fun observeCustomerCount(): Flow<Int>
+
+    @Query("SELECT COUNT(DISTINCT customerId) FROM contracts WHERE status = 'ACTIVE'")
+    fun observeActiveCustomerCount(): Flow<Int>
+
+    @Query("SELECT COUNT(DISTINCT c.customerId) FROM contracts c INNER JOIN installments i ON i.contractId = c.id WHERE i.paidPiasters < i.amountPiasters AND i.dueAt < :now")
+    fun observeOverdueCustomerCount(now: Long): Flow<Int>
 
     @Query("SELECT * FROM contracts ORDER BY createdAt DESC")
     fun observeContracts(): Flow<List<ContractEntity>>
 
+    @Query("SELECT * FROM contracts WHERE customerId = :customerId ORDER BY createdAt DESC")
+    fun observeCustomerContracts(customerId: Long): Flow<List<ContractEntity>>
+
     @Query("SELECT * FROM installments ORDER BY dueAt")
     fun observeInstallments(): Flow<List<InstallmentEntity>>
+
+    @Query("SELECT * FROM installments WHERE contractId = :contractId ORDER BY dueAt")
+    fun observeContractInstallments(contractId: Long): Flow<List<InstallmentEntity>>
 
     @Query("SELECT COALESCE(SUM(amountPiasters), 0) FROM payments")
     fun observeCollectedPiasters(): Flow<Long>
 
+    @Query("SELECT COALESCE(SUM(totalInstallmentPiasters), 0) FROM contracts")
+    fun observeInstallmentSalesPiasters(): Flow<Long>
+
     @Query("SELECT COALESCE(SUM(totalInstallmentPiasters - downPaymentPiasters), 0) FROM contracts")
     fun observeContractBalancesPiasters(): Flow<Long>
+
+    @Query("SELECT COALESCE(SUM(paidPiasters), 0) FROM installments")
+    fun observePaidInstallmentsPiasters(): Flow<Long>
+
+    @Query("SELECT COUNT(*) FROM installments WHERE paidPiasters >= amountPiasters")
+    fun observeCompletedInstallmentCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM installments WHERE paidPiasters < amountPiasters")
+    fun observeRemainingInstallmentCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM contracts WHERE status = 'ACTIVE'")
+    fun observeActiveContractCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM contracts WHERE status = 'COMPLETED'")
+    fun observeCompletedContractCount(): Flow<Int>
+
+    @Query("SELECT COALESCE(SUM(amountPiasters), 0) FROM expenses")
+    fun observeExpensesPiasters(): Flow<Long>
+
+    @Query("SELECT COALESCE(SUM(amountPiasters), 0) FROM cash_entries WHERE direction = 'IN'")
+    fun observeCashInPiasters(): Flow<Long>
+
+    @Query("SELECT COALESCE(SUM(amountPiasters), 0) FROM cash_entries WHERE direction = 'OUT'")
+    fun observeCashOutPiasters(): Flow<Long>
+
+    @Query("SELECT * FROM expenses ORDER BY createdAt DESC")
+    fun observeExpenses(): Flow<List<ExpenseEntity>>
+
+    @Query("SELECT * FROM payments ORDER BY paidAt DESC")
+    fun observePayments(): Flow<List<PaymentEntity>>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun addCustomer(customer: CustomerEntity): Long
@@ -37,4 +86,28 @@ interface AqsatiDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun addPayment(payment: PaymentEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun addExpense(expense: ExpenseEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun addCashEntry(entry: CashEntryEntity): Long
+
+    @Query("UPDATE customers SET fullName = :name, phone = :phone, address = :address, nationalId = :nationalId, notes = :notes, photoUri = :photoUri WHERE id = :id")
+    suspend fun updateCustomer(id: Long, name: String, phone: String?, address: String?, nationalId: String?, notes: String?, photoUri: String?)
+
+    @Query("UPDATE installments SET paidPiasters = paidPiasters + :amount, status = CASE WHEN paidPiasters + :amount >= amountPiasters THEN 'PAID' ELSE 'PARTIAL' END WHERE id = :id AND paidPiasters + :amount <= amountPiasters")
+    suspend fun applyPaymentToInstallment(id: Long, amount: Long): Int
+
+    @Query("SELECT * FROM installments WHERE id = :id LIMIT 1")
+    suspend fun getInstallment(id: Long): InstallmentEntity?
+
+    @Transaction
+    suspend fun recordPayment(installmentId: Long, amountPiasters: Long, note: String?): Long {
+        require(amountPiasters > 0) { "Payment must be positive" }
+        val installment = getInstallment(installmentId) ?: error("Installment not found")
+        require(amountPiasters <= installment.amountPiasters - installment.paidPiasters) { "Payment exceeds remaining amount" }
+        check(applyPaymentToInstallment(installmentId, amountPiasters) == 1) { "Payment could not be applied" }
+        return addPayment(PaymentEntity(installmentId = installmentId, amountPiasters = amountPiasters, note = note))
+    }
 }
