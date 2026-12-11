@@ -402,6 +402,35 @@ interface AqsatiDao {
         return contractId
     }
 
+    /** Allocate one received amount to a contract, FIFO by default or to one selected installment. */
+    @Transaction
+    suspend fun recordContractPayment(contractId: Long, amountPiasters: Long, selectedInstallmentId: Long?, note: String?): String {
+        require(amountPiasters > 0L) { "يجب أن يكون مبلغ التحصيل أكبر من صفر." }
+        val contract = getContract(contractId) ?: error("العملية غير موجودة.")
+        require(contract.status == "ACTIVE") { "لا يمكن التحصيل على عملية غير نشطة." }
+        val openRows = getContractInstallmentsOnce(contractId).filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters }.sortedWith(compareBy<InstallmentEntity> { it.dueAt }.thenBy { it.id })
+        require(openRows.isNotEmpty()) { "لا توجد أقساط متبقية لهذه العملية." }
+        val totalOutstanding = openRows.sumOf { it.amountPiasters - it.paidPiasters }
+        require(amountPiasters <= totalOutstanding) { "المبلغ أكبر من إجمالي المتبقي للعملية." }
+        val targets = if (selectedInstallmentId == null) openRows else {
+            val selected = openRows.firstOrNull { it.id == selectedInstallmentId } ?: error("القسط المحدد غير متاح أو مكتمل.")
+            require(amountPiasters <= selected.amountPiasters - selected.paidPiasters) { "المبلغ أكبر من متبقي القسط المحدد." }
+            listOf(selected)
+        }
+        var left = amountPiasters
+        val allocations = mutableListOf<String>()
+        for (row in targets) {
+            if (left == 0L) break
+            val applied = minOf(left, row.amountPiasters - row.paidPiasters)
+            check(applyPaymentToInstallment(row.id, applied) == 1) { "تعذر تحديث القسط." }
+            addPayment(PaymentEntity(installmentId = row.id, amountPiasters = applied, note = note?.trim()?.ifBlank { null } ?: "تحصيل للعملية #" + contractId))
+            allocations += "القسط #" + row.id + ": " + (applied / 100.0) + " ج.م"
+            left -= applied
+        }
+        check(left == 0L) { "تعذر توزيع كامل مبلغ التحصيل." }
+        if (countUnpaidInstallments(contractId) == 0) updateContractStatus(contractId, "COMPLETED")
+        return allocations.joinToString(" • ")
+    }
     @Transaction
     suspend fun recordPayment(installmentId: Long, amountPiasters: Long, note: String?): Long {
         require(amountPiasters > 0) { "Payment must be positive" }
