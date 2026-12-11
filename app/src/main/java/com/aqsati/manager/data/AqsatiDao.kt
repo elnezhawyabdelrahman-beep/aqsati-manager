@@ -99,6 +99,80 @@ interface AqsatiDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun addCashEntry(entry: CashEntryEntity): Long
 
+    @Query("SELECT * FROM customers ORDER BY id")
+    suspend fun backupCustomers(): List<CustomerEntity>
+
+    @Query("SELECT * FROM contracts ORDER BY id")
+    suspend fun backupContracts(): List<ContractEntity>
+
+    @Query("SELECT * FROM installments ORDER BY id")
+    suspend fun backupInstallments(): List<InstallmentEntity>
+
+    @Query("SELECT * FROM payments ORDER BY id")
+    suspend fun backupPayments(): List<PaymentEntity>
+
+    @Query("SELECT * FROM expenses ORDER BY id")
+    suspend fun backupExpenses(): List<ExpenseEntity>
+
+    @Query("SELECT * FROM cash_entries ORDER BY id")
+    suspend fun backupCashEntries(): List<CashEntryEntity>
+
+    @Query("DELETE FROM payments")
+    suspend fun clearPayments()
+
+    @Query("DELETE FROM installments")
+    suspend fun clearInstallments()
+
+    @Query("DELETE FROM contracts")
+    suspend fun clearContracts()
+
+    @Query("DELETE FROM customers")
+    suspend fun clearCustomers()
+
+    @Query("DELETE FROM expenses")
+    suspend fun clearExpenses()
+
+    @Query("DELETE FROM cash_entries")
+    suspend fun clearCashEntries()
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun restoreCustomers(items: List<CustomerEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun restoreContracts(items: List<ContractEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun restoreInstallments(items: List<InstallmentEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun restorePayments(items: List<PaymentEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun restoreExpenses(items: List<ExpenseEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun restoreCashEntries(items: List<CashEntryEntity>)
+
+    @Transaction
+    suspend fun replaceAllData(
+        customers: List<CustomerEntity>, contracts: List<ContractEntity>,
+        installments: List<InstallmentEntity>, payments: List<PaymentEntity>,
+        expenses: List<ExpenseEntity>, cashEntries: List<CashEntryEntity>
+    ) {
+        clearPayments()
+        clearInstallments()
+        clearContracts()
+        clearCustomers()
+        clearExpenses()
+        clearCashEntries()
+        if (customers.isNotEmpty()) restoreCustomers(customers)
+        if (contracts.isNotEmpty()) restoreContracts(contracts)
+        if (installments.isNotEmpty()) restoreInstallments(installments)
+        if (payments.isNotEmpty()) restorePayments(payments)
+        if (expenses.isNotEmpty()) restoreExpenses(expenses)
+        if (cashEntries.isNotEmpty()) restoreCashEntries(cashEntries)
+    }
+
     @Query("UPDATE customers SET fullName = :name, phone = :phone, address = :address, nationalId = :nationalId, notes = :notes, photoUri = :photoUri WHERE id = :id")
     suspend fun updateCustomer(id: Long, name: String, phone: String?, address: String?, nationalId: String?, notes: String?, photoUri: String?)
 
