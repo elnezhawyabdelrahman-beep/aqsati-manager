@@ -23,6 +23,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     val contracts = dao.observeContracts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val installments = dao.observeInstallments().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val payments = dao.observePayments().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val payments = dao.observePayments().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val collected = dao.observeCollectedPiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val balances = dao.observeContractBalancesPiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val sales = dao.observeInstallmentSalesPiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
@@ -38,6 +39,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
 
     fun observeCustomer(id: Long) = dao.observeCustomer(id)
     fun observeCustomerContracts(id: Long) = dao.observeCustomerContracts(id)
+    fun observeContractInstallments(id: Long) = dao.observeContractInstallments(id)
     fun observeContractInstallments(id: Long) = dao.observeContractInstallments(id)
 
     fun addCustomer(name: String, phone: String = "", address: String = "", nationalId: String = "", notes: String = "", photoUri: String? = null, onResult: (Result<Long>) -> Unit = {}) {
