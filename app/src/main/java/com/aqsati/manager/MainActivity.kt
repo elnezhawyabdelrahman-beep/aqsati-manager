@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val vm: AqsatiViewModel = viewModel(factory = factory)
-            AqsatiTheme { AqsatiApp(vm, OwnerVault(applicationContext)) }
+            AqsatiTheme { AqsatiApp(vm) }
         }
     }
 }
@@ -95,7 +95,6 @@ private enum class Page(val title: String) {
     INSTALLMENTS("الأقساط"),
     CASH("الصندوق"),
     MORE("المزيد"),
-    PRODUCTS("المنتجات"),
     EXPENSES("المصروفات"),
     COLLECTIONS("التحصيلات"),
     REPORTS("التقارير والإحصائيات"),
@@ -108,7 +107,7 @@ private enum class Page(val title: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
+private fun AqsatiApp(vm: AqsatiViewModel) {
     var page by remember { mutableStateOf(Page.HOME) }
     var drawerOpen by remember { mutableStateOf(false) }
     val isCompact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
@@ -596,50 +595,6 @@ private fun ReceiptsPage(contracts: List<com.aqsati.manager.data.ContractEntity>
                     Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(8.dp)); Text("مشاركة ملخص العقد")
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun OwnerGatePage(vault: OwnerVault, contracts: List<com.aqsati.manager.data.ContractEntity>) {
-    var unlocked by remember { mutableStateOf(false) }
-    var password by remember { mutableStateOf("") }
-    var confirmation by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    val needsSetup = !vault.hasPassword()
-    if (!unlocked) {
-        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Rounded.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(if (needsSetup) "إنشاء كلمة مرور المالك" else "منطقة المالك السرية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(if (needsSetup) "أنشئ كلمة مرور لا تقل عن 6 أحرف. سيتم تخزين تحققها بطريقة مشتقة آمنة." else "أدخل كلمة المرور لفتح بيانات التكلفة والأرباح السرية.")
-            OutlinedTextField(password, { password = it }, label = { Text("كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-            if (needsSetup) OutlinedTextField(confirmation, { confirmation = it }, label = { Text("تأكيد كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-            Button(onClick = {
-                error = when {
-                    password.length < 6 -> "كلمة المرور يجب ألا تقل عن 6 أحرف."
-                    needsSetup && password != confirmation -> "كلمتا المرور غير متطابقتين."
-                    else -> ""
-                }
-                if (error.isBlank()) {
-                    if (needsSetup) { vault.setPassword(password.toCharArray()); unlocked = true }
-                    else if (vault.verifyPassword(password.toCharArray())) unlocked = true
-                    else error = "كلمة المرور غير صحيحة."
-                    password = ""; confirmation = ""
-                }
-            }, enabled = password.isNotBlank()) { Text(if (needsSetup) "إنشاء وفتح المنطقة" else "فتح المنطقة") }
-        }
-    } else {
-        val costs = contracts.map { vault.decryptCost(it.purchaseCostCiphertext) }
-        val missing = costs.count { it == null }
-        val totalCost = costs.filterNotNull().sum()
-        val totalValue = contracts.sumOf { it.totalInstallmentPiasters }
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("بيانات المالك السرية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            MetricCard("إجمالي تكاليف الشراء المسجلة", money(totalCost), Modifier.fillMaxWidth())
-            MetricCard("إجمالي قيمة العقود", money(totalValue), Modifier.fillMaxWidth())
-            Text(if (missing == 0) "هامش الربح قبل المصروفات: ${money(totalValue - totalCost)}" else "يوجد $missing عملية لم يُسجل لها سعر شراء؛ لا يمكن اعتماد إجمالي الربح حتى تكتمل التكلفة.")
-            Button(onClick = { unlocked = false; password = ""; confirmation = "" }, modifier = Modifier.fillMaxWidth()) { Text("قفل منطقة المالك") }
         }
     }
 }
