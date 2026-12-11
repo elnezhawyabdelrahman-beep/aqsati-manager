@@ -212,7 +212,14 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                 .onFailure { onResult(Result.failure(it)) }
         }
     }
-\n    fun recordPayment(installmentId: Long, amountPiasters: Long, note: String = "") {
+\n    fun recordContractPayment(contractId: Long, amountPiasters: Long, selectedInstallmentId: Long? = null, note: String = "", onResult: (Result<String>) -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching { dao.recordContractPayment(contractId, amountPiasters, selectedInstallmentId, note.trim().ifBlank { null }) }
+                .onSuccess { onResult(Result.success(it)) }
+                .onFailure { onResult(Result.failure(it)) }
+        }
+    }
+    fun recordPayment(installmentId: Long, amountPiasters: Long, note: String = "") {
         viewModelScope.launch { dao.recordPayment(installmentId, amountPiasters, note.trim().ifBlank { null }) }
     }
 
