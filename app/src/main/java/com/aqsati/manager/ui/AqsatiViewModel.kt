@@ -66,12 +66,13 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                 downPaymentPiasters = downPaymentPiasters, totalInstallmentPiasters = total,
                 purchaseCostCiphertext = purchaseCostPiasters?.let { ownerVault.encryptCost(it) }, purchaseCostPiasters = null, installmentCount = installmentCount,
                 firstDueAt = firstDueAt, scheduleType = scheduleType,
-                productPhotoUri = photoUri, notes = notes
+                productPhotoUri = photoUri, notes = notes,
+                status = if (remaining == 0L) "COMPLETED" else "ACTIVE"
             )
             val base = remaining / installmentCount
             val remainder = remaining % installmentCount
             val calendar = Calendar.getInstance().apply { timeInMillis = firstDueAt }
-            val schedule = (0 until installmentCount).map { index ->
+            val schedule = if (remaining == 0L) emptyList() else (0 until installmentCount).map { index ->
                 if (index > 0) {
                     if (scheduleType == "WEEKLY") calendar.add(Calendar.DAY_OF_YEAR, 7)
                     else calendar.add(Calendar.MONTH, 1)
