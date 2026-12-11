@@ -722,8 +722,10 @@ private fun ContractsPage(vm: AqsatiViewModel) {
 @Composable
 private fun InstallmentsPage(installments: List<InstallmentEntity>, vm: AqsatiViewModel) {
     var selected by remember { mutableStateOf<InstallmentEntity?>(null) }
+    var feedback by remember { mutableStateOf("") }
     val context = LocalContext.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (feedback.isNotBlank()) item { Text(feedback, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
         if (installments.isEmpty()) item { EmptyState("لا توجد أقساط", "ستظهر جداول الأقساط بعد إنشاء عمليات التقسيط") }
         items(installments, key = { it.id }) { item ->
             Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
@@ -752,7 +754,7 @@ private fun InstallmentsPage(installments: List<InstallmentEntity>, vm: AqsatiVi
     selected?.let { item ->
         PaymentDialog(item, onDismiss = { selected = null }, onSave = { amount, automatic ->
             vm.recordContractPayment(item.contractId, amount, if (automatic) null else item.id) { result ->
-                result.onFailure { /* validation failure leaves data unchanged */ }
+                result.fold({ allocation -> feedback = "تم تسجيل التحصيل بنجاح: " + allocation }, { error -> feedback = "لم يتم تسجيل التحصيل: " + (error.message ?: "خطأ غير معروف") })
             }
             selected = null
         })
