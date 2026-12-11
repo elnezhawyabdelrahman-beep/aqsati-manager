@@ -285,7 +285,7 @@ private fun AddCustomerProductDialog(customerName: String, onDismiss: () -> Unit
     val manualValue = if (manualInstallment.isBlank()) null else parseMoneyLocal(manualInstallment)
     val remaining = (total - downValue).coerceAtLeast(0)
     val valid = product.isNotBlank() && cashValue > 0 && percentValue >= 0 && downValue in 0..total && countValue > 0 &&
-        (manualValue == null || manualValue > 0 && (countValue == 1 || manualValue * (countValue - 1) < remaining))
+        (manualValue == null || manualValue > 0 && ((countValue == 1 && manualValue == remaining) || (countValue > 1 && manualValue * (countValue - 1) < remaining)))
     AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة منتج للعميل") },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
