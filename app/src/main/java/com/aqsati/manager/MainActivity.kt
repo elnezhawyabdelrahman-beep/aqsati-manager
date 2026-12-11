@@ -151,13 +151,13 @@ private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
                     )
                 }
             ) { innerPadding ->
-                if (page == Page.MORE) {
-                    MoreSectionsPage(
+                when (page) {
+                    Page.MORE -> MoreSectionsPage(
                         modifier = Modifier.fillMaxSize().padding(innerPadding),
                         onSelect = { page = it }
                     )
-                } else {
-                    EmptySectionPage(
+                    Page.CUSTOMERS -> CustomerManagementPage(vm)
+                    else -> EmptySectionPage(
                         title = page.title,
                         modifier = Modifier.fillMaxSize().padding(innerPadding)
                     )
@@ -239,8 +239,8 @@ private fun SidebarContent(selected: Page, compact: Boolean, onSelect: (Page) ->
             Text("القائمة الرئيسية", Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp),
                 style = MaterialTheme.typography.labelMedium, color = Color(0xFF89938F))
             val mainItems = listOf(
-                Page.HOME, Page.OWNER, Page.CUSTOMERS,
-                Page.CONTRACTS, Page.INSTALLMENTS, Page.CASH
+                Page.HOME, Page.CUSTOMERS, Page.CONTRACTS,
+                Page.INSTALLMENTS, Page.CASH
             )
             mainItems.forEach { item ->
                 SidebarItem(item, selected == item) { onSelect(item) }
@@ -250,8 +250,10 @@ private fun SidebarContent(selected: Page, compact: Boolean, onSelect: (Page) ->
             SidebarItem(Page.MORE, selected == Page.MORE) { onSelect(Page.MORE) }
         }
         HorizontalDivider(color = Color(0xFFEFF2F1))
-        SidebarItem(Page.SETTINGS, selected == Page.SETTINGS,
-            Modifier.padding(horizontal = 10.dp, vertical = 12.dp)) { onSelect(Page.SETTINGS) }
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SidebarItem(Page.OWNER, selected == Page.OWNER) { onSelect(Page.OWNER) }
+            SidebarItem(Page.SETTINGS, selected == Page.SETTINGS) { onSelect(Page.SETTINGS) }
+        }
     }
 }
 
