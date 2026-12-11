@@ -1,6 +1,7 @@
 package com.aqsati.manager
 
 import android.os.Bundle
+import android.content.Intent
 import android.app.DatePickerDialog
 import android.Manifest
 import android.content.pm.PackageManager
@@ -444,10 +445,40 @@ private fun ReportsPage(sales: Long, collected: Long, balances: Long, expenses: 
 
 @Composable
 private fun ReceiptsPage(contracts: List<com.aqsati.manager.data.ContractEntity>, customers: List<CustomerEntity>) {
+    val context = LocalContext.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (contracts.isEmpty()) item { EmptyState("لا توجد عقود", "العقود ستظهر هنا بعد تسجيل عمليات التقسيط") }
         items(contracts, key = { it.id }) { contract ->
-            InfoCard("عقد #${contract.id} • ${contract.productName}", customers.firstOrNull { it.id == contract.customerId }?.fullName ?: "عميل", "تاريخ الإنشاء: ${date(contract.createdAt)}")
+            val customer = customers.firstOrNull { it.id == contract.customerId }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                InfoCard("عقد #${contract.id} • ${contract.productName}", customer?.fullName ?: "عميل", "تاريخ الإنشاء: ${date(contract.createdAt)}")
+                OutlinedButton(onClick = {
+                    val receipt = buildString {
+                        appendLine("إيصال / ملخص عملية تقسيط")
+                        appendLine("رقم العقد: #${contract.id}")
+                        appendLine("العميل: ${customer?.fullName ?: "غير معروف"}")
+                        appendLine("المنتج: ${contract.productName}")
+                        appendLine("سعر البيع النقدي: ${money(contract.cashPricePiasters)}")
+                        appendLine("نسبة الزيادة: ${contract.increasePercent}%")
+                        appendLine("المقدم: ${money(contract.downPaymentPiasters)}")
+                        appendLine("إجمالي التقسيط: ${money(contract.totalInstallmentPiasters)}")
+                        appendLine("عدد الأقساط: ${contract.installmentCount}")
+                        appendLine("نوع الجدول: ${if (contract.scheduleType == "WEEKLY") "أسبوعي" else "شهري"}")
+                        appendLine("أول استحقاق: ${date(contract.firstDueAt)}")
+                        appendLine("الحالة: ${if (contract.status == "COMPLETED") "مكتمل" else "نشط"}")
+                        appendLine("تاريخ الإصدار: ${date(System.currentTimeMillis())}")
+                        appendLine("هذا الملخص لا يتضمن بيانات تكلفة الشراء.")
+                    }
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "ملخص عقد أقساط #${contract.id}")
+                        putExtra(Intent.EXTRA_TEXT, receipt)
+                    }
+                    context.startActivity(Intent.createChooser(intent, "مشاركة ملخص العقد"))
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(8.dp)); Text("مشاركة ملخص العقد")
+                }
+            }
         }
     }
 }
