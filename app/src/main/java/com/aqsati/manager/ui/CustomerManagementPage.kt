@@ -61,7 +61,7 @@ fun CustomerManagementPage(vm: AqsatiViewModel) {
     val detailsCustomer = customers.firstOrNull { it.id == detailsId }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        if (selected == null) {
+        if (selected == null && detailsCustomer == null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("إدارة العملاء", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -111,15 +111,13 @@ fun CustomerManagementPage(vm: AqsatiViewModel) {
                     }
                 }
             }
-        } else {
+        } else if (selected != null) {
             CustomerProductsPanel(customer = selected, vm = vm, onBack = { selectedId = null },
                 onShowDetails = { detailsId = selected.id }, onAddProduct = { addProductFor = selected })
+        } else if (detailsCustomer != null) {
+            CustomerDetailPanel(customer = detailsCustomer, vm = vm, onBack = { detailsId = null },
+                onEdit = { editing = detailsCustomer; showForm = true }, onDelete = { deleting = detailsCustomer })
         }
-    }
-
-    if (selected == null && detailsCustomer != null) {
-        CustomerDetailPanel(customer = detailsCustomer, vm = vm, onBack = { detailsId = null },
-            onEdit = { editing = detailsCustomer; showForm = true }, onDelete = { deleting = detailsCustomer })
     }
 
     addProductFor?.let { customer ->
