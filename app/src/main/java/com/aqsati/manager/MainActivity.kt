@@ -720,7 +720,12 @@ private fun InstallmentsPage(installments: List<InstallmentEntity>, vm: AqsatiVi
         }
     }
     selected?.let { item ->
-        PaymentDialog(item, onDismiss = { selected = null }, onSave = { amount -> vm.recordPayment(item.id, amount); selected = null })
+        PaymentDialog(item, onDismiss = { selected = null }, onSave = { amount, automatic ->
+            vm.recordContractPayment(item.contractId, amount, if (automatic) null else item.id) { result ->
+                result.onFailure { /* validation failure leaves data unchanged */ }
+            }
+            selected = null
+        })
     }
 }
 
@@ -1020,12 +1025,22 @@ private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSav
 }
 
 @Composable
-private fun PaymentDialog(item: InstallmentEntity, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
-    var amount by remember { mutableStateOf(String.format(Locale.US, "%.2f", (item.amountPiasters - item.paidPiasters) / 100.0)) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("تسجيل تحصيل للقسط #${item.id}") },
-        text = { OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ بالجنيه") }, singleLine = true) },
-        confirmButton = { Button(onClick = { onSave(parseMoney(amount)) }, enabled = parseMoney(amount) in 1..(item.amountPiasters - item.paidPiasters)) { Text("تأكيد التحصيل") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+private fun PaymentDialog(item: InstallmentEntity, onDismiss: () -> Unit, onSave: (Long, Boolean) -> Unit) {
+    var amount by remember(item.id) { mutableStateOf(String.format(Locale.US, "%.2f", (item.amountPiasters - item.paidPiasters) / 100.0)) }
+    var automatic by remember(item.id) { mutableStateOf(true) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("تسجيل تحصيل") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("القسط المحدد: #" + item.id)
+            Text("المتبقي في القسط: " + money(item.amountPiasters - item.paidPiasters))
+            Text("طريقة توزيع المبلغ", fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = automatic, onClick = { automatic = true }); Text("تلقائي: أقدم قسط غير مكتمل أولاً") }
+            Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = !automatic, onClick = { automatic = false }); Text("يدوي: القسط المحدد فقط") }
+            OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ المحصل بالجنيه") }, singleLine = true)
+            Text(if (automatic) "سيتم توزيع المبلغ على أقدم الأقساط غير المكتملة لهذه العملية." else "سيتم توجيه المبلغ للقسط المحدد فقط.", style = MaterialTheme.typography.bodySmall)
+        }
+    }, confirmButton = {
+        Button(onClick = { onSave(parseMoney(amount), automatic) }, enabled = parseMoney(amount) > 0 && (automatic || parseMoney(amount) <= item.amountPiasters - item.paidPiasters)) { Text("تأكيد التحصيل") }
+    }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
 }
 
 @Composable
