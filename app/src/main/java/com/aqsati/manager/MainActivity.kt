@@ -97,6 +97,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
     var showAddCustomer by remember { mutableStateOf(false) }
     var showAddContract by remember { mutableStateOf(false) }
     var showAddExpense by remember { mutableStateOf(false) }
+    var showAddCashEntry by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var selectedLanguage by remember { mutableStateOf(context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE).getString("language", "ar") ?: "ar") }
     var notificationsEnabled by remember { mutableStateOf(context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE).getBoolean("installment_reminders", true)) }
@@ -159,6 +160,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
                         Page.CUSTOMERS -> FloatingActionButton(onClick = { showAddCustomer = true }) { Icon(Icons.Rounded.Add, "إضافة عميل") }
                         Page.CONTRACTS -> FloatingActionButton(onClick = { showAddContract = true }) { Icon(Icons.Rounded.Add, "عملية جديدة") }
                         Page.EXPENSES -> FloatingActionButton(onClick = { showAddExpense = true }) { Icon(Icons.Rounded.Add, "مصروف جديد") }
+                        Page.CASH -> FloatingActionButton(onClick = { showAddCashEntry = true }) { Icon(Icons.Rounded.Add, "حركة نقدية") }
                         else -> {}
                     }
                     AssistantBubble(onClick = { assistantOpen = true })
@@ -216,6 +218,13 @@ private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
         onSave = { title, amount, category ->
             vm.addExpense(title, amount, category)
             showAddExpense = false
+        }
+    )
+    if (showAddCashEntry) AddCashEntryDialog(
+        onDismiss = { showAddCashEntry = false },
+        onSave = { title, amount, direction ->
+            vm.addCashEntry(title, amount, direction)
+            showAddCashEntry = false
         }
     )
 }
@@ -382,6 +391,32 @@ private fun CashPage(inTotal: Long, outTotal: Long, balance: Long) {
         MetricCard("رصيد الصندوق المحسوب", money(balance), Modifier.fillMaxWidth())
         Text("الرصيد محسوب من المقدمات والتحصيلات والمصروفات والحركات النقدية المسجلة.", style = MaterialTheme.typography.bodySmall)
     }
+}
+
+@Composable
+private fun AddCashEntryDialog(onDismiss: () -> Unit, onSave: (String, Long, String) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var direction by remember { mutableStateOf("IN") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("تسجيل حركة نقدية") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(title, { title = it }, label = { Text("البيان") }, singleLine = true)
+                OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ بالجنيه") }, singleLine = true)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = direction == "IN", onClick = { direction = "IN" })
+                    Text("وارد")
+                    Spacer(Modifier.width(16.dp))
+                    RadioButton(selected = direction == "OUT", onClick = { direction = "OUT" })
+                    Text("صادر")
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(title, parseMoney(amount), direction) }, enabled = title.isNotBlank() && parseMoney(amount) > 0) { Text("حفظ الحركة") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+    )
 }
 
 @Composable
