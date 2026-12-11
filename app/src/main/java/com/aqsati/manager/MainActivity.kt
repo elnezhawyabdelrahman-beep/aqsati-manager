@@ -548,7 +548,7 @@ private fun ContractsPage(vm: AqsatiViewModel) {
         var saving by remember(contract.id) { mutableStateOf(false) }
         var validation by remember(contract.id) { mutableStateOf("") }
         val pricePiasters = parseMoney(cashPrice)
-        val percentValue = percent.toDoubleOrNull()
+        val percentValue = percent.trim().replace(',', '.').toDoubleOrNull()
         val downPiasters = parseMoney(down)
         val countValue = count.toIntOrNull()
         val manualPiasters = if (manualAmount.isBlank()) null else parseMoney(manualAmount)
