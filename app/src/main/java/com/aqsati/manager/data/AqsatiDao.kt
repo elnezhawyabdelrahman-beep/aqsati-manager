@@ -231,7 +231,8 @@ interface AqsatiDao {
         total: Long,
         installmentCount: Int,
         firstDueAt: Long,
-        scheduleType: String
+        scheduleType: String,
+        manualInstallmentPiasters: Long? = null
     ): Long {
         require(cashPrice > 0) { "Cash price must be positive" }
         require(increasePercent.isFinite() && increasePercent >= 0.0) { "Invalid increase percentage" }
@@ -294,12 +295,16 @@ interface AqsatiDao {
         }
 
         val slots = slotCount
-        val reusable = (partiallyPaid + unpaid).sortedBy { it.dueAt }
-        val minimumPaid = partiallyPaid.sumOf { it.paidPiasters }
-        val amountToAllocate = remaining - minimumPaid
-        require(amountToAllocate >= 0L) { "المبالغ المحصلة جزئياً تتجاوز المتبقي الجديد." }
-        val baseExtra = amountToAllocate / slots
-        var remainder = amountToAllocate % slots
+        val reusable = partiallyPaid.sortedBy { it.dueAt } + unpaid.sortedBy { it.dueAt }
+        require(remaining >= slots.toLong()) { "المبلغ المتبقي لا يكفي لعدد الأقساط المحدد." }
+        if (manualInstallmentPiasters != null) {
+            require(manualInstallmentPiasters > 0L) { "قيمة القسط اليدوي يجب أن تكون أكبر من صفر." }
+            require(if (slots == 1) manualInstallmentPiasters == remaining else manualInstallmentPiasters * (slots - 1L) < remaining) {
+                "قيمة القسط اليدوي كبيرة بالنسبة للمتبقي وعدد الأقساط."
+            }
+        }
+        val baseExtra = manualInstallmentPiasters ?: (remaining / slots)
+        var remainder = if (manualInstallmentPiasters == null) remaining % slots else remaining - baseExtra * (slots - 1L)
         val calendar = Calendar.getInstance().apply { timeInMillis = firstDueAt }
 
         for (index in 0 until slots) {
@@ -309,7 +314,8 @@ interface AqsatiDao {
             }
             val old = reusable.getOrNull(index)
             val alreadyPaid = old?.paidPiasters ?: 0L
-            val amount = alreadyPaid + baseExtra + if (remainder-- > 0) 1L else 0L
+            val extra = if (manualInstallmentPiasters != null && index == slots - 1) remainder else baseExtra + if (manualInstallmentPiasters == null && remainder-- > 0) 1L else 0L
+            val amount = alreadyPaid + extra
             val status = when {
                 amount <= alreadyPaid -> "PAID"
                 alreadyPaid > 0 -> "PARTIAL"
