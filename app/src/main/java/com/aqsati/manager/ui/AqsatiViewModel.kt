@@ -94,6 +94,10 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         viewModelScope.launch { dao.recordPayment(installmentId, amountPiasters, note.trim().ifBlank { null }) }
     }
 
+    fun rescheduleInstallment(installmentId: Long, newDueAt: Long) {
+        viewModelScope.launch { dao.updateInstallmentDueDate(installmentId, newDueAt) }
+    }
+
     fun addCashEntry(title: String, amountPiasters: Long, direction: String, note: String = "") {
         if (title.isBlank() || amountPiasters <= 0 || direction !in setOf("IN", "OUT")) return
         viewModelScope.launch {
