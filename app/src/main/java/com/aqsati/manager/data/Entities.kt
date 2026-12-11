@@ -1,5 +1,6 @@
 package com.aqsati.manager.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -29,12 +30,12 @@ data class ContractEntity(
     val purchaseCostCiphertext: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val purchaseCostPiasters: Long? = null,
-    val installmentCount: Int = 1,
-    val firstDueAt: Long = System.currentTimeMillis(),
-    val scheduleType: String = "MONTHLY",
+    @ColumnInfo(defaultValue = "1") val installmentCount: Int = 1,
+    @ColumnInfo(defaultValue = "0") val firstDueAt: Long = 0L,
+    @ColumnInfo(defaultValue = "'MONTHLY'") val scheduleType: String = "MONTHLY",
     val notes: String? = null,
     val productPhotoUri: String? = null,
-    val status: String = "ACTIVE"
+    @ColumnInfo(defaultValue = "'ACTIVE'") val status: String = "ACTIVE"
 )
 
 @Entity(tableName = "installments", indices = [Index("contractId"), Index("dueAt")])
@@ -44,7 +45,7 @@ data class InstallmentEntity(
     val amountPiasters: Long,
     val dueAt: Long,
     val paidPiasters: Long = 0,
-    val status: String = "UPCOMING",
+    @ColumnInfo(defaultValue = "'UPCOMING'") val status: String = "UPCOMING",
     val note: String? = null
 )
 
