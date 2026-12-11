@@ -90,7 +90,6 @@ private fun AqsatiTheme(content: @Composable () -> Unit) {
 
 private enum class Page(val title: String) {
     HOME("الرئيسية"),
-    OWNER("منطقة المالك السرية"),
     CUSTOMERS("العملاء"),
     CONTRACTS("عمليات التقسيط"),
     INSTALLMENTS("الأقساط"),
@@ -252,7 +251,6 @@ private fun SidebarContent(selected: Page, compact: Boolean, onSelect: (Page) ->
         }
         HorizontalDivider(color = Color(0xFFEFF2F1))
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SidebarItem(Page.OWNER, selected == Page.OWNER) { onSelect(Page.OWNER) }
             SidebarItem(Page.SETTINGS, selected == Page.SETTINGS) { onSelect(Page.SETTINGS) }
         }
     }
@@ -262,7 +260,6 @@ private fun SidebarContent(selected: Page, compact: Boolean, onSelect: (Page) ->
 private fun SidebarItem(page: Page, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val icon = when (page) {
         Page.HOME -> Icons.Rounded.Dashboard
-        Page.OWNER -> Icons.Rounded.Lock
         Page.CUSTOMERS -> Icons.Rounded.PeopleAlt
         Page.CONTRACTS -> Icons.Rounded.Description
         Page.INSTALLMENTS -> Icons.Rounded.CalendarMonth
@@ -291,7 +288,7 @@ private fun SidebarItem(page: Page, selected: Boolean, modifier: Modifier = Modi
 @Composable
 private fun MoreSectionsPage(modifier: Modifier = Modifier, onSelect: (Page) -> Unit) {
     val extraPages = listOf(
-        Page.PRODUCTS, Page.EXPENSES, Page.COLLECTIONS, Page.REPORTS,
+        Page.EXPENSES, Page.COLLECTIONS, Page.REPORTS,
         Page.PROFITS, Page.RECEIPTS, Page.BACKUP, Page.NOTIFICATIONS
     )
     Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -313,7 +310,6 @@ private fun MoreSectionsPage(modifier: Modifier = Modifier, onSelect: (Page) -> 
                         ) {
                             Icon(
                                 when (item) {
-                                    Page.PRODUCTS -> Icons.Rounded.Inventory2
                                     Page.EXPENSES -> Icons.Rounded.Payments
                                     Page.COLLECTIONS -> Icons.Rounded.PriceCheck
                                     Page.REPORTS -> Icons.Rounded.BarChart
@@ -714,7 +710,7 @@ private fun SettingsPage(
         if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         HorizontalDivider()
         Text("الأمان والخصوصية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("بيانات سعر الشراء محفوظة مشفرة بمفتاح Android Keystore، ومنطقة المالك محمية بكلمة مرور.", style = MaterialTheme.typography.bodySmall)
+        Text("بيانات تكلفة الشراء محفوظة بصورة مشفرة على الجهاز.", style = MaterialTheme.typography.bodySmall)
         Text("المظهر الفاتح/الداكن والتخصيص المتقدم سيضافان في تحديث لاحق.", style = MaterialTheme.typography.bodySmall)
     }
 
