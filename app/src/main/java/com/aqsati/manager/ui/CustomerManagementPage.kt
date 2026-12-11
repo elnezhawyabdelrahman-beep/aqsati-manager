@@ -317,31 +317,28 @@ private fun CustomerDetailPanel(
     customer: CustomerEntity, vm: AqsatiViewModel, onBack: () -> Unit,
     onEdit: () -> Unit, onDelete: () -> Unit
 ) {
-    val contracts by vm.observeCustomerContracts(customer.id).collectAsState(initial = emptyList())
     val context = LocalContext.current
-    val totalValue = contracts.sumOf { it.totalInstallmentPiasters }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowForward, "رجوع") }
-            Text("ملف العميل", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("تفاصيل العميل", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, "تعديل بيانات العميل") }
             IconButton(onClick = onDelete) { Icon(Icons.Rounded.DeleteOutline, "حذف العميل", tint = MaterialTheme.colorScheme.error) }
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), tonalElevation = 1.dp) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         CustomerAvatar(customer.photoUri, customer.fullName, 82)
                         Text(customer.fullName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("عميل منذ ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(customer.createdAt))}",
+                        Text("عميل منذ " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(customer.createdAt)),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (!customer.phone.isNullOrBlank()) {
-                                OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${customer.phone}"))) }) {
+                                OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + customer.phone))) }) {
                                     Icon(Icons.Rounded.Call, null); Spacer(Modifier.width(5.dp)); Text("اتصال")
                                 }
-                                OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${customer.phone}"))) }) {
+                                OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + customer.phone))) }) {
                                     Icon(Icons.Rounded.Sms, null); Spacer(Modifier.width(5.dp)); Text("رسالة")
                                 }
                             }
@@ -351,42 +348,12 @@ private fun CustomerDetailPanel(
             }
             item {
                 Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("البيانات الشخصية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text("البيانات المسجلة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         CustomerInfoRow(Icons.Rounded.Phone, "رقم الهاتف", customer.phone)
                         CustomerInfoRow(Icons.Rounded.LocationOn, "العنوان", customer.address)
                         CustomerInfoRow(Icons.Rounded.Badge, "الرقم القومي", customer.nationalId)
                         CustomerInfoRow(Icons.Rounded.Notes, "ملاحظات", customer.notes)
-                    }
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CustomerStatCard("عدد العمليات", contracts.size.toString(), Modifier.weight(1f))
-                    CustomerStatCard("إجمالي قيمة العمليات", moneyText(totalValue), Modifier.weight(1f))
-                }
-            }
-            item { Text("سجل عمليات التقسيط", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-            if (contracts.isEmpty()) item {
-                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Rounded.ReceiptLong, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
-                        Text("لا توجد عمليات تقسيط لهذا العميل", fontWeight = FontWeight.SemiBold)
-                        Text("سيظهر سجل تعاملاته هنا عند إنشاء أول عملية.", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-            items(contracts, key = { it.id }) { contract ->
-                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(contract.productName, fontWeight = FontWeight.Bold)
-                        Text("قيمة العملية: ${moneyText(contract.totalInstallmentPiasters)}")
-                        Text("المقدم: ${moneyText(contract.downPaymentPiasters)} • عدد الأقساط: ${contract.installmentCount}",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(if (contract.status == "COMPLETED") "مكتملة" else "نشطة",
-                            color = if (contract.status == "COMPLETED") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                            style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
