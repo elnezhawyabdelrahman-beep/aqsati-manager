@@ -3,31 +3,37 @@ package com.aqsati.manager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.People
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
 import com.aqsati.manager.data.AqsatiDatabase
+import com.aqsati.manager.data.CustomerEntity
+import com.aqsati.manager.data.InstallmentEntity
 import com.aqsati.manager.ui.AqsatiViewModel
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val database = Room.databaseBuilder(applicationContext, AqsatiDatabase::class.java, "aqsati.db").addMigrations(AqsatiDatabase.MIGRATION_1_2).build()
+        val database = Room.databaseBuilder(applicationContext, AqsatiDatabase::class.java, "aqsati.db")
+            .addMigrations(AqsatiDatabase.MIGRATION_1_2).build()
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -35,9 +41,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val vm: AqsatiViewModel = viewModel(factory = factory)
-            AqsatiTheme {
-                DashboardScreen(vm)
-            }
+            AqsatiTheme { AqsatiApp(vm) }
         }
     }
 }
@@ -46,108 +50,482 @@ class MainActivity : ComponentActivity() {
 private fun AqsatiTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = lightColorScheme(
-            primary = androidx.compose.ui.graphics.Color(0xFF176B5B),
-            secondary = androidx.compose.ui.graphics.Color(0xFFB88A43),
-            background = androidx.compose.ui.graphics.Color(0xFFF5F7F6),
-            surface = androidx.compose.ui.graphics.Color.White
+            primary = Color(0xFF176B5B), secondary = Color(0xFFB88A43),
+            background = Color(0xFFF4F7F5), surface = Color.White,
+            primaryContainer = Color(0xFFDCEFE9)
         ),
         content = content
     )
 }
 
+private enum class Page(val title: String) {
+    HOME("الرئيسية"), OWNER("منطقة المالك السرية"), CUSTOMERS("العملاء"),
+    CONTRACTS("عمليات التقسيط"), INSTALLMENTS("الأقساط والتحصيلات"),
+    CASH("الصندوق"), EXPENSES("المصروفات"), REPORTS("التقارير والإحصائيات"),
+    RECEIPTS("العقود والإيصالات"), MORE("المزيد"), SETTINGS("الإعدادات")
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DashboardScreen(vm: AqsatiViewModel) {
-    val customers by vm.customerCount.collectAsState()
+private fun AqsatiApp(vm: AqsatiViewModel) {
+    var page by remember { mutableStateOf(Page.HOME) }
+    var drawerOpen by remember { mutableStateOf(false) }
+    var selectedCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
+    var showAddCustomer by remember { mutableStateOf(false) }
+    var showAddContract by remember { mutableStateOf(false) }
+    var showAddExpense by remember { mutableStateOf(false) }
+    var selectedLanguage by remember { mutableStateOf("ar") }
+    val customers by vm.customers.collectAsState()
+    val installments by vm.installments.collectAsState()
+    val contracts by vm.contracts.collectAsState()
     val collected by vm.collected.collectAsState()
     val balances by vm.balances.collectAsState()
-    val customerList by vm.customers.collectAsState()
-    var showAdd by remember { mutableStateOf(false) }
+    val sales by vm.sales.collectAsState()
+    val expenses by vm.expensesTotal.collectAsState()
+    val cashIn by vm.cashIn.collectAsState()
+    val cashOut by vm.cashOut.collectAsState()
+    val activeCustomers by vm.activeCustomers.collectAsState()
+    val overdueCustomers by vm.overdueCustomers.collectAsState()
+    val completedInstallments by vm.completedInstallments.collectAsState()
+    val remainingInstallments by vm.remainingInstallments.collectAsState()
+    val activeContracts by vm.activeContracts.collectAsState()
+    val completedContracts by vm.completedContracts.collectAsState()
+    val isArabic = selectedLanguage != "en"
+    val isSmall = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 700
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text("أقساطي", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("إدارة التقسيط والتحصيلات", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                        Text("جنيه مصري", modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }
+    ModalNavigationDrawer(
+        drawerState = rememberDrawerState(if (drawerOpen) DrawerValue.Open else DrawerValue.Closed),
+        gesturesEnabled = isSmall,
+        drawerContent = {
+            ModalDrawerSheet {
+                Text("أقساطي", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(22.dp), color = MaterialTheme.colorScheme.primary)
+                DrawerItems(page, onSelect = { page = it; selectedCustomer = null; drawerOpen = false })
             }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MetricCard("العملاء", customers.toString(), Icons.Rounded.People, Modifier.weight(1f))
-                    MetricCard("المحصل", money(collected), Icons.Rounded.AccountBalanceWallet, Modifier.weight(1f))
-                }
-            }
-            item {
-                MetricCard("المتبقي لدى العملاء", money(balances), Icons.Rounded.ReceiptLong, Modifier.fillMaxWidth())
-            }
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("العملاء", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    FilledTonalButton(onClick = { showAdd = true }) { Text("إضافة عميل") }
-                }
-            }
-            if (customerList.isEmpty()) {
-                item {
-                    Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(22.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Rounded.People, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
-                            Spacer(Modifier.height(8.dp))
-                            Text("لسه مفيش عملاء", fontWeight = FontWeight.SemiBold)
-                            Text("ابدأ بإضافة أول عميل عندك", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(selectedCustomer?.fullName ?: page.title, fontWeight = FontWeight.Bold) },
+                    navigationIcon = {
+                        IconButton(onClick = { if (selectedCustomer != null) selectedCustomer = null else drawerOpen = true }) {
+                            Icon(if (selectedCustomer != null) Icons.Rounded.ArrowBack else Icons.Rounded.Menu, contentDescription = "القائمة")
                         }
+                    },
+                    actions = {
+                        IconButton(onClick = { page = Page.SETTINGS }) { Icon(Icons.Rounded.Settings, "الإعدادات") }
+                        IconButton(onClick = { page = Page.SETTINGS }) { Icon(Icons.Rounded.Notifications, "الإشعارات") }
                     }
+                )
+            },
+            floatingActionButton = {
+                when (page) {
+                    Page.CUSTOMERS -> FloatingActionButton(onClick = { showAddCustomer = true }) { Icon(Icons.Rounded.Add, "إضافة عميل") }
+                    Page.CONTRACTS -> FloatingActionButton(onClick = { showAddContract = true }) { Icon(Icons.Rounded.Add, "عملية جديدة") }
+                    Page.EXPENSES -> FloatingActionButton(onClick = { showAddExpense = true }) { Icon(Icons.Rounded.Add, "مصروف جديد") }
+                    else -> {}
                 }
-            } else {
-                items(customerList, key = { it.id }) { customer ->
-                    Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(customer.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                            Text(customer.phone.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+            }
+        ) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                if (selectedCustomer != null) {
+                    CustomerDetails(selectedCustomer!!, vm, onAddContract = { showAddContract = true })
+                } else when (page) {
+                    Page.HOME -> Dashboard(
+                        customers.size, sales, collected, balances, cashIn - cashOut,
+                        sales - contracts.sumOf { (it.purchaseCostPiasters ?: 0L) } - expenses,
+                        activeCustomers, overdueCustomers, activeContracts, completedContracts,
+                        completedInstallments, remainingInstallments, expenses
+                    )
+                    Page.CUSTOMERS -> CustomersPage(customers, onOpen = { selectedCustomer = it })
+                    Page.CONTRACTS -> ContractsPage(contracts, customers)
+                    Page.INSTALLMENTS -> InstallmentsPage(installments, vm)
+                    Page.CASH -> CashPage(cashIn, cashOut, cashIn - cashOut)
+                    Page.EXPENSES -> ExpensesPage(vm)
+                    Page.REPORTS -> ReportsPage(sales, collected, balances, expenses, activeContracts, completedContracts)
+                    Page.RECEIPTS -> ReceiptsPage(contracts, customers)
+                    Page.OWNER -> OwnerGatePage()
+                    Page.SETTINGS -> SettingsPage(selectedLanguage, onLanguage = { selectedLanguage = it })
+                    Page.MORE -> MorePage(onSelect = { page = it })
                 }
             }
         }
     }
-    if (showAdd) AddCustomerDialog(onDismiss = { showAdd = false }, onSave = { name, phone -> vm.addCustomer(name, phone); showAdd = false })
-}
 
-@Composable
-private fun MetricCard(title: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
-    Surface(modifier, color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), shadowElevation = 1.dp) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    if (showAddCustomer) AddCustomerDialog(
+        onDismiss = { showAddCustomer = false },
+        onSave = { name, phone, address, nationalId, notes ->
+            vm.addCustomer(name, phone, address, nationalId, notes)
+            showAddCustomer = false
         }
+    )
+    if (showAddContract) {
+        val customerId = selectedCustomer?.id ?: customers.firstOrNull()?.id
+        if (customerId == null) {
+            AlertDialog(onDismissRequest = { showAddContract = false }, title = { Text("أضف عميلاً أولاً") },
+                confirmButton = { TextButton(onClick = { showAddContract = false; page = Page.CUSTOMERS }) { Text("العملاء") } })
+        } else AddContractDialog(customerName = customers.firstOrNull { it.id == customerId }?.fullName.orEmpty(),
+            onDismiss = { showAddContract = false },
+            onSave = { product, price, percent, down, count, weekly ->
+                vm.addContract(customerId, product, price, percent, down, count,
+                    System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000, if (weekly) "WEEKLY" else "MONTHLY")
+                showAddContract = false
+            })
     }
-}
-
-@Composable
-private fun AddCustomerDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("إضافة عميل جديد") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("الاسم بالكامل *") }, singleLine = true)
-                OutlinedTextField(phone, { phone = it }, label = { Text("رقم الهاتف (اختياري)") }, singleLine = true)
-            }
-        },
-        confirmButton = { Button(onClick = { onSave(name, phone) }, enabled = name.isNotBlank()) { Text("حفظ العميل") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+    if (showAddExpense) AddExpenseDialog(
+        onDismiss = { showAddExpense = false },
+        onSave = { title, amount, category ->
+            vm.addExpense(title, amount, category)
+            showAddExpense = false
+        }
     )
 }
 
-private fun money(piasters: Long): String = "%,.2f ج.م".format(piasters / 100.0)
+@Composable
+private fun DrawerItems(selected: Page, onSelect: (Page) -> Unit) {
+    val main = listOf(Page.HOME, Page.OWNER, Page.CUSTOMERS, Page.CONTRACTS, Page.INSTALLMENTS, Page.CASH)
+    main.forEach { page ->
+        NavigationDrawerItem(label = { Text(page.title) }, selected = selected == page,
+            onClick = { onSelect(page) }, modifier = Modifier.padding(horizontal = 10.dp))
+    }
+    NavigationDrawerItem(label = { Text("✦ المزيد من الأقسام") }, selected = selected == Page.MORE,
+        onClick = { onSelect(Page.MORE) }, modifier = Modifier.padding(horizontal = 10.dp))
+    HorizontalDivider(Modifier.padding(vertical = 10.dp))
+    NavigationDrawerItem(label = { Text("⚙ الإعدادات") }, selected = selected == Page.SETTINGS,
+        onClick = { onSelect(Page.SETTINGS) }, modifier = Modifier.padding(horizontal = 10.dp))
+}
+
+@Composable
+private fun Dashboard(
+    customers: Int, sales: Long, collected: Long, balances: Long, cash: Long, profit: Long,
+    activeCustomers: Int, overdueCustomers: Int, activeContracts: Int, completedContracts: Int,
+    completedInstallments: Int, remainingInstallments: Int, expenses: Long
+) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("ملخص نشاطك المالي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard("إجمالي عمليات التقسيط", money(sales), Modifier.weight(1f))
+                MetricCard("إجمالي المحصل", money(collected), Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard("المتبقي لدى العملاء", money(balances), Modifier.weight(1f))
+                MetricCard("النقدية بالصندوق", money(cash), Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard("الربح التقديري", money(profit), Modifier.weight(1f))
+                MetricCard("المصروفات", money(expenses), Modifier.weight(1f))
+            }
+        }
+        item { Text("مؤشرات العملاء والعقود", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard("إجمالي العملاء", customers.toString(), Modifier.weight(1f))
+                MetricCard("عملاء نشطون", activeCustomers.toString(), Modifier.weight(1f))
+                MetricCard("عملاء متأخرون", overdueCustomers.toString(), Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard("عقود نشطة", activeContracts.toString(), Modifier.weight(1f))
+                MetricCard("عقود مكتملة", completedContracts.toString(), Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard("أقساط مكتملة", completedInstallments.toString(), Modifier.weight(1f))
+                MetricCard("أقساط متبقية", remainingInstallments.toString(), Modifier.weight(1f))
+            }
+        }
+        item { Text("الأرباح هنا تقديرية من بيانات التكلفة المسجلة؛ يلزم استكمال مراجعة محاسبية قبل اعتمادها كتقرير نهائي.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+@Composable
+private fun MetricCard(title: String, value: String, modifier: Modifier = Modifier) {
+    Surface(modifier, color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp), shadowElevation = 1.dp) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun CustomersPage(customers: List<CustomerEntity>, onOpen: (CustomerEntity) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (customers.isEmpty()) item { EmptyState("لا يوجد عملاء بعد", "أضف أول عميل لبدء تسجيل عمليات التقسيط") }
+        items(customers, key = { it.id }) { customer ->
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().clickable { onOpen(customer) }) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                        Icon(Icons.Rounded.Person, null, Modifier.padding(12.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(customer.fullName, fontWeight = FontWeight.Bold)
+                        Text(customer.phone ?: "لا يوجد رقم هاتف", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Rounded.ChevronLeft, null)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomerDetails(customer: CustomerEntity, vm: AqsatiViewModel, onAddContract: () -> Unit) {
+    val contracts by vm.observeCustomerContracts(customer.id).collectAsState(initial = emptyList())
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(customer.fullName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("الهاتف: ${customer.phone ?: "غير مسجل"}")
+                    Text("العنوان: ${customer.address ?: "غير مسجل"}")
+                    Text("الرقم القومي: ${customer.nationalId ?: "غير مسجل"}")
+                    if (!customer.notes.isNullOrBlank()) Text("ملاحظات: ${customer.notes}")
+                }
+            }
+        }
+        item { Button(onClick = onAddContract, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text("إضافة منتج / عملية تقسيط") } }
+        item { Text("عمليات العميل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        if (contracts.isEmpty()) item { EmptyState("لا توجد عمليات", "يمكنك إضافة أكثر من منتج لهذا العميل") }
+        items(contracts, key = { it.id }) { contract ->
+            InfoCard(contract.productName, "سعر التقسيط: ${money(contract.totalInstallmentPiasters)}", "المقدم: ${money(contract.downPaymentPiasters)}")
+        }
+    }
+}
+
+@Composable
+private fun ContractsPage(contracts: List<com.aqsati.manager.data.ContractEntity>, customers: List<CustomerEntity>) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (contracts.isEmpty()) item { EmptyState("لا توجد عمليات تقسيط", "أضف عميلاً ثم سجل منتجاً جديداً") }
+        items(contracts, key = { it.id }) { contract ->
+            val customer = customers.firstOrNull { it.id == contract.customerId }?.fullName ?: "عميل غير معروف"
+            InfoCard(contract.productName, customer, "الإجمالي: ${money(contract.totalInstallmentPiasters)} • المتبقي قبل التحصيل: ${money(contract.totalInstallmentPiasters - contract.downPaymentPiasters)}")
+        }
+    }
+}
+
+@Composable
+private fun InstallmentsPage(installments: List<InstallmentEntity>, vm: AqsatiViewModel) {
+    var selected by remember { mutableStateOf<InstallmentEntity?>(null) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (installments.isEmpty()) item { EmptyState("لا توجد أقساط", "ستظهر جداول الأقساط بعد إنشاء عمليات التقسيط") }
+        items(installments, key = { it.id }) { item ->
+            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("قسط #${item.id}", fontWeight = FontWeight.Bold)
+                    Text("الاستحقاق: ${date(item.dueAt)}")
+                    Text("القيمة: ${money(item.amountPiasters)} • المدفوع: ${money(item.paidPiasters)}")
+                    Text(if (item.paidPiasters >= item.amountPiasters) "مكتمل" else if (item.dueAt < System.currentTimeMillis()) "متأخر" else "متبقي",
+                        color = if (item.dueAt < System.currentTimeMillis() && item.paidPiasters < item.amountPiasters) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                    if (item.paidPiasters < item.amountPiasters) Button(onClick = { selected = item }) { Text("تسجيل تحصيل") }
+                }
+            }
+        }
+    }
+    selected?.let { item ->
+        PaymentDialog(item, onDismiss = { selected = null }, onSave = { amount -> vm.recordPayment(item.id, amount); selected = null })
+    }
+}
+
+@Composable
+private fun CashPage(inTotal: Long, outTotal: Long, balance: Long) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        MetricCard("إجمالي النقدية الداخلة", money(inTotal), Modifier.fillMaxWidth())
+        MetricCard("إجمالي النقدية الخارجة", money(outTotal), Modifier.fillMaxWidth())
+        MetricCard("رصيد الصندوق المحسوب", money(balance), Modifier.fillMaxWidth())
+        Text("الرصيد محسوب من المقدمات والتحصيلات والمصروفات والحركات النقدية المسجلة.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun ExpensesPage(vm: AqsatiViewModel) {
+    val items by vm.expenses.collectAsState()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (items.isEmpty()) item { EmptyState("لا توجد مصروفات", "سجل مصروفات النشاط لمتابعة صافي الربح") }
+        items(items, key = { it.id }) { expense ->
+            InfoCard(expense.title, expense.category, money(expense.amountPiasters))
+        }
+    }
+}
+
+@Composable
+private fun ReportsPage(sales: Long, collected: Long, balances: Long, expenses: Long, active: Int, completed: Int) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { MetricCard("إجمالي قيمة التقسيط", money(sales), Modifier.fillMaxWidth()) }
+        item { MetricCard("إجمالي التحصيلات", money(collected), Modifier.fillMaxWidth()) }
+        item { MetricCard("الأرصدة المتبقية", money(balances), Modifier.fillMaxWidth()) }
+        item { MetricCard("المصروفات المسجلة", money(expenses), Modifier.fillMaxWidth()) }
+        item { MetricCard("العقود النشطة / المكتملة", "$active / $completed", Modifier.fillMaxWidth()) }
+        item { Text("التصدير PDF وExcel والتصفية الزمنية والرسوم البيانية التفصيلية ما زالت ضمن مراحل التنفيذ التالية.", style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
+private fun ReceiptsPage(contracts: List<com.aqsati.manager.data.ContractEntity>, customers: List<CustomerEntity>) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (contracts.isEmpty()) item { EmptyState("لا توجد عقود", "العقود ستظهر هنا بعد تسجيل عمليات التقسيط") }
+        items(contracts, key = { it.id }) { contract ->
+            InfoCard("عقد #${contract.id} • ${contract.productName}", customers.firstOrNull { it.id == contract.customerId }?.fullName ?: "عميل", "تاريخ الإنشاء: ${date(contract.createdAt)}")
+        }
+    }
+}
+
+@Composable
+private fun OwnerGatePage() {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Rounded.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+        Text("منطقة المالك السرية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("لن نعرض بيانات التكلفة السرية قبل إكمال قفل آمن باستخدام Android Keystore والتحقق بالبصمة أو كلمة المرور. لا يتم استخدام كلمة مرور نصية غير مشفرة كبديل للحماية.")
+    }
+}
+
+@Composable
+private fun SettingsPage(language: String, onLanguage: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("اللغة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        listOf("ar" to "العربية الفصحى", "eg" to "اللهجة المصرية", "en" to "English").forEach { (code, label) ->
+            Row(Modifier.fillMaxWidth().clickable { onLanguage(code) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = language == code, onClick = { onLanguage(code) })
+                Text(label)
+            }
+        }
+        HorizontalDivider()
+        SettingsRow("الإشعارات والتنبيهات", "إعداد تنبيهات الاستحقاق والتحصيل")
+        SettingsRow("النسخ الاحتياطي والاستعادة", "حفظ نسخة من بياناتك واسترجاعها")
+        SettingsRow("الأمان والخصوصية", "قفل منطقة المالك وإدارة الوصول")
+        SettingsRow("المظهر", "الوضع الفاتح والداكن")
+        Text("اختيار اللغة محفوظ مؤقتاً أثناء فتح التطبيق؛ حفظ التفضيل والترجمة الكاملة سيكتملان في مرحلة الإعدادات.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun MorePage(onSelect: (Page) -> Unit) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(Page.EXPENSES, Page.REPORTS, Page.RECEIPTS).forEach { page ->
+            OutlinedButton(onClick = { onSelect(page) }, modifier = Modifier.fillMaxWidth()) { Text(page.title) }
+        }
+    }
+}
+
+@Composable
+private fun SettingsRow(title: String, subtitle: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(title, fontWeight = FontWeight.SemiBold)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun InfoCard(title: String, line1: String, line2: String) {
+    Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, fontWeight = FontWeight.Bold)
+            Text(line1, style = MaterialTheme.typography.bodyMedium)
+            Text(line2, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(title: String, subtitle: String) {
+    Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun AddCustomerDialog(onDismiss: () -> Unit, onSave: (String, String, String, String, String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var nationalId by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة عميل") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text("الاسم بالكامل *") }, singleLine = true)
+            OutlinedTextField(phone, { phone = it }, label = { Text("رقم الهاتف (اختياري)") }, singleLine = true)
+            OutlinedTextField(address, { address = it }, label = { Text("العنوان (اختياري)") })
+            OutlinedTextField(nationalId, { nationalId = it }, label = { Text("الرقم القومي (اختياري)") }, singleLine = true)
+            OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات (اختياري)") })
+        }
+    }, confirmButton = { Button(onClick = { onSave(name, phone, address, nationalId, notes) }, enabled = name.isNotBlank()) { Text("حفظ") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+}
+
+@Composable
+private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSave: (String, Long, Double, Long, Int, Boolean) -> Unit) {
+    var product by remember { mutableStateOf("") }
+    var cashPrice by remember { mutableStateOf("") }
+    var percent by remember { mutableStateOf("0") }
+    var down by remember { mutableStateOf("0") }
+    var count by remember { mutableStateOf("6") }
+    var weekly by remember { mutableStateOf(false) }
+    val price = parseMoney(cashPrice)
+    val increase = percent.toDoubleOrNull() ?: 0.0
+    val downPiasters = parseMoney(down)
+    val total = (price * (1.0 + increase / 100.0)).toLong()
+    val remaining = (total - downPiasters).coerceAtLeast(0)
+    val number = (count.toIntOrNull() ?: 1).coerceAtLeast(1)
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("عملية تقسيط جديدة") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("العميل: $customerName", fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(product, { product = it }, label = { Text("اسم المنتج *") }, singleLine = true)
+            OutlinedTextField(cashPrice, { cashPrice = it }, label = { Text("سعر البيع النقدي بالجنيه") }, singleLine = true)
+            OutlinedTextField(percent, { percent = it }, label = { Text("نسبة الزيادة %") }, singleLine = true)
+            OutlinedTextField(down, { down = it }, label = { Text("المقدم بالجنيه") }, singleLine = true)
+            OutlinedTextField(count, { count = it }, label = { Text("عدد الأقساط") }, singleLine = true)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(weekly, { weekly = it }); Text("أقساط أسبوعية (بدون تحديدها = شهرية)")
+            }
+            Text("إجمالي التقسيط: ${money(total)}")
+            Text("المتبقي: ${money(remaining)}")
+            Text("قيمة القسط التقريبية: ${money(remaining / number)}")
+        }
+    }, confirmButton = {
+        Button(onClick = { onSave(product, price, increase, downPiasters, number, weekly) },
+            enabled = product.isNotBlank() && price > 0 && increase >= 0 && downPiasters <= total && number > 0) { Text("إنشاء العملية") }
+    }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+}
+
+@Composable
+private fun PaymentDialog(item: InstallmentEntity, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
+    var amount by remember { mutableStateOf(String.format(Locale.US, "%.2f", (item.amountPiasters - item.paidPiasters) / 100.0)) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("تسجيل تحصيل للقسط #${item.id}") },
+        text = { OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ بالجنيه") }, singleLine = true) },
+        confirmButton = { Button(onClick = { onSave(parseMoney(amount)) }, enabled = parseMoney(amount) in 1..(item.amountPiasters - item.paidPiasters)) { Text("تأكيد التحصيل") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+}
+
+@Composable
+private fun AddExpenseDialog(onDismiss: () -> Unit, onSave: (String, Long, String) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("عام") }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة مصروف") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(title, { title = it }, label = { Text("اسم المصروف") })
+            OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ بالجنيه") })
+            OutlinedTextField(category, { category = it }, label = { Text("التصنيف") })
+        }
+    }, confirmButton = { Button(onClick = { onSave(title, parseMoney(amount), category) }, enabled = title.isNotBlank() && parseMoney(amount) > 0) { Text("حفظ المصروف") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+}
+
+private fun parseMoney(value: String): Long {
+    val normalized = value.trim().replace(',', '.')
+    return ((normalized.toDoubleOrNull() ?: 0.0) * 100.0).toLong()
+}
+private fun money(piasters: Long): String = "%,.2f ج.م".format(Locale.US, piasters / 100.0)
+private fun date(time: Long): String = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(time))
