@@ -36,6 +36,12 @@ interface AqsatiDao {
     @Query("SELECT * FROM installments WHERE contractId = :contractId ORDER BY dueAt")
     fun observeContractInstallments(contractId: Long): Flow<List<InstallmentEntity>>
 
+    @Query("SELECT * FROM installments WHERE paidPiasters < amountPiasters AND dueAt BETWEEN :start AND :end ORDER BY dueAt LIMIT 30")
+    suspend fun getUpcomingInstallments(start: Long, end: Long): List<InstallmentEntity>
+
+    @Query("SELECT * FROM installments WHERE paidPiasters < amountPiasters AND dueAt < :now ORDER BY dueAt LIMIT 30")
+    suspend fun getOverdueInstallments(now: Long): List<InstallmentEntity>
+
     @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM payments), 0) + COALESCE((SELECT SUM(downPaymentPiasters) FROM contracts), 0)")
     fun observeCollectedPiasters(): Flow<Long>
 
