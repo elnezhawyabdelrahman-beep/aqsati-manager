@@ -210,6 +210,133 @@ interface AqsatiDao {
     @Query("UPDATE installments SET status = 'CANCELLED' WHERE contractId = :contractId AND paidPiasters < amountPiasters")
     suspend fun markUnpaidInstallmentsCancelled(contractId: Long): Int
 
+    @Query("UPDATE contracts SET cashPricePiasters = :cashPrice, increasePercent = :increasePercent, downPaymentPiasters = :downPayment, totalInstallmentPiasters = :total, installmentCount = :installmentCount, firstDueAt = :firstDueAt, scheduleType = :scheduleType WHERE id = :contractId AND status = 'ACTIVE'")
+    suspend fun updateContractFinancialFields(
+        contractId: Long, cashPrice: Long, increasePercent: Double, downPayment: Long,
+        total: Long, installmentCount: Int, firstDueAt: Long, scheduleType: String
+    ): Int
+
+    @Query("UPDATE installments SET amountPiasters = :amount, dueAt = :dueAt, status = :status WHERE id = :installmentId AND status != 'CANCELLED'")
+    suspend fun updateInstallmentScheduleRow(installmentId: Long, amount: Long, dueAt: Long, status: String): Int
+
+    @Query("DELETE FROM installments WHERE id = :installmentId AND paidPiasters = 0 AND status != 'CANCELLED'")
+    suspend fun deleteUnusedInstallment(installmentId: Long): Int
+
+    @Transaction
+    suspend fun reviseContractFinancials(
+        contractId: Long,
+        cashPrice: Long,
+        increasePercent: Double,
+        downPayment: Long,
+        total: Long,
+        installmentCount: Int,
+        firstDueAt: Long,
+        scheduleType: String
+    ): Long {
+        require(cashPrice > 0) { "Cash price must be positive" }
+        require(increasePercent.isFinite() && increasePercent >= 0.0) { "Invalid increase percentage" }
+        require(downPayment >= 0 && downPayment <= total) { "Invalid down payment" }
+        require(installmentCount > 0) { "Installment count must be positive" }
+        require(scheduleType == "WEEKLY" || scheduleType == "MONTHLY") { "Invalid schedule type" }
+        val contract = getContract(contractId) ?: error("Contract not found")
+        require(contract.status == "ACTIVE") { "Only active contracts can be edited" }
+
+        val current = getContractInstallmentsOnce(contractId)
+            .filter { it.status != "CANCELLED" }
+            .sortedBy { it.dueAt }
+        val fullyPaid = current.filter { it.paidPiasters >= it.amountPiasters }
+        val partiallyPaid = current.filter { it.paidPiasters > 0 && it.paidPiasters < it.amountPiasters }
+        val unpaid = current.filter { it.paidPiasters == 0L }
+        require(installmentCount >= fullyPaid.size) {
+            "لا يمكن تقليل عدد الأقساط عن عدد الأقساط التي تم سدادها بالكامل."
+        }
+
+        val paidSoFar = current.sumOf { it.paidPiasters }
+        val remaining = total - downPayment - paidSoFar
+        require(remaining >= 0L) {
+            "التعديل سيجعل المبالغ المسددة أكبر من إجمالي العملية الجديد؛ راجع المقدم أو السعر."
+        }
+
+        val slotCount = installmentCount - fullyPaid.size
+        require(remaining == 0L || slotCount >= partiallyPaid.size.coerceAtLeast(1)) {
+            "عدد الأقساط الجديد أقل من عدد الأقساط التي لها تحصيلات جزئية."
+        }
+
+        val cashDifference = downPayment - contract.downPaymentPiasters
+        if (cashDifference > 0) {
+            addCashEntry(CashEntryEntity(
+                title = "تسوية زيادة مقدم العملية #$contractId",
+                amountPiasters = cashDifference,
+                direction = "IN",
+                note = "تعديل مالي للعملية #$contractId"
+            ))
+        } else if (cashDifference < 0) {
+            addCashEntry(CashEntryEntity(
+                title = "رد فرق مقدم العملية #$contractId",
+                amountPiasters = -cashDifference,
+                direction = "OUT",
+                note = "تعديل مالي للعملية #$contractId"
+            ))
+        }
+
+        check(updateContractFinancialFields(
+            contractId, cashPrice, increasePercent, downPayment, total,
+            installmentCount, firstDueAt, scheduleType
+        ) == 1) { "تعذر تحديث بيانات العملية" }
+
+        if (remaining == 0L) {
+            partiallyPaid.forEach { row ->
+                check(updateInstallmentScheduleRow(row.id, row.paidPiasters, row.dueAt, "PAID") == 1)
+            }
+            unpaid.forEach { check(deleteUnusedInstallment(it.id) == 1) }
+            updateContractStatus(contractId, "COMPLETED")
+            return 0L
+        }
+
+        val slots = slotCount
+        val reusable = (partiallyPaid + unpaid).sortedBy { it.dueAt }
+        val minimumPaid = partiallyPaid.sumOf { it.paidPiasters }
+        val amountToAllocate = remaining - minimumPaid
+        require(amountToAllocate >= 0L) { "المبالغ المحصلة جزئياً تتجاوز المتبقي الجديد." }
+        val baseExtra = amountToAllocate / slots
+        var remainder = amountToAllocate % slots
+        val calendar = Calendar.getInstance().apply { timeInMillis = firstDueAt }
+
+        for (index in 0 until slots) {
+            if (index > 0) {
+                if (scheduleType == "WEEKLY") calendar.add(Calendar.DAY_OF_YEAR, 7)
+                else calendar.add(Calendar.MONTH, 1)
+            }
+            val old = reusable.getOrNull(index)
+            val alreadyPaid = old?.paidPiasters ?: 0L
+            val amount = alreadyPaid + baseExtra + if (remainder-- > 0) 1L else 0L
+            val status = when {
+                amount <= alreadyPaid -> "PAID"
+                alreadyPaid > 0 -> "PARTIAL"
+                else -> "UPCOMING"
+            }
+            if (old != null) {
+                check(updateInstallmentScheduleRow(old.id, amount, calendar.timeInMillis, status) == 1) {
+                    "تعذر تحديث أحد الأقساط"
+                }
+            } else {
+                addInstallments(listOf(InstallmentEntity(
+                    contractId = contractId,
+                    amountPiasters = amount,
+                    dueAt = calendar.timeInMillis,
+                    paidPiasters = 0L,
+                    status = status
+                )))
+            }
+        }
+        reusable.drop(slots).forEach { row ->
+            check(row.paidPiasters == 0L && deleteUnusedInstallment(row.id) == 1) {
+                "تعذر إزالة قسط غير مستخدم"
+            }
+        }
+        return remaining
+    }
+
     @Transaction
     suspend fun cancelContract(contractId: Long): Boolean {
         val contract = getContract(contractId) ?: return false
