@@ -736,7 +736,15 @@ private fun AssistantDialog(onDismiss: () -> Unit) {
 private fun PhotoPickerRow(selectedUri: String?, onSelected: (String?) -> Unit) {
     val context = LocalContext.current
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) onSelected(uri.toString())
+        if (uri != null) {
+            runCatching {
+                val file = File(context.filesDir, "aqsati_gallery_${System.currentTimeMillis()}.img")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("تعذر قراءة الصورة")
+                onSelected(Uri.fromFile(file).toString())
+            }
+        }
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap: Bitmap? ->
         if (bitmap != null) {
