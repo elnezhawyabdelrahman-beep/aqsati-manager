@@ -15,6 +15,12 @@ interface AqsatiDao {
     @Query("SELECT * FROM customers WHERE id = :id LIMIT 1")
     fun observeCustomer(id: Long): Flow<CustomerEntity?>
 
+    @Query("SELECT COUNT(*) FROM contracts WHERE customerId = :customerId")
+    suspend fun countCustomerContracts(customerId: Long): Int
+
+    @Query("DELETE FROM customers WHERE id = :customerId AND NOT EXISTS (SELECT 1 FROM contracts WHERE customerId = :customerId)")
+    suspend fun deleteCustomerIfNoContracts(customerId: Long): Int
+
     @Query("SELECT COUNT(*) FROM customers")
     fun observeCustomerCount(): Flow<Int>
 
