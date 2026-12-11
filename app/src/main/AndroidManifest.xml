@@ -3,6 +3,8 @@
     <application
         android:allowBackup="false"
         android:label="أقساطي"
+        android:icon="@drawable/ic_aqsati_logo"
+        android:roundIcon="@drawable/ic_aqsati_logo"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
