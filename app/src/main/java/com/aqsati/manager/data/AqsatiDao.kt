@@ -102,12 +102,28 @@ interface AqsatiDao {
     @Query("SELECT * FROM installments WHERE id = :id LIMIT 1")
     suspend fun getInstallment(id: Long): InstallmentEntity?
 
+    @Query("SELECT COUNT(*) FROM installments WHERE contractId = :contractId AND paidPiasters < amountPiasters")
+    suspend fun countUnpaidInstallments(contractId: Long): Int
+
+    @Query("UPDATE contracts SET status = :status WHERE id = :contractId")
+    suspend fun updateContractStatus(contractId: Long, status: String)
+
+    @Transaction
+    suspend fun addContractWithSchedule(contract: ContractEntity, schedule: List<InstallmentEntity>, downPaymentEntry: CashEntryEntity?): Long {
+        val contractId = addContract(contract)
+        if (downPaymentEntry != null) addCashEntry(downPaymentEntry)
+        addInstallments(schedule.map { it.copy(contractId = contractId) })
+        return contractId
+    }
+
     @Transaction
     suspend fun recordPayment(installmentId: Long, amountPiasters: Long, note: String?): Long {
         require(amountPiasters > 0) { "Payment must be positive" }
         val installment = getInstallment(installmentId) ?: error("Installment not found")
         require(amountPiasters <= installment.amountPiasters - installment.paidPiasters) { "Payment exceeds remaining amount" }
         check(applyPaymentToInstallment(installmentId, amountPiasters) == 1) { "Payment could not be applied" }
-        return addPayment(PaymentEntity(installmentId = installmentId, amountPiasters = amountPiasters, note = note))
+        val paymentId = addPayment(PaymentEntity(installmentId = installmentId, amountPiasters = amountPiasters, note = note))
+        if (countUnpaidInstallments(installment.contractId) == 0) updateContractStatus(installment.contractId, "COMPLETED")
+        return paymentId
     }
 }
