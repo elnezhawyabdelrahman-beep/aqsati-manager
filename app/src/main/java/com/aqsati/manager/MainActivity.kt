@@ -536,6 +536,8 @@ private fun ContractsPage(vm: AqsatiViewModel) {
         val contractRows = installments.filter { it.contractId == contract.id && it.status != "CANCELLED" }
         val fullyPaidCount = contractRows.count { it.paidPiasters >= it.amountPiasters }
         val firstOpenDue = contractRows.filter { it.paidPiasters < it.amountPiasters }.minByOrNull { it.dueAt }?.dueAt
+        var productName by remember(contract.id) { mutableStateOf(contract.productName) }
+        var notes by remember(contract.id) { mutableStateOf(contract.notes.orEmpty()) }
         var cashPrice by remember(contract.id) { mutableStateOf(String.format(Locale.US, "%.2f", contract.cashPricePiasters / 100.0)) }
         var percent by remember(contract.id) { mutableStateOf(contract.increasePercent.toString()) }
         var down by remember(contract.id) { mutableStateOf(String.format(Locale.US, "%.2f", contract.downPaymentPiasters / 100.0)) }
@@ -566,7 +568,8 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                     Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    Text("المنتج: ${contract.productName}", fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(productName, { productName = it; validation = "" }, label = { Text("اسم المنتج") }, singleLine = true)
+                    OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات العملية") }, minLines = 2)
                     OutlinedTextField(cashPrice, { cashPrice = it; validation = "" }, label = { Text("سعر الكاش بالجنيه") }, singleLine = true)
                     OutlinedTextField(percent, { percent = it; validation = "" }, label = { Text("نسبة الزيادة %") }, singleLine = true)
                     OutlinedTextField(down, { down = it; validation = "" }, label = { Text("المقدم بالجنيه") }, singleLine = true)
@@ -609,13 +612,15 @@ private fun ContractsPage(vm: AqsatiViewModel) {
             },
             confirmButton = {
                 Button(
-                    enabled = !saving && pricePiasters > 0L && percentValue != null && percentValue.isFinite() &&
+                    enabled = !saving && productName.isNotBlank() && pricePiasters > 0L && percentValue != null && percentValue.isFinite() &&
                         percentValue >= 0.0 && downPiasters >= 0L && countValue != null && countValue > 0 &&
                         (manualAmount.isBlank() || (manualPiasters != null && manualPiasters > 0L)),
                     onClick = {
                         saving = true
                         vm.reviseContractFinancials(
                             contractId = contract.id,
+                            productName = productName,
+                            notes = notes,
                             cashPricePiasters = pricePiasters,
                             increasePercent = percentValue!!,
                             downPaymentPiasters = downPiasters,
