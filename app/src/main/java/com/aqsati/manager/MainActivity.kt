@@ -15,6 +15,11 @@ import java.io.FileOutputStream
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -83,10 +88,22 @@ private fun AqsatiTheme(content: @Composable () -> Unit) {
 }
 
 private enum class Page(val title: String) {
-    HOME("الرئيسية"), OWNER("منطقة المالك السرية"), CUSTOMERS("العملاء"),
-    CONTRACTS("عمليات التقسيط"), INSTALLMENTS("الأقساط والتحصيلات"),
-    CASH("الصندوق"), EXPENSES("المصروفات"), REPORTS("التقارير والإحصائيات"),
-    RECEIPTS("العقود والإيصالات"), MORE("المزيد"), SETTINGS("الإعدادات")
+    HOME("الرئيسية"),
+    OWNER("منطقة المالك السرية"),
+    CUSTOMERS("العملاء"),
+    CONTRACTS("عمليات التقسيط"),
+    INSTALLMENTS("الأقساط"),
+    CASH("الصندوق"),
+    MORE("المزيد"),
+    PRODUCTS("المنتجات"),
+    EXPENSES("المصروفات"),
+    COLLECTIONS("التحصيلات"),
+    REPORTS("التقارير والإحصائيات"),
+    PROFITS("الأرباح"),
+    RECEIPTS("العقود والإيصالات"),
+    BACKUP("النسخ الاحتياطي"),
+    NOTIFICATIONS("الإشعارات"),
+    SETTINGS("الإعدادات")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -94,154 +111,185 @@ private enum class Page(val title: String) {
 private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
     var page by remember { mutableStateOf(Page.HOME) }
     var drawerOpen by remember { mutableStateOf(false) }
-    var selectedCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
-    var showAddCustomer by remember { mutableStateOf(false) }
-    var showAddContract by remember { mutableStateOf(false) }
-    var showAddExpense by remember { mutableStateOf(false) }
-    var showAddCashEntry by remember { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var selectedLanguage by remember { mutableStateOf(context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE).getString("language", "ar") ?: "ar") }
-    var notificationsEnabled by remember { mutableStateOf(context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE).getBoolean("installment_reminders", true)) }
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-    var assistantOpen by remember { mutableStateOf(false) }
-    val customers by vm.customers.collectAsState()
-    val installments by vm.installments.collectAsState()
-    val contracts by vm.contracts.collectAsState()
-    val collected by vm.collected.collectAsState()
-    val balances by vm.balances.collectAsState()
-    val sales by vm.sales.collectAsState()
-    val expenses by vm.expensesTotal.collectAsState()
-    val cashIn by vm.cashIn.collectAsState()
-    val cashOut by vm.cashOut.collectAsState()
-    val activeCustomers by vm.activeCustomers.collectAsState()
-    val overdueCustomers by vm.overdueCustomers.collectAsState()
-    val completedInstallments by vm.completedInstallments.collectAsState()
-    val remainingInstallments by vm.remainingInstallments.collectAsState()
-    val activeContracts by vm.activeContracts.collectAsState()
-    val completedContracts by vm.completedContracts.collectAsState()
-    val isArabic = selectedLanguage != "en"
-    val isSmall = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 700
+    val isCompact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
 
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
-    LaunchedEffect(drawerOpen) { if (drawerOpen) drawerState.open() else drawerState.close() }
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = isSmall,
-        drawerContent = {
-            ModalDrawerSheet {
-                Text("أقساطي", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(22.dp), color = MaterialTheme.colorScheme.primary)
-                DrawerItems(page, onSelect = { page = it; selectedCustomer = null; drawerOpen = false })
-            }
-        }
-    ) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(selectedCustomer?.fullName ?: page.title, fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        IconButton(onClick = { if (selectedCustomer != null) selectedCustomer = null else drawerOpen = true }) {
-                            Icon(if (selectedCustomer != null) Icons.Rounded.ArrowBack else Icons.Rounded.Menu, contentDescription = "القائمة")
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = { page = Page.SETTINGS }) { Icon(Icons.Rounded.Settings, "الإعدادات") }
-                        IconButton(onClick = { page = Page.SETTINGS }) { Icon(Icons.Rounded.Notifications, "الإشعارات") }
-                    }
-                )
-            },
-            floatingActionButton = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    when (page) {
-                        Page.CUSTOMERS -> FloatingActionButton(onClick = { showAddCustomer = true }) { Icon(Icons.Rounded.Add, "إضافة عميل") }
-                        Page.CONTRACTS -> FloatingActionButton(onClick = { showAddContract = true }) { Icon(Icons.Rounded.Add, "عملية جديدة") }
-                        Page.EXPENSES -> FloatingActionButton(onClick = { showAddExpense = true }) { Icon(Icons.Rounded.Add, "مصروف جديد") }
-                        Page.CASH -> FloatingActionButton(onClick = { showAddCashEntry = true }) { Icon(Icons.Rounded.Add, "حركة نقدية") }
-                        else -> {}
-                    }
-                    AssistantBubble(onClick = { assistantOpen = true })
-                }
-            }
-        ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
-                if (selectedCustomer != null) {
-                    CustomerDetails(selectedCustomer!!, vm, onAddContract = { showAddContract = true })
-                } else when (page) {
-                    Page.HOME -> Dashboard(
-                        customers.size, sales, collected, balances, cashIn - cashOut,
-                        if (contracts.isNotEmpty() && contracts.all { ownerVault.decryptCost(it.purchaseCostCiphertext) != null }) money(sales - contracts.sumOf { ownerVault.decryptCost(it.purchaseCostCiphertext) ?: 0L } - expenses) else "أدخل تكلفة الشراء",
-                        activeCustomers, overdueCustomers, activeContracts, completedContracts,
-                        completedInstallments, remainingInstallments, expenses
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        val content: @Composable (Modifier) -> Unit = { shellModifier ->
+            Scaffold(
+                modifier = shellModifier.fillMaxSize(),
+                containerColor = Color(0xFFF5F7F8),
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(page.title, fontWeight = FontWeight.Bold)
+                                Text("إدارة أعمالك بسهولة", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                        navigationIcon = {
+                            if (isCompact) {
+                                IconButton(onClick = { drawerOpen = true }) {
+                                    Icon(Icons.Rounded.Menu, contentDescription = "فتح القائمة")
+                                }
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = { page = Page.NOTIFICATIONS }) {
+                                Icon(Icons.Rounded.NotificationsNone, contentDescription = "الإشعارات")
+                            }
+                            IconButton(onClick = { page = Page.SETTINGS }) {
+                                Icon(Icons.Rounded.Settings, contentDescription = "الإعدادات")
+                            }
+                            Spacer(Modifier.width(6.dp))
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF5F7F8))
                     )
-                    Page.CUSTOMERS -> CustomersPage(customers, onOpen = { selectedCustomer = it })
-                    Page.CONTRACTS -> ContractsPage(contracts, customers)
-                    Page.INSTALLMENTS -> InstallmentsPage(installments, vm)
-                    Page.CASH -> CashPage(cashIn, cashOut, cashIn - cashOut)
-                    Page.EXPENSES -> ExpensesPage(vm)
-                    Page.REPORTS -> ReportsPage(sales, collected, balances, expenses, activeContracts, completedContracts)
-                    Page.RECEIPTS -> ReceiptsPage(contracts, customers)
-                    Page.OWNER -> OwnerGatePage(ownerVault, contracts)
-                    Page.SETTINGS -> SettingsPage(vm, selectedLanguage, notificationsEnabled, onLanguage = { selectedLanguage = it; context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE).edit().putString("language", it).apply() }, onNotifications = { notificationsEnabled = it; ReminderScheduler.schedule(context, it) })
-                    Page.MORE -> MorePage(onSelect = { page = it })
                 }
+            ) { innerPadding ->
+                EmptySectionPage(
+                    title = page.title,
+                    modifier = Modifier.fillMaxSize().padding(innerPadding)
+                )
+            }
+        }
+
+        if (isCompact) {
+            ModalNavigationDrawer(
+                drawerState = rememberDrawerState(if (drawerOpen) DrawerValue.Open else DrawerValue.Closed),
+                gesturesEnabled = true,
+                drawerContent = {
+                    ModalDrawerSheet(
+                        modifier = Modifier.fillMaxHeight().width(292.dp),
+                        drawerContainerColor = Color.White
+                    ) {
+                        SidebarContent(
+                            selected = page,
+                            compact = true,
+                            onSelect = { page = it; drawerOpen = false }
+                        )
+                    }
+                }
+            ) {
+                content(Modifier)
+            }
+        } else {
+            Row(Modifier.fillMaxSize()) {
+                PermanentSidebar(
+                    selected = page,
+                    onSelect = { page = it }
+                )
+                content(Modifier.weight(1f))
             }
         }
     }
 
-    if (showAddCustomer) AddCustomerDialog(
-        onDismiss = { showAddCustomer = false },
-        onSave = { name, phone, address, nationalId, notes, photoUri ->
-            vm.addCustomer(name, phone, address, nationalId, notes, photoUri)
-            showAddCustomer = false
-        }
-    )
-    if (showAddContract) {
-        val customerId = selectedCustomer?.id ?: customers.firstOrNull()?.id
-        if (customerId == null) {
-            AlertDialog(onDismissRequest = { showAddContract = false }, title = { Text("أضف عميلاً أولاً") },
-                confirmButton = { TextButton(onClick = { showAddContract = false; page = Page.CUSTOMERS }) { Text("العملاء") } })
-        } else AddContractDialog(customerName = customers.firstOrNull { it.id == customerId }?.fullName.orEmpty(),
-            onDismiss = { showAddContract = false },
-            onSave = { product, price, percent, down, count, weekly, photoUri, purchaseCost, firstDueAt ->
-                vm.addContract(customerId, product, price, percent, down, count,
-                    firstDueAt, if (weekly) "WEEKLY" else "MONTHLY", purchaseCostPiasters = purchaseCost, photoUri = photoUri)
-                showAddContract = false
-            })
+    if (page == Page.MORE) {
+        // The More destination is rendered by the main shell in a later UI pass.
     }
-    if (assistantOpen) AssistantDialog(onDismiss = { assistantOpen = false }, onNavigate = { target -> page = target; selectedCustomer = null; assistantOpen = false }, customerCount = customers.size, overdueCount = overdueCustomers, remainingCount = remainingInstallments, cashBalance = cashIn - cashOut)
-    if (showAddExpense) AddExpenseDialog(
-        onDismiss = { showAddExpense = false },
-        onSave = { title, amount, category ->
-            vm.addExpense(title, amount, category)
-            showAddExpense = false
+}
+
+@Composable
+private fun PermanentSidebar(selected: Page, onSelect: (Page) -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxHeight().width(258.dp),
+        color = Color.White,
+        shadowElevation = 2.dp
+    ) {
+        SidebarContent(selected = selected, compact = false, onSelect = onSelect)
+    }
+}
+
+@Composable
+private fun SidebarContent(selected: Page, compact: Boolean, onSelect: (Page) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFE5F2EE)) {
+                Icon(Icons.Rounded.AccountBalanceWallet, null,
+                    Modifier.padding(12.dp).size(27.dp), tint = Color(0xFF176B5B))
+            }
+            Column {
+                Text("أقساطي", style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold, color = Color(0xFF176B5B))
+                Text("AQSATI MANAGER", style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF8A9692))
+            }
         }
-    )
-    if (showAddCashEntry) AddCashEntryDialog(
-        onDismiss = { showAddCashEntry = false },
-        onSave = { title, amount, direction ->
-            vm.addCashEntry(title, amount, direction)
-            showAddCashEntry = false
+        HorizontalDivider(color = Color(0xFFEFF2F1))
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text("القائمة الرئيسية", Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp),
+                style = MaterialTheme.typography.labelMedium, color = Color(0xFF89938F))
+            val mainItems = listOf(
+                Page.HOME, Page.OWNER, Page.CUSTOMERS,
+                Page.CONTRACTS, Page.INSTALLMENTS, Page.CASH
+            )
+            mainItems.forEach { item ->
+                SidebarItem(item, selected == item) { onSelect(item) }
+            }
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = Color(0xFFEFF2F1))
+            SidebarItem(Page.MORE, selected == Page.MORE) { onSelect(Page.MORE) }
         }
+        HorizontalDivider(color = Color(0xFFEFF2F1))
+        SidebarItem(Page.SETTINGS, selected == Page.SETTINGS,
+            Modifier.padding(horizontal = 10.dp, vertical = 12.dp)) { onSelect(Page.SETTINGS) }
+    }
+}
+
+@Composable
+private fun SidebarItem(page: Page, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val icon = when (page) {
+        Page.HOME -> Icons.Rounded.Dashboard
+        Page.OWNER -> Icons.Rounded.Lock
+        Page.CUSTOMERS -> Icons.Rounded.PeopleAlt
+        Page.CONTRACTS -> Icons.Rounded.Description
+        Page.INSTALLMENTS -> Icons.Rounded.CalendarMonth
+        Page.CASH -> Icons.Rounded.AccountBalance
+        Page.MORE -> Icons.Rounded.GridView
+        Page.SETTINGS -> Icons.Rounded.Settings
+        else -> Icons.Rounded.Circle
+    }
+    NavigationDrawerItem(
+        modifier = modifier.fillMaxWidth(),
+        icon = { Icon(icon, contentDescription = null) },
+        label = { Text(page.title, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
+        selected = selected,
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        colors = NavigationDrawerItemDefaults.colors(
+            selectedContainerColor = Color(0xFFE6F2EE),
+            selectedIconColor = Color(0xFF176B5B),
+            selectedTextColor = Color(0xFF176B5B),
+            unselectedIconColor = Color(0xFF7D8985),
+            unselectedTextColor = Color(0xFF34413D)
+        )
     )
 }
 
 @Composable
-private fun DrawerItems(selected: Page, onSelect: (Page) -> Unit) {
-    val main = listOf(Page.HOME, Page.OWNER, Page.CUSTOMERS, Page.CONTRACTS, Page.INSTALLMENTS, Page.CASH)
-    main.forEach { page ->
-        NavigationDrawerItem(label = { Text(page.title) }, selected = selected == page,
-            onClick = { onSelect(page) }, modifier = Modifier.padding(horizontal = 10.dp))
+private fun EmptySectionPage(title: String, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize().padding(22.dp), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(shape = RoundedCornerShape(26.dp), color = Color.White, shadowElevation = 1.dp) {
+                Icon(Icons.Rounded.Construction, null, Modifier.padding(24.dp).size(42.dp),
+                    tint = Color(0xFF176B5B))
+            }
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("هذا القسم جاهز للتصميم وسيتم إضافة محتواه في المرحلة التالية",
+                style = MaterialTheme.typography.bodyMedium, color = Color(0xFF89938F))
+        }
     }
-    NavigationDrawerItem(label = { Text("✦ المزيد من الأقسام") }, selected = selected == Page.MORE,
-        onClick = { onSelect(Page.MORE) }, modifier = Modifier.padding(horizontal = 10.dp))
-    HorizontalDivider(Modifier.padding(vertical = 10.dp))
-    NavigationDrawerItem(label = { Text("⚙ الإعدادات") }, selected = selected == Page.SETTINGS,
-        onClick = { onSelect(Page.SETTINGS) }, modifier = Modifier.padding(horizontal = 10.dp))
 }
 
 @Composable
