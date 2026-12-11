@@ -123,6 +123,8 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
 
     fun reviseContractFinancials(
         contractId: Long,
+        productName: String,
+        notes: String,
         cashPricePiasters: Long,
         increasePercent: Double,
         downPaymentPiasters: Long,
@@ -132,7 +134,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         manualInstallmentPiasters: Long? = null,
         onResult: (Result<Long>) -> Unit = {}
     ) {
-        if (cashPricePiasters <= 0L || !increasePercent.isFinite() || increasePercent < 0.0 ||
+        if (productName.isBlank() || cashPricePiasters <= 0L || !increasePercent.isFinite() || increasePercent < 0.0 ||
             downPaymentPiasters < 0L || installmentCount <= 0 ||
             scheduleType !in setOf("WEEKLY", "MONTHLY") ||
             (manualInstallmentPiasters != null && manualInstallmentPiasters <= 0L)) {
@@ -160,6 +162,8 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
             runCatching {
                 dao.reviseContractFinancials(
                     contractId = contractId,
+                    productName = productName.trim(),
+                    notes = notes.trim().ifBlank { null },
                     cashPrice = cashPricePiasters,
                     increasePercent = increasePercent,
                     downPayment = downPaymentPiasters,
