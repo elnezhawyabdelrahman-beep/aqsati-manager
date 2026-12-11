@@ -27,7 +27,7 @@ import androidx.lifecycle.ViewModelProvider
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val database = Room.databaseBuilder(applicationContext, AqsatiDatabase::class.java, "aqsati.db").build()
+        val database = Room.databaseBuilder(applicationContext, AqsatiDatabase::class.java, "aqsati.db").addMigrations(AqsatiDatabase.MIGRATION_1_2).build()
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
