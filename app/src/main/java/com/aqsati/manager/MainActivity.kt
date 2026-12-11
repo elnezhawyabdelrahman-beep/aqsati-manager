@@ -214,9 +214,9 @@ private fun DrawerItems(selected: Page, onSelect: (Page) -> Unit) {
 
 @Composable
 private fun Dashboard(
-    customers: Int, sales: Long, collected: Long, balances: Long, cash: Long, profit: Long,
+    customers: Int, sales: Long, collected: Long, balances: Long, cash: Long, profit: String,
     activeCustomers: Int, overdueCustomers: Int, activeContracts: Int, completedContracts: Int,
-    completedInstallments: Int, remainingInstallments: Int, profit: String, expenses: Long
+    completedInstallments: Int, remainingInstallments: Int, expenses: Long
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("ملخص نشاطك المالي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
