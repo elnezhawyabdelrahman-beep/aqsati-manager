@@ -118,7 +118,42 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         }
     }
 
-    fun recordPayment(installmentId: Long, amountPiasters: Long, note: String = "") {
+
+    fun updateContractDetails(contractId: Long, productName: String, notes: String, onResult: (Result<Unit>) -> Unit = {}) {
+        if (productName.isBlank()) { onResult(Result.failure(IllegalArgumentException("اسم المنتج مطلوب"))); return }
+        viewModelScope.launch {
+            runCatching {
+                check(dao.updateContractDetails(contractId, productName.trim(), notes.trim().ifBlank { null }) == 1) {
+                    "تعذر تعديل العملية"
+                }
+            }.onSuccess { onResult(Result.success(Unit)) }.onFailure { onResult(Result.failure(it)) }
+        }
+    }
+
+    fun cancelContract(contractId: Long, onResult: (Result<Boolean>) -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching { dao.cancelContract(contractId) }
+                .onSuccess { onResult(Result.success(it)) }
+                .onFailure { onResult(Result.failure(it)) }
+        }
+    }
+
+    fun rescheduleRemainingInstallments(contractId: Long, firstDueAt: Long, scheduleType: String, onResult: (Result<Int>) -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching { dao.rescheduleRemainingInstallments(contractId, firstDueAt, scheduleType) }
+                .onSuccess { onResult(Result.success(it)) }
+                .onFailure { onResult(Result.failure(it)) }
+        }
+    }
+
+    fun settleContractEarly(contractId: Long, onResult: (Result<Long>) -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching { dao.settleContractEarly(contractId) }
+                .onSuccess { onResult(Result.success(it)) }
+                .onFailure { onResult(Result.failure(it)) }
+        }
+    }
+\n    fun recordPayment(installmentId: Long, amountPiasters: Long, note: String = "") {
         viewModelScope.launch { dao.recordPayment(installmentId, amountPiasters, note.trim().ifBlank { null }) }
     }
 
