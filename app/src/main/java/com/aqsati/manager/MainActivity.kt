@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                AqsatiViewModel(database.aqsatiDao()) as T
+                AqsatiViewModel(database.aqsatiDao(), OwnerVault(applicationContext)) as T
         }
         setContent {
             val vm: AqsatiViewModel = viewModel(factory = factory)
@@ -149,7 +149,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
                 } else when (page) {
                     Page.HOME -> Dashboard(
                         customers.size, sales, collected, balances, cashIn - cashOut,
-                        sales - contracts.sumOf { (it.purchaseCostPiasters ?: 0L) } - expenses,
+                        if (contracts.isNotEmpty() && contracts.all { ownerVault.decryptCost(it.purchaseCostCiphertext) != null }) money(sales - contracts.sumOf { ownerVault.decryptCost(it.purchaseCostCiphertext) ?: 0L } - expenses) else "أدخل تكلفة الشراء",
                         activeCustomers, overdueCustomers, activeContracts, completedContracts,
                         completedInstallments, remainingInstallments, expenses
                     )
@@ -216,7 +216,7 @@ private fun DrawerItems(selected: Page, onSelect: (Page) -> Unit) {
 private fun Dashboard(
     customers: Int, sales: Long, collected: Long, balances: Long, cash: Long, profit: Long,
     activeCustomers: Int, overdueCustomers: Int, activeContracts: Int, completedContracts: Int,
-    completedInstallments: Int, remainingInstallments: Int, expenses: Long
+    completedInstallments: Int, remainingInstallments: Int, profit: String, expenses: Long
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("ملخص نشاطك المالي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
@@ -234,7 +234,7 @@ private fun Dashboard(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MetricCard("الربح التقديري", money(profit), Modifier.weight(1f))
+                MetricCard("الربح التقديري", profit, Modifier.weight(1f))
                 MetricCard("المصروفات", money(expenses), Modifier.weight(1f))
             }
         }
