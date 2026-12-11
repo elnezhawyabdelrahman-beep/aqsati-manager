@@ -1,6 +1,13 @@
 package com.aqsati.manager
 
 import android.os.Bundle
+import android.graphics.Bitmap
+import android.net.Uri
+import java.io.File
+import java.io.FileOutputStream
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -162,8 +169,8 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
 
     if (showAddCustomer) AddCustomerDialog(
         onDismiss = { showAddCustomer = false },
-        onSave = { name, phone, address, nationalId, notes ->
-            vm.addCustomer(name, phone, address, nationalId, notes)
+        onSave = { name, phone, address, nationalId, notes, photoUri ->
+            vm.addCustomer(name, phone, address, nationalId, notes, photoUri)
             showAddCustomer = false
         }
     )
@@ -174,9 +181,9 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                 confirmButton = { TextButton(onClick = { showAddContract = false; page = Page.CUSTOMERS }) { Text("العملاء") } })
         } else AddContractDialog(customerName = customers.firstOrNull { it.id == customerId }?.fullName.orEmpty(),
             onDismiss = { showAddContract = false },
-            onSave = { product, price, percent, down, count, weekly ->
+            onSave = { product, price, percent, down, count, weekly, photoUri ->
                 vm.addContract(customerId, product, price, percent, down, count,
-                    System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000, if (weekly) "WEEKLY" else "MONTHLY")
+                    System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000, if (weekly) "WEEKLY" else "MONTHLY", photoUri = photoUri)
                 showAddContract = false
             })
     }
@@ -454,12 +461,13 @@ private fun EmptyState(title: String, subtitle: String) {
 }
 
 @Composable
-private fun AddCustomerDialog(onDismiss: () -> Unit, onSave: (String, String, String, String, String) -> Unit) {
+private fun AddCustomerDialog(onDismiss: () -> Unit, onSave: (String, String, String, String, String, String?) -> Unit) {
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var nationalId by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
+    var photoUri by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة عميل") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(name, { name = it }, label = { Text("الاسم بالكامل *") }, singleLine = true)
@@ -467,19 +475,21 @@ private fun AddCustomerDialog(onDismiss: () -> Unit, onSave: (String, String, St
             OutlinedTextField(address, { address = it }, label = { Text("العنوان (اختياري)") })
             OutlinedTextField(nationalId, { nationalId = it }, label = { Text("الرقم القومي (اختياري)") }, singleLine = true)
             OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات (اختياري)") })
+            PhotoPickerRow(photoUri, { photoUri = it })
         }
-    }, confirmButton = { Button(onClick = { onSave(name, phone, address, nationalId, notes) }, enabled = name.isNotBlank()) { Text("حفظ") } },
+    }, confirmButton = { Button(onClick = { onSave(name, phone, address, nationalId, notes, photoUri) }, enabled = name.isNotBlank()) { Text("حفظ") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
 }
 
 @Composable
-private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSave: (String, Long, Double, Long, Int, Boolean) -> Unit) {
+private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSave: (String, Long, Double, Long, Int, Boolean, String?) -> Unit) {
     var product by remember { mutableStateOf("") }
     var cashPrice by remember { mutableStateOf("") }
     var percent by remember { mutableStateOf("0") }
     var down by remember { mutableStateOf("0") }
     var count by remember { mutableStateOf("6") }
     var weekly by remember { mutableStateOf(false) }
+    var photoUri by remember { mutableStateOf<String?>(null) }
     val price = parseMoney(cashPrice)
     val increase = percent.toDoubleOrNull() ?: 0.0
     val downPiasters = parseMoney(down)
@@ -497,12 +507,13 @@ private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSav
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(weekly, { weekly = it }); Text("أقساط أسبوعية (بدون تحديدها = شهرية)")
             }
+            PhotoPickerRow(photoUri, { photoUri = it })
             Text("إجمالي التقسيط: ${money(total)}")
             Text("المتبقي: ${money(remaining)}")
             Text("قيمة القسط التقريبية: ${money(remaining / number)}")
         }
     }, confirmButton = {
-        Button(onClick = { onSave(product, price, increase, downPiasters, number, weekly) },
+        Button(onClick = { onSave(product, price, increase, downPiasters, number, weekly, photoUri) },
             enabled = product.isNotBlank() && price > 0 && increase >= 0 && downPiasters <= total && number > 0) { Text("إنشاء العملية") }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
 }
@@ -580,4 +591,27 @@ private fun AssistantDialog(onDismiss: () -> Unit) {
             }
         }) { Text("إرسال") }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } })
+}
+
+@Composable
+private fun PhotoPickerRow(selectedUri: String?, onSelected: (String?) -> Unit) {
+    val context = LocalContext.current
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onSelected(uri.toString())
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap: Bitmap? ->
+        if (bitmap != null) {
+            val fileName = "aqsati_photo_${System.currentTimeMillis()}.png"
+            val file = File(context.filesDir, fileName)
+            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            onSelected(Uri.fromFile(file).toString())
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(if (selectedUri == null) "صورة اختيارية" else "تم اختيار صورة", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { gallery.launch("image/*") }) { Text("من المعرض") }
+            OutlinedButton(onClick = { camera.launch(null) }) { Text("تصوير") }
+        }
+    }
 }
