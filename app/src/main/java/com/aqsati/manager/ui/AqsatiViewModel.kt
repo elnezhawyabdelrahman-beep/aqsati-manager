@@ -83,7 +83,8 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         val remaining = (total - downPaymentPiasters).coerceAtLeast(0)
         if (downPaymentPiasters < 0 || downPaymentPiasters > total) return
         if (installmentAmountPiasters != null && installmentAmountPiasters > 0 &&
-            installmentCount > 1 && installmentAmountPiasters * (installmentCount - 1) >= remaining) return
+            ((installmentCount == 1 && installmentAmountPiasters != remaining) ||
+             (installmentCount > 1 && installmentAmountPiasters * (installmentCount - 1) >= remaining))) return
         viewModelScope.launch {
             val contract = ContractEntity(
                 customerId = customerId, productName = productName.trim(),
@@ -95,7 +96,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                 status = if (remaining == 0L) "COMPLETED" else "ACTIVE"
             )
             val base = installmentAmountPiasters?.takeIf { it > 0 } ?: (remaining / installmentCount)
-            val remainder = remaining - (base * (installmentCount - 1)).coerceAtMost(remaining)
+            val remainder = remaining - base * installmentCount
             val calendar = Calendar.getInstance().apply { timeInMillis = firstDueAt }
             val schedule = if (remaining == 0L) emptyList() else (0 until installmentCount).map { index ->
                 if (index > 0) {
