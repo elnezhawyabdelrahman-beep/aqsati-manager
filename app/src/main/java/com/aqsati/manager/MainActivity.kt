@@ -32,6 +32,7 @@ import com.aqsati.manager.data.AqsatiDatabase
 import com.aqsati.manager.data.CustomerEntity
 import com.aqsati.manager.data.InstallmentEntity
 import com.aqsati.manager.ui.AqsatiViewModel
+import com.aqsati.manager.security.OwnerVault
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -49,7 +50,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val vm: AqsatiViewModel = viewModel(factory = factory)
-            AqsatiTheme { AqsatiApp(vm) }
+            AqsatiTheme { AqsatiApp(vm, OwnerVault(applicationContext)) }
         }
     }
 }
@@ -75,7 +76,7 @@ private enum class Page(val title: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AqsatiApp(vm: AqsatiViewModel) {
+private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
     var page by remember { mutableStateOf(Page.HOME) }
     var drawerOpen by remember { mutableStateOf(false) }
     var selectedCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
@@ -159,7 +160,7 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                     Page.EXPENSES -> ExpensesPage(vm)
                     Page.REPORTS -> ReportsPage(sales, collected, balances, expenses, activeContracts, completedContracts)
                     Page.RECEIPTS -> ReceiptsPage(contracts, customers)
-                    Page.OWNER -> OwnerGatePage()
+                    Page.OWNER -> OwnerGatePage(ownerVault, contracts)
                     Page.SETTINGS -> SettingsPage(selectedLanguage, onLanguage = { selectedLanguage = it })
                     Page.MORE -> MorePage(onSelect = { page = it })
                 }
@@ -181,9 +182,9 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                 confirmButton = { TextButton(onClick = { showAddContract = false; page = Page.CUSTOMERS }) { Text("العملاء") } })
         } else AddContractDialog(customerName = customers.firstOrNull { it.id == customerId }?.fullName.orEmpty(),
             onDismiss = { showAddContract = false },
-            onSave = { product, price, percent, down, count, weekly, photoUri ->
+            onSave = { product, price, percent, down, count, weekly, photoUri, purchaseCost ->
                 vm.addContract(customerId, product, price, percent, down, count,
-                    System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000, if (weekly) "WEEKLY" else "MONTHLY", photoUri = photoUri)
+                    System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000, if (weekly) "WEEKLY" else "MONTHLY", purchaseCostPiasters = purchaseCost, photoUri = photoUri)
                 showAddContract = false
             })
     }
@@ -395,11 +396,46 @@ private fun ReceiptsPage(contracts: List<com.aqsati.manager.data.ContractEntity>
 }
 
 @Composable
-private fun OwnerGatePage() {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Rounded.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-        Text("منطقة المالك السرية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("لن نعرض بيانات التكلفة السرية قبل إكمال قفل آمن باستخدام Android Keystore والتحقق بالبصمة أو كلمة المرور. لا يتم استخدام كلمة مرور نصية غير مشفرة كبديل للحماية.")
+private fun OwnerGatePage(vault: OwnerVault, contracts: List<com.aqsati.manager.data.ContractEntity>) {
+    var unlocked by remember { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    val needsSetup = !vault.hasPassword()
+    if (!unlocked) {
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Rounded.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(if (needsSetup) "إنشاء كلمة مرور المالك" else "منطقة المالك السرية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(if (needsSetup) "أنشئ كلمة مرور لا تقل عن 6 أحرف. سيتم تخزين تحققها بطريقة مشتقة آمنة." else "أدخل كلمة المرور لفتح بيانات التكلفة والأرباح السرية.")
+            OutlinedTextField(password, { password = it }, label = { Text("كلمة المرور") }, singleLine = true)
+            if (needsSetup) OutlinedTextField(confirmation, { confirmation = it }, label = { Text("تأكيد كلمة المرور") }, singleLine = true)
+            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+            Button(onClick = {
+                error = when {
+                    password.length < 6 -> "كلمة المرور يجب ألا تقل عن 6 أحرف."
+                    needsSetup && password != confirmation -> "كلمتا المرور غير متطابقتين."
+                    else -> ""
+                }
+                if (error.isBlank()) {
+                    if (needsSetup) { vault.setPassword(password.toCharArray()); unlocked = true }
+                    else if (vault.verifyPassword(password.toCharArray())) unlocked = true
+                    else error = "كلمة المرور غير صحيحة."
+                    password = ""; confirmation = ""
+                }
+            }, enabled = password.isNotBlank()) { Text(if (needsSetup) "إنشاء وفتح المنطقة" else "فتح المنطقة") }
+        }
+    } else {
+        val costs = contracts.map { vault.decryptCost(it.purchaseCostCiphertext) }
+        val missing = costs.count { it == null }
+        val totalCost = costs.filterNotNull().sum()
+        val totalValue = contracts.sumOf { it.totalInstallmentPiasters }
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("بيانات المالك السرية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            MetricCard("إجمالي تكاليف الشراء المسجلة", money(totalCost), Modifier.fillMaxWidth())
+            MetricCard("إجمالي قيمة العقود", money(totalValue), Modifier.fillMaxWidth())
+            Text(if (missing == 0) "هامش الربح قبل المصروفات: ${money(totalValue - totalCost)}" else "يوجد $missing عملية لم يُسجل لها سعر شراء؛ لا يمكن اعتماد إجمالي الربح حتى تكتمل التكلفة.")
+            Button(onClick = { unlocked = false; password = ""; confirmation = "" }, modifier = Modifier.fillMaxWidth()) { Text("قفل منطقة المالك") }
+        }
     }
 }
 
@@ -482,7 +518,7 @@ private fun AddCustomerDialog(onDismiss: () -> Unit, onSave: (String, String, St
 }
 
 @Composable
-private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSave: (String, Long, Double, Long, Int, Boolean, String?) -> Unit) {
+private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSave: (String, Long, Double, Long, Int, Boolean, String?, Long?) -> Unit) {
     var product by remember { mutableStateOf("") }
     var cashPrice by remember { mutableStateOf("") }
     var percent by remember { mutableStateOf("0") }
@@ -490,6 +526,7 @@ private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSav
     var count by remember { mutableStateOf("6") }
     var weekly by remember { mutableStateOf(false) }
     var photoUri by remember { mutableStateOf<String?>(null) }
+    var purchaseCost by remember { mutableStateOf("") }
     val price = parseMoney(cashPrice)
     val increase = percent.toDoubleOrNull() ?: 0.0
     val downPiasters = parseMoney(down)
@@ -503,6 +540,7 @@ private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSav
             OutlinedTextField(cashPrice, { cashPrice = it }, label = { Text("سعر البيع النقدي بالجنيه") }, singleLine = true)
             OutlinedTextField(percent, { percent = it }, label = { Text("نسبة الزيادة %") }, singleLine = true)
             OutlinedTextField(down, { down = it }, label = { Text("المقدم بالجنيه") }, singleLine = true)
+            OutlinedTextField(purchaseCost, { purchaseCost = it }, label = { Text("سعر الشراء الأصلي (سري ومشفّر)") }, singleLine = true)
             OutlinedTextField(count, { count = it }, label = { Text("عدد الأقساط") }, singleLine = true)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(weekly, { weekly = it }); Text("أقساط أسبوعية (بدون تحديدها = شهرية)")
@@ -513,7 +551,7 @@ private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSav
             Text("قيمة القسط التقريبية: ${money(remaining / number)}")
         }
     }, confirmButton = {
-        Button(onClick = { onSave(product, price, increase, downPiasters, number, weekly, photoUri) },
+        Button(onClick = { onSave(product, price, increase, downPiasters, number, weekly, photoUri, if (purchaseCost.isBlank()) null else parseMoney(purchaseCost)) },
             enabled = product.isNotBlank() && price > 0 && increase >= 0 && downPiasters <= total && number > 0) { Text("إنشاء العملية") }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
 }
