@@ -38,14 +38,34 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     fun observeCustomer(id: Long) = dao.observeCustomer(id)
     fun observeCustomerContracts(id: Long) = dao.observeCustomerContracts(id)
 
-    fun addCustomer(name: String, phone: String = "", address: String = "", nationalId: String = "", notes: String = "", photoUri: String? = null) {
-        if (name.isBlank()) return
+    fun addCustomer(name: String, phone: String = "", address: String = "", nationalId: String = "", notes: String = "", photoUri: String? = null, onResult: (Result<Long>) -> Unit = {}) {
+        if (name.isBlank()) { onResult(Result.failure(IllegalArgumentException("الاسم مطلوب"))); return }
         viewModelScope.launch {
-            dao.addCustomer(CustomerEntity(
-                fullName = name.trim(), phone = phone.trim().ifBlank { null },
-                address = address.trim().ifBlank { null }, nationalId = nationalId.trim().ifBlank { null },
-                notes = notes.trim().ifBlank { null }, photoUri = photoUri
-            ))
+            runCatching {
+                dao.addCustomer(CustomerEntity(
+                    fullName = name.trim(), phone = phone.trim().ifBlank { null },
+                    address = address.trim().ifBlank { null }, nationalId = nationalId.trim().ifBlank { null },
+                    notes = notes.trim().ifBlank { null }, photoUri = photoUri
+                ))
+            }.onSuccess { onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
+        }
+    }
+
+    fun updateCustomer(customer: CustomerEntity, onResult: (Result<Unit>) -> Unit = {}) {
+        if (customer.fullName.isBlank()) { onResult(Result.failure(IllegalArgumentException("الاسم مطلوب"))); return }
+        viewModelScope.launch {
+            runCatching {
+                dao.updateCustomer(customer.id, customer.fullName.trim(), customer.phone?.trim()?.ifBlank { null },
+                    customer.address?.trim()?.ifBlank { null }, customer.nationalId?.trim()?.ifBlank { null },
+                    customer.notes?.trim()?.ifBlank { null }, customer.photoUri)
+            }.onSuccess { onResult(Result.success(Unit)) }.onFailure { onResult(Result.failure(it)) }
+        }
+    }
+
+    fun deleteCustomer(customerId: Long, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val deleted = runCatching { dao.deleteCustomerIfNoContracts(customerId) }.getOrDefault(0)
+            onResult(deleted == 1)
         }
     }
 
