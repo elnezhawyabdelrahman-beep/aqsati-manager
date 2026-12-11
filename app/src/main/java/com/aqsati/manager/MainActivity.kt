@@ -168,7 +168,7 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                     Page.MORE -> MoreSectionsPage(modifier = Modifier.fillMaxSize().padding(innerPadding), onSelect = { page = it })
                     Page.CUSTOMERS -> CustomerManagementPage(vm)
                     Page.CONTRACTS -> ContractsPage(vm)
-                    Page.INSTALLMENTS -> InstallmentsPage(installments, vm)
+                    Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm)
                     Page.CASH -> CashPage(cashIn, cashOut, cashIn - cashOut)
                     Page.EXPENSES -> ExpensesPage(vm)
                     Page.REPORTS, Page.PROFITS -> ReportsPage(sales, collected, balances, expenses, active, completed)
@@ -720,17 +720,24 @@ private fun ContractsPage(vm: AqsatiViewModel) {
 }
 
 @Composable
-private fun InstallmentsPage(installments: List<InstallmentEntity>, vm: AqsatiViewModel) {
+private fun InstallmentsPage(installments: List<InstallmentEntity>, contracts: List<com.aqsati.manager.data.ContractEntity>, customers: List<CustomerEntity>, vm: AqsatiViewModel) {
+    val visibleInstallments = installments.filter { it.status != "CANCELLED" }
     var selected by remember { mutableStateOf<InstallmentEntity?>(null) }
     var feedback by remember { mutableStateOf("") }
     val context = LocalContext.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (feedback.isNotBlank()) item { Text(feedback, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
-        if (installments.isEmpty()) item { EmptyState("لا توجد أقساط", "ستظهر جداول الأقساط بعد إنشاء عمليات التقسيط") }
-        items(installments, key = { it.id }) { item ->
+        if (visibleInstallments.isEmpty()) item { EmptyState("لا توجد أقساط", "ستظهر جداول الأقساط بعد إنشاء عمليات التقسيط") }
+        items(visibleInstallments, key = { it.id }) { item ->
+            val contract = contracts.firstOrNull { it.id == item.contractId }
+            val customer = customers.firstOrNull { it.id == contract?.customerId }
+            val contractRows = visibleInstallments.filter { it.contractId == item.contractId }.sortedBy { it.dueAt }
+            val sequence = contractRows.indexOfFirst { it.id == item.id } + 1
             Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("قسط #${item.id}", fontWeight = FontWeight.Bold)
+                    Text("القسط $sequence من ${contract?.installmentCount ?: contractRows.size}", fontWeight = FontWeight.Bold)
+                    Text("العميل: ${customer?.fullName ?: "غير معروف"}")
+                    Text("المنتج: ${contract?.productName ?: "عملية غير معروفة"} • رقم العملية: #${item.contractId}")
                     Text("الاستحقاق: ${date(item.dueAt)}")
                     Text("القيمة: ${money(item.amountPiasters)} • المدفوع: ${money(item.paidPiasters)}")
                     Text(if (item.paidPiasters >= item.amountPiasters) "مكتمل" else if (item.dueAt < System.currentTimeMillis()) "متأخر" else "متبقي",
