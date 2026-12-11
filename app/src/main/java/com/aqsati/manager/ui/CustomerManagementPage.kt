@@ -229,6 +229,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                         if (expandedId == contract.id) {
                             HorizontalDivider()
                             Text("سعر الكاش: " + moneyText(contract.cashPricePiasters))
+                            vm.purchaseCostPiasters(contract)?.let { Text("تكلفة الشراء الأصلية: " + moneyText(it)) }
                             Text("نسبة الزيادة: " + contract.increasePercent + "%")
                             Text("المقدم: " + moneyText(contract.downPaymentPiasters))
                             Text(if (contract.scheduleType == "WEEKLY") "نظام السداد: أسبوعي" else "نظام السداد: شهري")
