@@ -1,6 +1,7 @@
 package com.aqsati.manager
 
 import android.os.Bundle
+import android.app.DatePickerDialog
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -42,6 +43,7 @@ import com.aqsati.manager.ui.AqsatiViewModel
 import com.aqsati.manager.security.OwnerVault
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -95,8 +97,8 @@ private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
     var showAddCustomer by remember { mutableStateOf(false) }
     var showAddContract by remember { mutableStateOf(false) }
     var showAddExpense by remember { mutableStateOf(false) }
-    var selectedLanguage by remember { mutableStateOf("ar") }
     val context = androidx.compose.ui.platform.LocalContext.current
+    var selectedLanguage by remember { mutableStateOf(context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE).getString("language", "ar") ?: "ar") }
     var notificationsEnabled by remember { mutableStateOf(context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE).getBoolean("installment_reminders", true)) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
@@ -202,9 +204,9 @@ private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
                 confirmButton = { TextButton(onClick = { showAddContract = false; page = Page.CUSTOMERS }) { Text("العملاء") } })
         } else AddContractDialog(customerName = customers.firstOrNull { it.id == customerId }?.fullName.orEmpty(),
             onDismiss = { showAddContract = false },
-            onSave = { product, price, percent, down, count, weekly, photoUri, purchaseCost ->
+            onSave = { product, price, percent, down, count, weekly, photoUri, purchaseCost, firstDueAt ->
                 vm.addContract(customerId, product, price, percent, down, count,
-                    System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000, if (weekly) "WEEKLY" else "MONTHLY", purchaseCostPiasters = purchaseCost, photoUri = photoUri)
+                    firstDueAt, if (weekly) "WEEKLY" else "MONTHLY", purchaseCostPiasters = purchaseCost, photoUri = photoUri)
                 showAddContract = false
             })
     }
@@ -609,7 +611,7 @@ private fun AddCustomerDialog(onDismiss: () -> Unit, onSave: (String, String, St
 }
 
 @Composable
-private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSave: (String, Long, Double, Long, Int, Boolean, String?, Long?) -> Unit) {
+private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSave: (String, Long, Double, Long, Int, Boolean, String?, Long?, Long) -> Unit) {
     var product by remember { mutableStateOf("") }
     var cashPrice by remember { mutableStateOf("") }
     var percent by remember { mutableStateOf("0") }
@@ -618,6 +620,8 @@ private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSav
     var weekly by remember { mutableStateOf(false) }
     var photoUri by remember { mutableStateOf<String?>(null) }
     var purchaseCost by remember { mutableStateOf("") }
+    var firstDueAt by remember { mutableLongStateOf(System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000) }
+    val context = LocalContext.current
     val price = parseMoney(cashPrice)
     val increase = percent.toDoubleOrNull() ?: 0.0
     val downPiasters = parseMoney(down)
@@ -633,6 +637,12 @@ private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSav
             OutlinedTextField(down, { down = it }, label = { Text("المقدم بالجنيه") }, singleLine = true)
             OutlinedTextField(purchaseCost, { purchaseCost = it }, label = { Text("سعر الشراء الأصلي (سري ومشفّر)") }, singleLine = true)
             OutlinedTextField(count, { count = it }, label = { Text("عدد الأقساط") }, singleLine = true)
+            OutlinedButton(onClick = {
+                val cal = Calendar.getInstance().apply { timeInMillis = firstDueAt }
+                DatePickerDialog(context, { _, year, month, day ->
+                    firstDueAt = Calendar.getInstance().apply { set(year, month, day, 9, 0, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+                }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+            }, modifier = Modifier.fillMaxWidth()) { Text("موعد أول قسط: ${date(firstDueAt)}") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(weekly, { weekly = it }); Text("أقساط أسبوعية (بدون تحديدها = شهرية)")
             }
@@ -642,7 +652,7 @@ private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSav
             Text("قيمة القسط التقريبية: ${money(remaining / number)}")
         }
     }, confirmButton = {
-        Button(onClick = { onSave(product, price, increase, downPiasters, number, weekly, photoUri, if (purchaseCost.isBlank()) null else parseMoney(purchaseCost)) },
+        Button(onClick = { onSave(product, price, increase, downPiasters, number, weekly, photoUri, if (purchaseCost.isBlank()) null else parseMoney(purchaseCost), firstDueAt) },
             enabled = product.isNotBlank() && price > 0 && increase >= 0 && downPiasters <= total && number > 0) { Text("إنشاء العملية") }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
 }
