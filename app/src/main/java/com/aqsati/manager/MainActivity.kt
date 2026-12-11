@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,6 +44,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -177,7 +181,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
                     Page.REPORTS -> ReportsPage(sales, collected, balances, expenses, activeContracts, completedContracts)
                     Page.RECEIPTS -> ReceiptsPage(contracts, customers)
                     Page.OWNER -> OwnerGatePage(ownerVault, contracts)
-                    Page.SETTINGS -> SettingsPage(selectedLanguage, notificationsEnabled, onLanguage = { selectedLanguage = it }, onNotifications = { notificationsEnabled = it; ReminderScheduler.schedule(context, it) })
+                    Page.SETTINGS -> SettingsPage(vm, selectedLanguage, notificationsEnabled, onLanguage = { selectedLanguage = it; context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE).edit().putString("language", it).apply() }, onNotifications = { notificationsEnabled = it; ReminderScheduler.schedule(context, it) })
                     Page.MORE -> MorePage(onSelect = { page = it })
                 }
             }
@@ -456,7 +460,43 @@ private fun OwnerGatePage(vault: OwnerVault, contracts: List<com.aqsati.manager.
 }
 
 @Composable
-private fun SettingsPage(language: String, notificationsEnabled: Boolean, onLanguage: (String) -> Unit, onNotifications: (Boolean) -> Unit) {
+private fun SettingsPage(
+    vm: AqsatiViewModel, language: String, notificationsEnabled: Boolean,
+    onLanguage: (String) -> Unit, onNotifications: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf("") }
+    var pendingRestore by remember { mutableStateOf<String?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            status = "جارٍ إنشاء النسخة الاحتياطية..."
+            val result = runCatching {
+                val json = withContext(Dispatchers.IO) { vm.exportBackupJson() }
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json) }
+                        ?: error("تعذر فتح ملف الحفظ.")
+                }
+            }
+            status = if (result.isSuccess) "تم حفظ النسخة الاحتياطية بنجاح." else "فشل إنشاء النسخة: ${result.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        ?: error("تعذر قراءة الملف.")
+                }
+            }
+            if (result.isSuccess) {
+                pendingRestore = result.getOrNull()
+                status = "تمت قراءة الملف. راجع التأكيد قبل استبدال بيانات التطبيق."
+            } else status = "تعذرت قراءة النسخة الاحتياطية."
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("اللغة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         listOf("ar" to "العربية الفصحى", "eg" to "اللهجة المصرية", "en" to "English").forEach { (code, label) ->
@@ -469,14 +509,43 @@ private fun SettingsPage(language: String, notificationsEnabled: Boolean, onLang
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
                 Text("الإشعارات والتنبيهات", fontWeight = FontWeight.SemiBold)
-                Text("تذكير يومي بالأقساط المتأخرة والمستحقة خلال 24 ساعة", style = MaterialTheme.typography.bodySmall)
+                Text("تذكير دوري بالأقساط المتأخرة والمستحقة خلال 24 ساعة", style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = notificationsEnabled, onCheckedChange = onNotifications)
         }
-        SettingsRow("النسخ الاحتياطي والاستعادة", "حفظ نسخة من بياناتك واسترجاعها")
-        SettingsRow("الأمان والخصوصية", "قفل منطقة المالك وإدارة الوصول")
-        SettingsRow("المظهر", "الوضع الفاتح والداكن")
-        Text("اختيار اللغة محفوظ مؤقتاً أثناء فتح التطبيق؛ حفظ التفضيل والترجمة الكاملة سيكتملان في مرحلة الإعدادات.", style = MaterialTheme.typography.bodySmall)
+        HorizontalDivider()
+        Text("النسخ الاحتياطي والاستعادة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("النسخة تشمل العملاء والعمليات والأقساط والتحصيلات والمصروفات وحركات الصندوق، بما فيها بيانات تكلفة الشراء المشفرة.", style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = { exportLauncher.launch("aqsati-backup.json") }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.CloudDownload, null); Spacer(Modifier.width(8.dp)); Text("إنشاء نسخة احتياطية")
+        }
+        OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.Restore, null); Spacer(Modifier.width(8.dp)); Text("استعادة نسخة احتياطية")
+        }
+        if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+        HorizontalDivider()
+        Text("الأمان والخصوصية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("بيانات سعر الشراء محفوظة مشفرة بمفتاح Android Keystore، ومنطقة المالك محمية بكلمة مرور.", style = MaterialTheme.typography.bodySmall)
+        Text("المظهر الفاتح/الداكن والتخصيص المتقدم سيضافان في تحديث لاحق.", style = MaterialTheme.typography.bodySmall)
+    }
+
+    pendingRestore?.let { json ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("تأكيد استعادة البيانات") },
+            text = { Text("استعادة النسخة ستستبدل بيانات العملاء والعمليات والتحصيلات الحالية بالكامل. تأكد أنك أنشأت نسخة احتياطية من بياناتك الحالية قبل المتابعة.") },
+            confirmButton = {
+                Button(onClick = {
+                    pendingRestore = null
+                    scope.launch {
+                        status = "جارٍ التحقق من النسخة واستعادة البيانات..."
+                        val result = runCatching { vm.restoreBackupJson(json) }
+                        status = if (result.isSuccess) "تمت استعادة البيانات بنجاح." else "لم تتم الاستعادة: ${result.exceptionOrNull()?.message ?: "الملف غير صالح"}"
+                    }
+                }) { Text("استعادة واستبدال البيانات") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("إلغاء") } }
+        )
     }
 }
 
