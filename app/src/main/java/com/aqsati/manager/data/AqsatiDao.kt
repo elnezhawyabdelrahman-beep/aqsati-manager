@@ -240,6 +240,7 @@ interface AqsatiDao {
         require(increasePercent.isFinite() && increasePercent >= 0.0) { "Invalid increase percentage" }
         require(downPayment >= 0 && downPayment <= total) { "Invalid down payment" }
         require(installmentCount > 0) { "Installment count must be positive" }
+        require(firstDueAt > 0L) { "First due date is required" }
         require(scheduleType == "WEEKLY" || scheduleType == "MONTHLY") { "Invalid schedule type" }
         val contract = getContract(contractId) ?: error("Contract not found")
         require(contract.status == "ACTIVE") { "Only active contracts can be edited" }
