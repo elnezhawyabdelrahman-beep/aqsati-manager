@@ -1,6 +1,7 @@
 package com.aqsati.manager.ui
 
 import android.content.Intent
+import android.app.DatePickerDialog
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -33,6 +34,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 
 @Composable
@@ -40,6 +42,8 @@ fun CustomerManagementPage(vm: AqsatiViewModel) {
     val customers by vm.customers.collectAsState()
     var search by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<Long?>(null) }
+    var detailsId by remember { mutableStateOf<Long?>(null) }
+    var addProductFor by remember { mutableStateOf<CustomerEntity?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<CustomerEntity?>(null) }
     var deleting by remember { mutableStateOf<CustomerEntity?>(null) }
@@ -54,6 +58,7 @@ fun CustomerManagementPage(vm: AqsatiViewModel) {
         }.let { list -> if (newestFirst) list.sortedByDescending { it.createdAt } else list.sortedBy { it.fullName.lowercase(Locale.ROOT) } }
     }
     val selected = customers.firstOrNull { it.id == selectedId }
+    val detailsCustomer = customers.firstOrNull { it.id == detailsId }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         if (selected == null) {
@@ -102,17 +107,26 @@ fun CustomerManagementPage(vm: AqsatiViewModel) {
             } else {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                     items(filtered, key = { it.id }) { customer ->
-                        CustomerListCard(customer = customer, onClick = { selectedId = customer.id })
+                        CustomerListCard(customer = customer, onClick = { selectedId = customer.id }, onDetailsClick = { detailsId = customer.id })
                     }
                 }
             }
         } else {
-            CustomerDetailPanel(
-                customer = selected, vm = vm,
-                onBack = { selectedId = null },
-                onEdit = { editing = selected; showForm = true },
-                onDelete = { deleting = selected }
-            )
+            CustomerProductsPanel(customer = selected, vm = vm, onBack = { selectedId = null },
+                onShowDetails = { detailsId = selected.id }, onAddProduct = { addProductFor = selected })
+        }
+    }
+
+    if (selected == null && detailsCustomer != null) {
+        CustomerDetailPanel(customer = detailsCustomer, vm = vm, onBack = { detailsId = null },
+            onEdit = { editing = detailsCustomer; showForm = true }, onDelete = { deleting = detailsCustomer })
+    }
+
+    addProductFor?.let { customer ->
+        AddCustomerProductDialog(customer.fullName, onDismiss = { addProductFor = null }) { name, cash, percent, down, count, weekly, cost, firstDue ->
+            vm.addContract(customer.id, name, cash, percent, down, count, firstDue,
+                if (weekly) "WEEKLY" else "MONTHLY", cost)
+            addProductFor = null
         }
     }
 
@@ -166,22 +180,15 @@ fun CustomerManagementPage(vm: AqsatiViewModel) {
 }
 
 @Composable
-private fun CustomerListCard(customer: CustomerEntity, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp
-    ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun CustomerListCard(customer: CustomerEntity, onClick: () -> Unit, onDetailsClick: () -> Unit) {
+    Surface(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             CustomerAvatar(customer.photoUri, customer.fullName)
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(customer.fullName, fontWeight = FontWeight.Bold)
-                Text(customer.phone ?: "رقم الهاتف غير مسجل", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (!customer.address.isNullOrBlank()) Text(customer.address, maxLines = 1,
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(customer.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = onDetailsClick) { Text("عرض التفاصيل") }
             Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
