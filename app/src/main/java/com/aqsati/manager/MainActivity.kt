@@ -212,7 +212,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
                 showAddContract = false
             })
     }
-    if (assistantOpen) AssistantDialog(onDismiss = { assistantOpen = false })
+    if (assistantOpen) AssistantDialog(onDismiss = { assistantOpen = false }, onNavigate = { target -> page = target; selectedCustomer = null; assistantOpen = false }, customerCount = customers.size, overdueCount = overdueCustomers, remainingCount = remainingInstallments, cashBalance = cashIn - cashOut)
     if (showAddExpense) AddExpenseDialog(
         onDismiss = { showAddExpense = false },
         onSave = { title, amount, category ->
@@ -747,9 +747,12 @@ private fun AssistantBubble(onClick: () -> Unit) {
 }
 
 @Composable
-private fun AssistantDialog(onDismiss: () -> Unit) {
+private fun AssistantDialog(
+    onDismiss: () -> Unit, onNavigate: (Page) -> Unit,
+    customerCount: Int, overdueCount: Int, remainingCount: Int, cashBalance: Long
+) {
     var command by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf("اكتب أمرك هنا. المساعد المحلي قيد التوسيع، ولن ينفذ أي عملية مالية دون تأكيد.") }
+    var answer by remember { mutableStateOf("أقدر أفتح لك أقسام التطبيق وأعرض المؤشرات المحفوظة محلياً. جرّب: افتح العملاء، وريني الأقساط، كام عميل، أو رصيد الصندوق.") }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("المساعد الذكي") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(answer)
@@ -757,13 +760,23 @@ private fun AssistantDialog(onDismiss: () -> Unit) {
         }
     }, confirmButton = {
         Button(onClick = {
-            answer = when {
-                command.contains("العملاء") -> "افتح قسم العملاء لعرض قائمة العملاء المسجلين."
-                command.contains("الأقساط") -> "افتح قسم الأقساط والتحصيلات لمراجعة جدول الاستحقاق."
-                command.contains("مصروف") -> "افتح قسم المصروفات لتسجيل المصروفات."
-                else -> "فهمت طلبك مبدئياً، لكن تنفيذ الأوامر المالية والمحادثة الصوتية لم يكتمل بعد."
+            val q = command.trim().lowercase(Locale.ROOT)
+            when {
+                q.contains("عميل") && (q.contains("كام") || q.contains("عدد")) -> answer = "عدد العملاء المسجلين حالياً: $customerCount."
+                q.contains("متأخر") -> answer = "عدد العملاء الذين لديهم أقساط متأخرة: $overdueCount."
+                q.contains("رصيد") || q.contains("الصندوق") -> answer = "رصيد الصندوق المحسوب حالياً: ${money(cashBalance)}."
+                q.contains("متبقي") || q.contains("الأقساط") || q.contains("الاقساط") -> {
+                    answer = "عدد الأقساط غير المكتملة: $remainingCount. سأفتح لك جدول الأقساط."
+                    onNavigate(Page.INSTALLMENTS)
+                }
+                q.contains("عميل") -> { answer = "سأفتح لك قائمة العملاء."; onNavigate(Page.CUSTOMERS) }
+                q.contains("عملية") || q.contains("عقد") -> { answer = "سأفتح لك عمليات التقسيط."; onNavigate(Page.CONTRACTS) }
+                q.contains("مصروف") -> { answer = "سأفتح لك المصروفات."; onNavigate(Page.EXPENSES) }
+                q.contains("تقرير") || q.contains("ربح") -> { answer = "سأفتح لك التقارير."; onNavigate(Page.REPORTS) }
+                q.contains("إيصال") || q.contains("ايصال") -> { answer = "سأفتح لك العقود والإيصالات."; onNavigate(Page.RECEIPTS) }
+                else -> answer = "لم أفهم الأمر بعد. النسخة الحالية تدعم فتح الأقسام وعرض بعض المؤشرات فقط؛ لا تنفذ أوامر مالية أو صوتية تلقائياً."
             }
-        }) { Text("إرسال") }
+        }) { Text("تنفيذ") }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } })
 }
 
