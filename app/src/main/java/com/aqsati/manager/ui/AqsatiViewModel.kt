@@ -8,12 +8,13 @@ import com.aqsati.manager.data.ContractEntity
 import com.aqsati.manager.data.CustomerEntity
 import com.aqsati.manager.data.ExpenseEntity
 import com.aqsati.manager.data.InstallmentEntity
+import com.aqsati.manager.security.OwnerVault
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-class AqsatiViewModel(private val dao: AqsatiDao) : ViewModel() {
+class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerVault) : ViewModel() {
     val customers = dao.observeCustomers().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val customerCount = dao.observeCustomerCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val activeCustomers = dao.observeActiveCustomerCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -62,7 +63,7 @@ class AqsatiViewModel(private val dao: AqsatiDao) : ViewModel() {
                 customerId = customerId, productName = productName.trim(),
                 cashPricePiasters = cashPricePiasters, increasePercent = increasePercent,
                 downPaymentPiasters = downPaymentPiasters, totalInstallmentPiasters = total,
-                purchaseCostPiasters = purchaseCostPiasters, installmentCount = installmentCount,
+                purchaseCostCiphertext = purchaseCostPiasters?.let { ownerVault.encryptCost(it) }, purchaseCostPiasters = null, installmentCount = installmentCount,
                 firstDueAt = firstDueAt, scheduleType = scheduleType,
                 productPhotoUri = photoUri, notes = notes
             )
