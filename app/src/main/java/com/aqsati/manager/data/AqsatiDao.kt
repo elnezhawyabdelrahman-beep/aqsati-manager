@@ -210,9 +210,9 @@ interface AqsatiDao {
     @Query("UPDATE installments SET status = 'CANCELLED' WHERE contractId = :contractId AND paidPiasters < amountPiasters")
     suspend fun markUnpaidInstallmentsCancelled(contractId: Long): Int
 
-    @Query("UPDATE contracts SET cashPricePiasters = :cashPrice, increasePercent = :increasePercent, downPaymentPiasters = :downPayment, totalInstallmentPiasters = :total, installmentCount = :installmentCount, firstDueAt = :firstDueAt, scheduleType = :scheduleType WHERE id = :contractId AND status = 'ACTIVE'")
+    @Query("UPDATE contracts SET productName = :productName, notes = :notes, cashPricePiasters = :cashPrice, increasePercent = :increasePercent, downPaymentPiasters = :downPayment, totalInstallmentPiasters = :total, installmentCount = :installmentCount, firstDueAt = :firstDueAt, scheduleType = :scheduleType WHERE id = :contractId AND status = 'ACTIVE'")
     suspend fun updateContractFinancialFields(
-        contractId: Long, cashPrice: Long, increasePercent: Double, downPayment: Long,
+        contractId: Long, productName: String, notes: String?, cashPrice: Long, increasePercent: Double, downPayment: Long,
         total: Long, installmentCount: Int, firstDueAt: Long, scheduleType: String
     ): Int
 
@@ -225,6 +225,8 @@ interface AqsatiDao {
     @Transaction
     suspend fun reviseContractFinancials(
         contractId: Long,
+        productName: String,
+        notes: String?,
         cashPrice: Long,
         increasePercent: Double,
         downPayment: Long,
@@ -248,6 +250,7 @@ interface AqsatiDao {
         val fullyPaid = current.filter { it.paidPiasters >= it.amountPiasters }
         val partiallyPaid = current.filter { it.paidPiasters > 0 && it.paidPiasters < it.amountPiasters }
         val unpaid = current.filter { it.paidPiasters == 0L }
+        require(productName.isNotBlank()) { "اسم المنتج مطلوب." }
         require(installmentCount >= fullyPaid.size) {
             "لا يمكن تقليل عدد الأقساط عن عدد الأقساط التي تم سدادها بالكامل."
         }
@@ -259,7 +262,7 @@ interface AqsatiDao {
         }
 
         val slotCount = installmentCount - fullyPaid.size
-        require(remaining == 0L || slotCount >= partiallyPaid.size.coerceAtLeast(1)) {
+        require(slotCount >= partiallyPaid.size && (remaining == 0L || slotCount >= 1)) {
             "عدد الأقساط الجديد أقل من عدد الأقساط التي لها تحصيلات جزئية."
         }
 
@@ -281,7 +284,7 @@ interface AqsatiDao {
         }
 
         check(updateContractFinancialFields(
-            contractId, cashPrice, increasePercent, downPayment, total,
+            contractId, productName.trim(), notes?.trim()?.ifBlank { null }, cashPrice, increasePercent, downPayment, total,
             installmentCount, firstDueAt, scheduleType
         ) == 1) { "تعذر تحديث بيانات العملية" }
 
@@ -299,7 +302,7 @@ interface AqsatiDao {
         require(remaining >= slots.toLong()) { "المبلغ المتبقي لا يكفي لعدد الأقساط المحدد." }
         if (manualInstallmentPiasters != null) {
             require(manualInstallmentPiasters > 0L) { "قيمة القسط اليدوي يجب أن تكون أكبر من صفر." }
-            require(if (slots == 1) manualInstallmentPiasters == remaining else manualInstallmentPiasters * (slots - 1L) < remaining) {
+            require(if (slots == 1) manualInstallmentPiasters == remaining else manualInstallmentPiasters <= (remaining - 1L) / (slots - 1L)) {
                 "قيمة القسط اليدوي كبيرة بالنسبة للمتبقي وعدد الأقساط."
             }
         }
