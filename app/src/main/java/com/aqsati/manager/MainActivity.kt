@@ -364,6 +364,7 @@ private fun ContractsPage(contracts: List<com.aqsati.manager.data.ContractEntity
 @Composable
 private fun InstallmentsPage(installments: List<InstallmentEntity>, vm: AqsatiViewModel) {
     var selected by remember { mutableStateOf<InstallmentEntity?>(null) }
+    val context = LocalContext.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (installments.isEmpty()) item { EmptyState("لا توجد أقساط", "ستظهر جداول الأقساط بعد إنشاء عمليات التقسيط") }
         items(installments, key = { it.id }) { item ->
@@ -374,7 +375,18 @@ private fun InstallmentsPage(installments: List<InstallmentEntity>, vm: AqsatiVi
                     Text("القيمة: ${money(item.amountPiasters)} • المدفوع: ${money(item.paidPiasters)}")
                     Text(if (item.paidPiasters >= item.amountPiasters) "مكتمل" else if (item.dueAt < System.currentTimeMillis()) "متأخر" else "متبقي",
                         color = if (item.dueAt < System.currentTimeMillis() && item.paidPiasters < item.amountPiasters) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                    if (item.paidPiasters < item.amountPiasters) Button(onClick = { selected = item }) { Text("تسجيل تحصيل") }
+                    if (item.paidPiasters < item.amountPiasters) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { selected = item }) { Text("تسجيل تحصيل") }
+                            OutlinedButton(onClick = {
+                                val cal = Calendar.getInstance().apply { timeInMillis = item.dueAt }
+                                DatePickerDialog(context, { _, year, month, day ->
+                                    val newDate = Calendar.getInstance().apply { set(year, month, day, 9, 0, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+                                    vm.rescheduleInstallment(item.id, newDate)
+                                }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                            }) { Text("تعديل موعد القسط") }
+                        }
+                    }
                 }
             }
         }
