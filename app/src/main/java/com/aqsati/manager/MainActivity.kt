@@ -156,6 +156,7 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                         onSelect = { page = it }
                     )
                     Page.CUSTOMERS -> CustomerManagementPage(vm)
+                    Page.CONTRACTS -> ContractsPage(vm)
                     else -> EmptySectionPage(
                         title = page.title,
                         modifier = Modifier.fillMaxSize().padding(innerPadding)
@@ -455,13 +456,147 @@ private fun CustomerDetails(customer: CustomerEntity, vm: AqsatiViewModel, onAdd
 }
 
 @Composable
-private fun ContractsPage(contracts: List<com.aqsati.manager.data.ContractEntity>, customers: List<CustomerEntity>) {
+private fun ContractsPage(vm: AqsatiViewModel) {
+    val contracts by vm.contracts.collectAsState()
+    val customers by vm.customers.collectAsState()
+    val installments by vm.installments.collectAsState()
+    var editing by remember { mutableStateOf<com.aqsati.manager.data.ContractEntity?>(null) }
+    var cancelling by remember { mutableStateOf<com.aqsati.manager.data.ContractEntity?>(null) }
+    var settling by remember { mutableStateOf<com.aqsati.manager.data.ContractEntity?>(null) }
+    var feedback by remember { mutableStateOf("") }
+    val context = LocalContext.current
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (feedback.isNotBlank()) item {
+            Text(feedback, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+        }
         if (contracts.isEmpty()) item { EmptyState("لا توجد عمليات تقسيط", "أضف عميلاً ثم سجل منتجاً جديداً") }
         items(contracts, key = { it.id }) { contract ->
             val customer = customers.firstOrNull { it.id == contract.customerId }?.fullName ?: "عميل غير معروف"
-            InfoCard(contract.productName, customer, "الإجمالي: ${money(contract.totalInstallmentPiasters)} • المتبقي قبل التحصيل: ${money(contract.totalInstallmentPiasters - contract.downPaymentPiasters)}")
+            val rows = installments.filter { it.contractId == contract.id }
+            val remaining = rows.sumOf { (it.amountPiasters - it.paidPiasters).coerceAtLeast(0L) }
+            val paid = rows.sumOf { it.paidPiasters }
+            val isCancelled = contract.status == "CANCELLED"
+            val isCompleted = contract.status == "COMPLETED"
+            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp), shadowElevation = 1.dp) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(contract.productName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                            Text(customer, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(when { isCancelled -> "ملغاة"; isCompleted -> "مكتملة"; else -> "نشطة" },
+                            color = when { isCancelled -> MaterialTheme.colorScheme.error; isCompleted -> MaterialTheme.colorScheme.primary; else -> MaterialTheme.colorScheme.tertiary },
+                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Text("إجمالي التقسيط: ${money(contract.totalInstallmentPiasters)}")
+                    Text("المقدم: ${money(contract.downPaymentPiasters)} • المحصل من الأقساط: ${money(paid)}")
+                    Text("المتبقي: ${money(remaining)}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    if (!isCancelled && !isCompleted) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = { editing = contract }) {
+                                Icon(Icons.Rounded.Edit, null); Spacer(Modifier.width(4.dp)); Text("تعديل")
+                            }
+                            OutlinedButton(onClick = {
+                                val first = rows.filter { it.paidPiasters < it.amountPiasters }.minByOrNull { it.dueAt }
+                                if (first == null) feedback = "لا توجد أقساط متبقية لإعادة الجدولة."
+                                else {
+                                    val cal = Calendar.getInstance().apply { timeInMillis = first.dueAt }
+                                    DatePickerDialog(context, { _, year, month, day ->
+                                        val due = Calendar.getInstance().apply {
+                                            set(year, month, day, 9, 0, 0); set(Calendar.MILLISECOND, 0)
+                                        }.timeInMillis
+                                        vm.rescheduleRemainingInstallments(contract.id, due, contract.scheduleType) { result ->
+                                            feedback = result.fold(
+                                                { "تم تحديث مواعيد ${it} قسط متبقٍ." },
+                                                { "تعذرت إعادة الجدولة: ${it.message ?: "خطأ"}" }
+                                            )
+                                        }
+                                    }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                                }
+                            }) {
+                                Icon(Icons.Rounded.Event, null); Spacer(Modifier.width(4.dp)); Text("إعادة جدولة")
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Button(onClick = { settling = contract }, enabled = remaining > 0) {
+                                Icon(Icons.Rounded.Payments, null); Spacer(Modifier.width(4.dp)); Text("سداد مبكر")
+                            }
+                            TextButton(onClick = { cancelling = contract }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                                Icon(Icons.Rounded.Cancel, null); Spacer(Modifier.width(4.dp)); Text("إلغاء العملية")
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    editing?.let { contract ->
+        var name by remember(contract.id) { mutableStateOf(contract.productName) }
+        var notes by remember(contract.id) { mutableStateOf(contract.notes.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("تعديل بيانات العملية") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(name, { name = it }, label = { Text("اسم المنتج") }, singleLine = true)
+                    OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات العملية") }, minLines = 2)
+                    Text("يمكن تعديل الاسم والملاحظات هنا. تعديل الشروط المالية بعد وجود تحصيلات يحتاج معالجة محاسبية منفصلة لحماية سجل الدفعات.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    vm.updateContractDetails(contract.id, name, notes) { result ->
+                        feedback = result.fold({ "تم حفظ بيانات العملية." }, { "تعذر التعديل: ${it.message ?: "خطأ"}" })
+                    }
+                    editing = null
+                }, enabled = name.isNotBlank()) { Text("حفظ") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("إلغاء") } }
+        )
+    }
+
+    cancelling?.let { contract ->
+        AlertDialog(
+            onDismissRequest = { cancelling = null },
+            title = { Text("إلغاء عملية التقسيط") },
+            text = { Text("سيتم إلغاء الأقساط غير المدفوعة مع الاحتفاظ بالعملية والتحصيلات السابقة في السجل. هل تريد المتابعة؟") },
+            confirmButton = {
+                Button(onClick = {
+                    vm.cancelContract(contract.id) { result ->
+                        feedback = result.fold(
+                            { if (it) "تم إلغاء العملية مع الاحتفاظ بسجلها." else "لم يتم الإلغاء؛ ربما العملية مكتملة أو ملغاة بالفعل." },
+                            { "تعذر إلغاء العملية: ${it.message ?: "خطأ"}" }
+                        )
+                    }
+                    cancelling = null
+                }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("تأكيد الإلغاء") }
+            },
+            dismissButton = { TextButton(onClick = { cancelling = null }) { Text("رجوع") } }
+        )
+    }
+
+    settling?.let { contract ->
+        val remaining = installments.filter { it.contractId == contract.id }.sumOf { (it.amountPiasters - it.paidPiasters).coerceAtLeast(0L) }
+        AlertDialog(
+            onDismissRequest = { settling = null },
+            title = { Text("السداد المبكر") },
+            text = { Text("سيتم تسجيل سداد كامل المبلغ المتبقي ${money(remaining)} وتحديث جميع الأقساط غير المكتملة إلى مدفوعة، مع الاحتفاظ بسجل التحصيلات السابقة.") },
+            confirmButton = {
+                Button(onClick = {
+                    vm.settleContractEarly(contract.id) { result ->
+                        feedback = result.fold(
+                            { "تم تسجيل السداد المبكر بمبلغ ${money(it)} وإغلاق العملية." },
+                            { "تعذر إتمام السداد: ${it.message ?: "خطأ"}" }
+                        )
+                    }
+                    settling = null
+                }) { Text("تأكيد السداد") }
+            },
+            dismissButton = { TextButton(onClick = { settling = null }) { Text("إلغاء") } }
+        )
     }
 }
 
