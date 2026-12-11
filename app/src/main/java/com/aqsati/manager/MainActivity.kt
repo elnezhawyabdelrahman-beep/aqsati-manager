@@ -1,6 +1,11 @@
 package com.aqsati.manager
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.aqsati.manager.notifications.ReminderScheduler
 import android.graphics.Bitmap
 import android.net.Uri
 import java.io.File
@@ -41,6 +46,8 @@ import kotlinx.coroutines.delay
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val reminderPrefs = getSharedPreferences("aqsati_settings", MODE_PRIVATE)
+        ReminderScheduler.schedule(applicationContext, reminderPrefs.getBoolean("installment_reminders", true))
         val database = Room.databaseBuilder(applicationContext, AqsatiDatabase::class.java, "aqsati.db")
             .addMigrations(AqsatiDatabase.MIGRATION_1_2).build()
         val factory = object : ViewModelProvider.Factory {
@@ -84,6 +91,14 @@ private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
     var showAddContract by remember { mutableStateOf(false) }
     var showAddExpense by remember { mutableStateOf(false) }
     var selectedLanguage by remember { mutableStateOf("ar") }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var notificationsEnabled by remember { mutableStateOf(context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE).getBoolean("installment_reminders", true)) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     var assistantOpen by remember { mutableStateOf(false) }
     val customers by vm.customers.collectAsState()
     val installments by vm.installments.collectAsState()
@@ -161,7 +176,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
                     Page.REPORTS -> ReportsPage(sales, collected, balances, expenses, activeContracts, completedContracts)
                     Page.RECEIPTS -> ReceiptsPage(contracts, customers)
                     Page.OWNER -> OwnerGatePage(ownerVault, contracts)
-                    Page.SETTINGS -> SettingsPage(selectedLanguage, onLanguage = { selectedLanguage = it })
+                    Page.SETTINGS -> SettingsPage(selectedLanguage, notificationsEnabled, onLanguage = { selectedLanguage = it }, onNotifications = { notificationsEnabled = it; ReminderScheduler.schedule(context, it) })
                     Page.MORE -> MorePage(onSelect = { page = it })
                 }
             }
@@ -440,7 +455,7 @@ private fun OwnerGatePage(vault: OwnerVault, contracts: List<com.aqsati.manager.
 }
 
 @Composable
-private fun SettingsPage(language: String, onLanguage: (String) -> Unit) {
+private fun SettingsPage(language: String, notificationsEnabled: Boolean, onLanguage: (String) -> Unit, onNotifications: (Boolean) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("اللغة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         listOf("ar" to "العربية الفصحى", "eg" to "اللهجة المصرية", "en" to "English").forEach { (code, label) ->
@@ -450,7 +465,13 @@ private fun SettingsPage(language: String, onLanguage: (String) -> Unit) {
             }
         }
         HorizontalDivider()
-        SettingsRow("الإشعارات والتنبيهات", "إعداد تنبيهات الاستحقاق والتحصيل")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text("الإشعارات والتنبيهات", fontWeight = FontWeight.SemiBold)
+                Text("تذكير يومي بالأقساط المتأخرة والمستحقة خلال 24 ساعة", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = notificationsEnabled, onCheckedChange = onNotifications)
+        }
         SettingsRow("النسخ الاحتياطي والاستعادة", "حفظ نسخة من بياناتك واسترجاعها")
         SettingsRow("الأمان والخصوصية", "قفل منطقة المالك وإدارة الوصول")
         SettingsRow("المظهر", "الوضع الفاتح والداكن")
