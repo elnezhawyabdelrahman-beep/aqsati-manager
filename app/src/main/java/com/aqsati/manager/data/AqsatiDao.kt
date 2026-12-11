@@ -43,10 +43,10 @@ interface AqsatiDao {
     @Query("SELECT * FROM installments WHERE contractId = :contractId ORDER BY dueAt")
     fun observeContractInstallments(contractId: Long): Flow<List<InstallmentEntity>>
 
-    @Query("SELECT * FROM installments WHERE paidPiasters < amountPiasters AND dueAt BETWEEN :start AND :end ORDER BY dueAt LIMIT 30")
+    @Query("SELECT * FROM installments WHERE status != 'CANCELLED' AND paidPiasters < amountPiasters AND dueAt BETWEEN :start AND :end ORDER BY dueAt LIMIT 30")
     suspend fun getUpcomingInstallments(start: Long, end: Long): List<InstallmentEntity>
 
-    @Query("SELECT * FROM installments WHERE paidPiasters < amountPiasters AND dueAt < :now ORDER BY dueAt LIMIT 30")
+    @Query("SELECT * FROM installments WHERE status != 'CANCELLED' AND paidPiasters < amountPiasters AND dueAt < :now ORDER BY dueAt LIMIT 30")
     suspend fun getOverdueInstallments(now: Long): List<InstallmentEntity>
 
     @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM payments), 0) + COALESCE((SELECT SUM(downPaymentPiasters) FROM contracts), 0)")
@@ -55,7 +55,7 @@ interface AqsatiDao {
     @Query("SELECT COALESCE(SUM(totalInstallmentPiasters), 0) FROM contracts")
     fun observeInstallmentSalesPiasters(): Flow<Long>
 
-    @Query("SELECT COALESCE(SUM(amountPiasters - paidPiasters), 0) FROM installments")
+    @Query("SELECT COALESCE(SUM(amountPiasters - paidPiasters), 0) FROM installments WHERE status != 'CANCELLED'")
     fun observeContractBalancesPiasters(): Flow<Long>
 
     @Query("SELECT COALESCE(SUM(paidPiasters), 0) FROM installments")
@@ -64,7 +64,7 @@ interface AqsatiDao {
     @Query("SELECT COUNT(*) FROM installments WHERE paidPiasters >= amountPiasters")
     fun observeCompletedInstallmentCount(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM installments WHERE paidPiasters < amountPiasters")
+    @Query("SELECT COUNT(*) FROM installments WHERE status != 'CANCELLED' AND paidPiasters < amountPiasters")
     fun observeRemainingInstallmentCount(): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM contracts WHERE status = 'ACTIVE'")
@@ -183,7 +183,7 @@ interface AqsatiDao {
     @Query("UPDATE customers SET fullName = :name, phone = :phone, address = :address, nationalId = :nationalId, notes = :notes, photoUri = :photoUri WHERE id = :id")
     suspend fun updateCustomer(id: Long, name: String, phone: String?, address: String?, nationalId: String?, notes: String?, photoUri: String?)
 
-    @Query("UPDATE installments SET paidPiasters = paidPiasters + :amount, status = CASE WHEN paidPiasters + :amount >= amountPiasters THEN 'PAID' ELSE 'PARTIAL' END WHERE id = :id AND paidPiasters + :amount <= amountPiasters")
+    @Query("UPDATE installments SET paidPiasters = paidPiasters + :amount, status = CASE WHEN paidPiasters + :amount >= amountPiasters THEN 'PAID' ELSE 'PARTIAL' END WHERE id = :id AND status != 'CANCELLED' AND paidPiasters + :amount <= amountPiasters")
     suspend fun applyPaymentToInstallment(id: Long, amount: Long): Int
 
     @Query("SELECT * FROM installments WHERE id = :id LIMIT 1")
@@ -192,7 +192,7 @@ interface AqsatiDao {
     @Query("UPDATE installments SET dueAt = :newDueAt WHERE id = :id AND paidPiasters < amountPiasters")
     suspend fun updateInstallmentDueDate(id: Long, newDueAt: Long): Int
 
-    @Query("SELECT COUNT(*) FROM installments WHERE contractId = :contractId AND paidPiasters < amountPiasters")
+    @Query("SELECT COUNT(*) FROM installments WHERE contractId = :contractId AND status != 'CANCELLED' AND paidPiasters < amountPiasters")
     suspend fun countUnpaidInstallments(contractId: Long): Int
 
     @Query("UPDATE contracts SET status = :status WHERE id = :contractId")
