@@ -194,6 +194,126 @@ private fun CustomerListCard(customer: CustomerEntity, onClick: () -> Unit, onDe
     }
 }
 
+
+@Composable
+private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel, onBack: () -> Unit, onShowDetails: () -> Unit, onAddProduct: () -> Unit) {
+    val contracts by vm.observeCustomerContracts(customer.id).collectAsState(initial = emptyList())
+    val payments by vm.payments.collectAsState()
+    var expandedId by remember { mutableStateOf<Long?>(null) }
+    var paying by remember { mutableStateOf<com.aqsati.manager.data.InstallmentEntity?>(null) }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowForward, "رجوع") }
+            Text(customer.fullName, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onShowDetails) { Text("عرض التفاصيل") }
+        }
+        Button(onClick = onAddProduct, modifier = Modifier.fillMaxWidth()) { Text("إضافة منتج لهذا العميل") }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (contracts.isEmpty()) item { Text("لا توجد منتجات مسجلة لهذا العميل. أضف أول منتج لبدء التقسيط.") }
+            items(contracts, key = { it.id }) { contract ->
+                val schedule by vm.observeContractInstallments(contract.id).collectAsState(initial = emptyList())
+                val paidCount = schedule.count { it.paidPiasters >= it.amountPiasters }
+                val paidTotal = schedule.sumOf { it.paidPiasters }
+                val remaining = (contract.totalInstallmentPiasters - contract.downPaymentPiasters - paidTotal).coerceAtLeast(0)
+                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(contract.productName, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            TextButton(onClick = { expandedId = if (expandedId == contract.id) null else contract.id }) {
+                                Text(if (expandedId == contract.id) "إخفاء" else "تفاصيل الأقساط")
+                            }
+                        }
+                        Text("إجمالي التقسيط: " + moneyText(contract.totalInstallmentPiasters))
+                        Text("المتبقي: " + moneyText(remaining) + " • المدفوع: " + moneyText(contract.downPaymentPiasters + paidTotal))
+                        Text("تم دفع " + paidCount + " من " + schedule.size + " قسط")
+                        LinearProgressIndicator(progress = { if (schedule.isEmpty()) 1f else paidCount.toFloat() / schedule.size }, modifier = Modifier.fillMaxWidth())
+                        if (expandedId == contract.id) {
+                            HorizontalDivider()
+                            Text("سعر الكاش: " + moneyText(contract.cashPricePiasters))
+                            Text("نسبة الزيادة: " + contract.increasePercent + "%")
+                            Text("المقدم: " + moneyText(contract.downPaymentPiasters))
+                            Text(if (contract.scheduleType == "WEEKLY") "نظام السداد: أسبوعي" else "نظام السداد: شهري")
+                            schedule.forEachIndexed { index, installment ->
+                                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("القسط " + (index + 1) + ": " + moneyText(installment.amountPiasters), fontWeight = FontWeight.SemiBold)
+                                            Text("موعده: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(installment.dueAt)))
+                                            Text("المدفوع: " + moneyText(installment.paidPiasters) + " • المتبقي: " + moneyText(installment.amountPiasters - installment.paidPiasters))
+                                        }
+                                        if (installment.paidPiasters < installment.amountPiasters) OutlinedButton(onClick = { paying = installment }) { Text("تحصيل") }
+                                    }
+                                    payments.filter { it.installmentId == installment.id }.forEach { payment ->
+                                        Text("دفعة " + moneyText(payment.amountPiasters) + " — " + SimpleDateFormat("yyyy/MM/dd • hh:mm a", Locale.getDefault()).format(Date(payment.paidAt)),
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                                if (index < schedule.lastIndex) HorizontalDivider()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    paying?.let { installment ->
+        var amount by remember(installment.id) { mutableStateOf(String.format(Locale.US, "%.2f", (installment.amountPiasters - installment.paidPiasters) / 100.0)) }
+        AlertDialog(onDismissRequest = { paying = null }, title = { Text("تسجيل تحصيل") },
+            text = { OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ بالجنيه") }, singleLine = true) },
+            confirmButton = { Button(onClick = { vm.recordPayment(installment.id, parseMoneyLocal(amount)); paying = null },
+                enabled = parseMoneyLocal(amount) in 1..(installment.amountPiasters - installment.paidPiasters)) { Text("تأكيد التحصيل") } },
+            dismissButton = { TextButton(onClick = { paying = null }) { Text("إلغاء") } })
+    }
+}
+
+@Composable
+private fun AddCustomerProductDialog(customerName: String, onDismiss: () -> Unit, onSave: (String, Long, Double, Long, Int, Boolean, Long?, Long) -> Unit) {
+    var product by remember { mutableStateOf("") }
+    var cash by remember { mutableStateOf("") }
+    var percent by remember { mutableStateOf("0") }
+    var down by remember { mutableStateOf("0") }
+    var cost by remember { mutableStateOf("") }
+    var count by remember { mutableStateOf("6") }
+    var weekly by remember { mutableStateOf(false) }
+    var firstDue by remember { mutableLongStateOf(System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000) }
+    val context = LocalContext.current
+    val cashValue = parseMoneyLocal(cash)
+    val percentValue = percent.toDoubleOrNull() ?: 0.0
+    val total = (cashValue * (1.0 + percentValue / 100.0)).toLong()
+    val downValue = parseMoneyLocal(down)
+    val countValue = count.toIntOrNull() ?: 0
+    val remaining = (total - downValue).coerceAtLeast(0)
+    val valid = product.isNotBlank() && cashValue > 0 && percentValue >= 0 && downValue in 0..total && countValue > 0
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة منتج للعميل") },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("العميل: " + customerName, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(product, { product = it }, modifier = Modifier.fillMaxWidth(), label = { Text("اسم المنتج *") }, singleLine = true)
+                OutlinedTextField(cash, { cash = it }, modifier = Modifier.fillMaxWidth(), label = { Text("سعر الكاش بالجنيه *") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(percent, { percent = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نسبة الزيادة %") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(down, { down = it }, modifier = Modifier.fillMaxWidth(), label = { Text("المقدم بالجنيه") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(cost, { cost = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تكلفة الشراء الأصلية (اختياري)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(count, { count = it }, modifier = Modifier.fillMaxWidth(), label = { Text("عدد الأقساط") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(weekly, { weekly = it }); Text("سداد أسبوعي (غير ذلك شهري)") }
+                OutlinedButton(onClick = {
+                    val cal = Calendar.getInstance().apply { timeInMillis = firstDue }
+                    DatePickerDialog(context, { _, year, month, day ->
+                        firstDue = Calendar.getInstance().apply { set(year, month, day, 9, 0, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+                    }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                }, modifier = Modifier.fillMaxWidth()) { Text("موعد أول قسط: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(firstDue))) }
+                HorizontalDivider()
+                Text("إجمالي التقسيط: " + moneyText(total), fontWeight = FontWeight.Bold)
+                Text("المقدم: " + moneyText(downValue))
+                Text("المتبقي: " + moneyText(remaining))
+                Text("القسط التقريبي: " + if (countValue > 0) moneyText(remaining / countValue) else "—")
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(product.trim(), cashValue, percentValue, downValue, countValue, weekly, if (cost.isBlank()) null else parseMoneyLocal(cost), firstDue) }, enabled = valid) { Text("حفظ المنتج وإنشاء الأقساط") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+}
+
+private fun parseMoneyLocal(value: String): Long = ((value.trim().replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).toLong()
+
 @Composable
 private fun CustomerDetailPanel(
     customer: CustomerEntity, vm: AqsatiViewModel, onBack: () -> Unit,
