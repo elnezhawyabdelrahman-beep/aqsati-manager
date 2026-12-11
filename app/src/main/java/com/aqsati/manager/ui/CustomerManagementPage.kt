@@ -123,7 +123,8 @@ fun CustomerManagementPage(vm: AqsatiViewModel) {
     addProductFor?.let { customer ->
         AddCustomerProductDialog(customer.fullName, onDismiss = { addProductFor = null }) { name, cash, percent, down, count, weekly, cost, firstDue ->
             vm.addContract(customer.id, name, cash, percent, down, count, firstDue,
-                if (weekly) "WEEKLY" else "MONTHLY", cost)
+                if (weekly) "WEEKLY" else "MONTHLY", cost,
+                installmentAmountPiasters = null)
             addProductFor = null
         }
     }
@@ -272,6 +273,7 @@ private fun AddCustomerProductDialog(customerName: String, onDismiss: () -> Unit
     var down by remember { mutableStateOf("0") }
     var cost by remember { mutableStateOf("") }
     var count by remember { mutableStateOf("6") }
+    var manualInstallment by remember { mutableStateOf("") }
     var weekly by remember { mutableStateOf(false) }
     var firstDue by remember { mutableLongStateOf(System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000) }
     val context = LocalContext.current
@@ -280,8 +282,10 @@ private fun AddCustomerProductDialog(customerName: String, onDismiss: () -> Unit
     val total = (cashValue * (1.0 + percentValue / 100.0)).toLong()
     val downValue = parseMoneyLocal(down)
     val countValue = count.toIntOrNull() ?: 0
+    val manualValue = if (manualInstallment.isBlank()) null else parseMoneyLocal(manualInstallment)
     val remaining = (total - downValue).coerceAtLeast(0)
-    val valid = product.isNotBlank() && cashValue > 0 && percentValue >= 0 && downValue in 0..total && countValue > 0
+    val valid = product.isNotBlank() && cashValue > 0 && percentValue >= 0 && downValue in 0..total && countValue > 0 &&
+        (manualValue == null || manualValue > 0 && (countValue == 1 || manualValue * (countValue - 1) < remaining))
     AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة منتج للعميل") },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -292,6 +296,9 @@ private fun AddCustomerProductDialog(customerName: String, onDismiss: () -> Unit
                 OutlinedTextField(down, { down = it }, modifier = Modifier.fillMaxWidth(), label = { Text("المقدم بالجنيه") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 OutlinedTextField(cost, { cost = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تكلفة الشراء الأصلية (اختياري)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 OutlinedTextField(count, { count = it }, modifier = Modifier.fillMaxWidth(), label = { Text("عدد الأقساط") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                OutlinedTextField(manualInstallment, { manualInstallment = it }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("قيمة القسط (اتركها فارغة للحساب التلقائي)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(weekly, { weekly = it }); Text("سداد أسبوعي (غير ذلك شهري)") }
                 OutlinedButton(onClick = {
                     val cal = Calendar.getInstance().apply { timeInMillis = firstDue }
@@ -303,7 +310,8 @@ private fun AddCustomerProductDialog(customerName: String, onDismiss: () -> Unit
                 Text("إجمالي التقسيط: " + moneyText(total), fontWeight = FontWeight.Bold)
                 Text("المقدم: " + moneyText(downValue))
                 Text("المتبقي: " + moneyText(remaining))
-                Text("القسط التقريبي: " + if (countValue > 0) moneyText(remaining / countValue) else "—")
+                Text("قيمة القسط: " + (manualValue?.let { moneyText(it) } ?: if (countValue > 0) moneyText(remaining / countValue) else "—"))
+                if (manualValue != null && !valid) Text("قيمة القسط المدخلة لا تتوافق مع المبلغ المتبقي وعدد الأقساط.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = { Button(onClick = { onSave(product.trim(), cashValue, percentValue, downValue, countValue, weekly, if (cost.isBlank()) null else parseMoneyLocal(cost), firstDue) }, enabled = valid) { Text("حفظ المنتج وإنشاء الأقساط") } },
