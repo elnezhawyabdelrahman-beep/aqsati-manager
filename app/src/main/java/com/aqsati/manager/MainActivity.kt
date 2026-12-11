@@ -46,6 +46,7 @@ import com.aqsati.manager.data.AqsatiDatabase
 import com.aqsati.manager.data.CustomerEntity
 import com.aqsati.manager.data.InstallmentEntity
 import com.aqsati.manager.ui.AqsatiViewModel
+import com.aqsati.manager.ui.CustomerManagementPage
 import com.aqsati.manager.security.OwnerVault
 import java.text.SimpleDateFormat
 import java.util.Date
