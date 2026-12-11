@@ -135,7 +135,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         onResult: (Result<Long>) -> Unit = {}
     ) {
         if (productName.isBlank() || cashPricePiasters <= 0L || !increasePercent.isFinite() || increasePercent < 0.0 ||
-            downPaymentPiasters < 0L || installmentCount <= 0 ||
+            downPaymentPiasters < 0L || installmentCount <= 0 || firstDueAt <= 0L ||
             scheduleType !in setOf("WEEKLY", "MONTHLY") ||
             (manualInstallmentPiasters != null && manualInstallmentPiasters <= 0L)) {
             onResult(Result.failure(IllegalArgumentException("راجع السعر والنسبة والمقدم وعدد الأقساط وقيمة القسط.")))
