@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -422,8 +423,8 @@ private fun OwnerGatePage(vault: OwnerVault, contracts: List<com.aqsati.manager.
             Icon(Icons.Rounded.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
             Text(if (needsSetup) "إنشاء كلمة مرور المالك" else "منطقة المالك السرية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(if (needsSetup) "أنشئ كلمة مرور لا تقل عن 6 أحرف. سيتم تخزين تحققها بطريقة مشتقة آمنة." else "أدخل كلمة المرور لفتح بيانات التكلفة والأرباح السرية.")
-            OutlinedTextField(password, { password = it }, label = { Text("كلمة المرور") }, singleLine = true)
-            if (needsSetup) OutlinedTextField(confirmation, { confirmation = it }, label = { Text("تأكيد كلمة المرور") }, singleLine = true)
+            OutlinedTextField(password, { password = it }, label = { Text("كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+            if (needsSetup) OutlinedTextField(confirmation, { confirmation = it }, label = { Text("تأكيد كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             Button(onClick = {
                 error = when {
