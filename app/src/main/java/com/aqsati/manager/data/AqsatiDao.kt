@@ -36,7 +36,7 @@ interface AqsatiDao {
     @Query("SELECT * FROM installments WHERE contractId = :contractId ORDER BY dueAt")
     fun observeContractInstallments(contractId: Long): Flow<List<InstallmentEntity>>
 
-    @Query("SELECT COALESCE(SUM(amountPiasters), 0) FROM payments")
+    @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM payments), 0) + COALESCE((SELECT SUM(downPaymentPiasters) FROM contracts), 0)")
     fun observeCollectedPiasters(): Flow<Long>
 
     @Query("SELECT COALESCE(SUM(totalInstallmentPiasters), 0) FROM contracts")
@@ -63,10 +63,10 @@ interface AqsatiDao {
     @Query("SELECT COALESCE(SUM(amountPiasters), 0) FROM expenses")
     fun observeExpensesPiasters(): Flow<Long>
 
-    @Query("SELECT COALESCE(SUM(amountPiasters), 0) FROM cash_entries WHERE direction = 'IN'")
+    @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'IN'), 0) + COALESCE((SELECT SUM(downPaymentPiasters) FROM contracts), 0) + COALESCE((SELECT SUM(amountPiasters) FROM payments), 0)")
     fun observeCashInPiasters(): Flow<Long>
 
-    @Query("SELECT COALESCE(SUM(amountPiasters), 0) FROM cash_entries WHERE direction = 'OUT'")
+    @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'OUT'), 0) + COALESCE((SELECT SUM(amountPiasters) FROM expenses), 0)")
     fun observeCashOutPiasters(): Flow<Long>
 
     @Query("SELECT * FROM expenses ORDER BY createdAt DESC")
