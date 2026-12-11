@@ -114,6 +114,10 @@ private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
     val isCompact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        val drawerState = rememberDrawerState(DrawerValue.Closed)
+        LaunchedEffect(drawerOpen) {
+            if (drawerOpen) drawerState.open() else drawerState.close()
+        }
         val content: @Composable (Modifier) -> Unit = { shellModifier ->
             Scaffold(
                 modifier = shellModifier.fillMaxSize(),
@@ -147,16 +151,23 @@ private fun AqsatiApp(vm: AqsatiViewModel, ownerVault: OwnerVault) {
                     )
                 }
             ) { innerPadding ->
-                EmptySectionPage(
-                    title = page.title,
-                    modifier = Modifier.fillMaxSize().padding(innerPadding)
-                )
+                if (page == Page.MORE) {
+                    MoreSectionsPage(
+                        modifier = Modifier.fillMaxSize().padding(innerPadding),
+                        onSelect = { page = it }
+                    )
+                } else {
+                    EmptySectionPage(
+                        title = page.title,
+                        modifier = Modifier.fillMaxSize().padding(innerPadding)
+                    )
+                }
             }
         }
 
         if (isCompact) {
             ModalNavigationDrawer(
-                drawerState = rememberDrawerState(if (drawerOpen) DrawerValue.Open else DrawerValue.Closed),
+                drawerState = drawerState,
                 gesturesEnabled = true,
                 drawerContent = {
                     ModalDrawerSheet(
@@ -272,6 +283,53 @@ private fun SidebarItem(page: Page, selected: Boolean, modifier: Modifier = Modi
             unselectedTextColor = Color(0xFF34413D)
         )
     )
+}
+
+@Composable
+private fun MoreSectionsPage(modifier: Modifier = Modifier, onSelect: (Page) -> Unit) {
+    val extraPages = listOf(
+        Page.PRODUCTS, Page.EXPENSES, Page.COLLECTIONS, Page.REPORTS,
+        Page.PROFITS, Page.RECEIPTS, Page.BACKUP, Page.NOTIFICATIONS
+    )
+    Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("أقسام إضافية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("كل الأدوات الإضافية مجمعة هنا للوصول إليها بسهولة.",
+            style = MaterialTheme.typography.bodyMedium, color = Color(0xFF89938F))
+        extraPages.chunked(2).forEach { rowPages ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                rowPages.forEach { item ->
+                    Surface(
+                        modifier = Modifier.weight(1f).height(112.dp).clickable { onSelect(item) },
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color.White,
+                        shadowElevation = 1.dp
+                    ) {
+                        Column(
+                            Modifier.fillMaxSize().padding(16.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Icon(
+                                when (item) {
+                                    Page.PRODUCTS -> Icons.Rounded.Inventory2
+                                    Page.EXPENSES -> Icons.Rounded.Payments
+                                    Page.COLLECTIONS -> Icons.Rounded.PriceCheck
+                                    Page.REPORTS -> Icons.Rounded.BarChart
+                                    Page.PROFITS -> Icons.Rounded.TrendingUp
+                                    Page.RECEIPTS -> Icons.Rounded.ReceiptLong
+                                    Page.BACKUP -> Icons.Rounded.Backup
+                                    else -> Icons.Rounded.Notifications
+                                },
+                                contentDescription = null,
+                                tint = Color(0xFF176B5B)
+                            )
+                            Text(item.title, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                if (rowPages.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
 }
 
 @Composable
