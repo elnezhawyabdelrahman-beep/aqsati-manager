@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.math.BigDecimal
+import java.math.RoundingMode
 
 class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerVault) : ViewModel() {
     val customers = dao.observeCustomers().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -118,6 +120,59 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         }
     }
 
+
+    fun reviseContractFinancials(
+        contractId: Long,
+        cashPricePiasters: Long,
+        increasePercent: Double,
+        downPaymentPiasters: Long,
+        installmentCount: Int,
+        firstDueAt: Long,
+        scheduleType: String,
+        manualInstallmentPiasters: Long? = null,
+        onResult: (Result<Long>) -> Unit = {}
+    ) {
+        if (cashPricePiasters <= 0L || !increasePercent.isFinite() || increasePercent < 0.0 ||
+            downPaymentPiasters < 0L || installmentCount <= 0 ||
+            scheduleType !in setOf("WEEKLY", "MONTHLY") ||
+            (manualInstallmentPiasters != null && manualInstallmentPiasters <= 0L)) {
+            onResult(Result.failure(IllegalArgumentException("راجع السعر والنسبة والمقدم وعدد الأقساط وقيمة القسط.")))
+            return
+        }
+        val totalResult = runCatching {
+            BigDecimal.valueOf(cashPricePiasters)
+                .multiply(BigDecimal.ONE.add(
+                    BigDecimal.valueOf(increasePercent).divide(BigDecimal.valueOf(100), 12, RoundingMode.HALF_UP)
+                ))
+                .setScale(0, RoundingMode.HALF_UP)
+                .longValueExact()
+        }
+        if (totalResult.isFailure) {
+            onResult(Result.failure(IllegalArgumentException("القيمة الإجمالية أكبر من النطاق المسموح.")))
+            return
+        }
+        val total = totalResult.getOrThrow()
+        if (downPaymentPiasters > total) {
+            onResult(Result.failure(IllegalArgumentException("المقدم لا يمكن أن يتجاوز إجمالي التقسيط.")))
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                dao.reviseContractFinancials(
+                    contractId = contractId,
+                    cashPrice = cashPricePiasters,
+                    increasePercent = increasePercent,
+                    downPayment = downPaymentPiasters,
+                    total = total,
+                    installmentCount = installmentCount,
+                    firstDueAt = firstDueAt,
+                    scheduleType = scheduleType,
+                    manualInstallmentPiasters = manualInstallmentPiasters
+                )
+            }.onSuccess { onResult(Result.success(it)) }
+                .onFailure { onResult(Result.failure(it)) }
+        }
+    }
 
     fun updateContractDetails(contractId: Long, productName: String, notes: String, onResult: (Result<Unit>) -> Unit = {}) {
         if (productName.isBlank()) { onResult(Result.failure(IllegalArgumentException("اسم المنتج مطلوب"))); return }
