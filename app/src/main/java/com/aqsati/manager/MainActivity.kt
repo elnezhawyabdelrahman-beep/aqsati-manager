@@ -110,6 +110,19 @@ private enum class Page(val title: String) {
 private fun AqsatiApp(vm: AqsatiViewModel) {
     var page by remember { mutableStateOf(Page.HOME) }
     var drawerOpen by remember { mutableStateOf(false) }
+    var language by remember { mutableStateOf("ar") }
+    var notificationsEnabled by remember { mutableStateOf(true) }
+    val customers by vm.customers.collectAsState()
+    val contracts by vm.contracts.collectAsState()
+    val installments by vm.installments.collectAsState()
+    val collected by vm.collected.collectAsState()
+    val balances by vm.balances.collectAsState()
+    val sales by vm.sales.collectAsState()
+    val expenses by vm.expensesTotal.collectAsState()
+    val active by vm.activeContracts.collectAsState()
+    val completed by vm.completedContracts.collectAsState()
+    val cashIn by vm.cashIn.collectAsState()
+    val cashOut by vm.cashOut.collectAsState()
     val isCompact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -151,16 +164,17 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                 }
             ) { innerPadding ->
                 when (page) {
-                    Page.MORE -> MoreSectionsPage(
-                        modifier = Modifier.fillMaxSize().padding(innerPadding),
-                        onSelect = { page = it }
-                    )
+                    Page.HOME -> HomeDashboardPage(customerCount = customers.size, activeContracts = active, completedContracts = completed, collected = collected, balances = balances, cashBalance = cashIn - cashOut, onCustomers = { page = Page.CUSTOMERS }, onContracts = { page = Page.CONTRACTS }, onInstallments = { page = Page.INSTALLMENTS }, onCash = { page = Page.CASH })
+                    Page.MORE -> MoreSectionsPage(modifier = Modifier.fillMaxSize().padding(innerPadding), onSelect = { page = it })
                     Page.CUSTOMERS -> CustomerManagementPage(vm)
                     Page.CONTRACTS -> ContractsPage(vm)
-                    else -> EmptySectionPage(
-                        title = page.title,
-                        modifier = Modifier.fillMaxSize().padding(innerPadding)
-                    )
+                    Page.INSTALLMENTS -> InstallmentsPage(installments, vm)
+                    Page.CASH -> CashPage(cashIn, cashOut, cashIn - cashOut)
+                    Page.EXPENSES -> ExpensesPage(vm)
+                    Page.REPORTS, Page.PROFITS -> ReportsPage(sales, collected, balances, expenses, active, completed)
+                    Page.RECEIPTS -> ReceiptsPage(contracts, customers)
+                    Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, onLanguage = { language = it }, onNotifications = { notificationsEnabled = it })
+                    else -> EmptySectionPage(title = page.title, modifier = Modifier.fillMaxSize().padding(innerPadding))
                 }
             }
         }
@@ -200,6 +214,22 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
     }
 }
 
+@Composable
+private fun HomeDashboardPage(customerCount: Int, activeContracts: Int, completedContracts: Int, collected: Long, balances: Long, cashBalance: Long, onCustomers: () -> Unit, onContracts: () -> Unit, onInstallments: () -> Unit, onCash: () -> Unit) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(22.dp)) { Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) { Text("أهلاً بك في أقساطي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold); Text("نظرة سريعة على نشاط التقسيط المسجل على هذا الجهاز.") } } }
+        item { MetricCard("العملاء", customerCount.toString(), Modifier.fillMaxWidth()) }
+        item { MetricCard("العمليات النشطة / المكتملة", "$activeContracts / $completedContracts", Modifier.fillMaxWidth()) }
+        item { MetricCard("إجمالي التحصيلات", money(collected), Modifier.fillMaxWidth()) }
+        item { MetricCard("المتبقي على العملاء", money(balances), Modifier.fillMaxWidth()) }
+        item { MetricCard("رصيد الصندوق المحسوب", money(cashBalance), Modifier.fillMaxWidth()) }
+        item { Text("الوصول السريع", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { OutlinedButton(onClick = onCustomers, modifier = Modifier.fillMaxWidth()) { Text("إدارة العملاء") } }
+        item { OutlinedButton(onClick = onContracts, modifier = Modifier.fillMaxWidth()) { Text("عمليات التقسيط") } }
+        item { OutlinedButton(onClick = onInstallments, modifier = Modifier.fillMaxWidth()) { Text("متابعة الأقساط") } }
+        item { OutlinedButton(onClick = onCash, modifier = Modifier.fillMaxWidth()) { Text("الصندوق") } }
+    }
+}
 @Composable
 private fun PermanentSidebar(selected: Page, onSelect: (Page) -> Unit) {
     Surface(
