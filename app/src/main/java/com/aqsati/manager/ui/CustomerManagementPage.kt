@@ -121,10 +121,10 @@ fun CustomerManagementPage(vm: AqsatiViewModel) {
     }
 
     addProductFor?.let { customer ->
-        AddCustomerProductDialog(customer.fullName, onDismiss = { addProductFor = null }) { name, cash, percent, down, count, weekly, cost, firstDue ->
+        AddCustomerProductDialog(customer.fullName, onDismiss = { addProductFor = null }) { name, cash, percent, down, count, weekly, cost, firstDue, manualValue ->
             vm.addContract(customer.id, name, cash, percent, down, count, firstDue,
                 if (weekly) "WEEKLY" else "MONTHLY", cost,
-                installmentAmountPiasters = null)
+                installmentAmountPiasters = manualValue)
             addProductFor = null
         }
     }
@@ -266,7 +266,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
 }
 
 @Composable
-private fun AddCustomerProductDialog(customerName: String, onDismiss: () -> Unit, onSave: (String, Long, Double, Long, Int, Boolean, Long?, Long) -> Unit) {
+private fun AddCustomerProductDialog(customerName: String, onDismiss: () -> Unit, onSave: (String, Long, Double, Long, Int, Boolean, Long?, Long, Long?) -> Unit) {
     var product by remember { mutableStateOf("") }
     var cash by remember { mutableStateOf("") }
     var percent by remember { mutableStateOf("0") }
@@ -314,7 +314,7 @@ private fun AddCustomerProductDialog(customerName: String, onDismiss: () -> Unit
                 if (manualValue != null && !valid) Text("قيمة القسط المدخلة لا تتوافق مع المبلغ المتبقي وعدد الأقساط.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { Button(onClick = { onSave(product.trim(), cashValue, percentValue, downValue, countValue, weekly, if (cost.isBlank()) null else parseMoneyLocal(cost), firstDue) }, enabled = valid) { Text("حفظ المنتج وإنشاء الأقساط") } },
+        confirmButton = { Button(onClick = { onSave(product.trim(), cashValue, percentValue, downValue, countValue, weekly, if (cost.isBlank()) null else parseMoneyLocal(cost), firstDue, manualValue) }, enabled = valid) { Text("حفظ المنتج وإنشاء الأقساط") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
 }
 
