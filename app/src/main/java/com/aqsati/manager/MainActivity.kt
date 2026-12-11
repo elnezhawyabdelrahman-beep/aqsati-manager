@@ -533,28 +533,112 @@ private fun ContractsPage(vm: AqsatiViewModel) {
     }
 
     editing?.let { contract ->
-        var name by remember(contract.id) { mutableStateOf(contract.productName) }
-        var notes by remember(contract.id) { mutableStateOf(contract.notes.orEmpty()) }
+        val contractRows = installments.filter { it.contractId == contract.id && it.status != "CANCELLED" }
+        val fullyPaidCount = contractRows.count { it.paidPiasters >= it.amountPiasters }
+        val firstOpenDue = contractRows.filter { it.paidPiasters < it.amountPiasters }.minByOrNull { it.dueAt }?.dueAt
+        var cashPrice by remember(contract.id) { mutableStateOf(String.format(Locale.US, "%.2f", contract.cashPricePiasters / 100.0)) }
+        var percent by remember(contract.id) { mutableStateOf(contract.increasePercent.toString()) }
+        var down by remember(contract.id) { mutableStateOf(String.format(Locale.US, "%.2f", contract.downPaymentPiasters / 100.0)) }
+        var count by remember(contract.id) { mutableStateOf(contract.installmentCount.toString()) }
+        var manualAmount by remember(contract.id) { mutableStateOf("") }
+        var weekly by remember(contract.id) { mutableStateOf(contract.scheduleType == "WEEKLY") }
+        var firstDueAt by remember(contract.id) { mutableLongStateOf(firstOpenDue ?: contract.firstDueAt) }
+        var saving by remember(contract.id) { mutableStateOf(false) }
+        var validation by remember(contract.id) { mutableStateOf("") }
+        val pricePiasters = parseMoney(cashPrice)
+        val percentValue = percent.toDoubleOrNull()
+        val downPiasters = parseMoney(down)
+        val countValue = count.toIntOrNull()
+        val manualPiasters = if (manualAmount.isBlank()) null else parseMoney(manualAmount)
+        val previewTotal = if (percentValue != null && percentValue.isFinite() && percentValue >= 0.0 && pricePiasters > 0L) {
+            runCatching {
+                java.math.BigDecimal.valueOf(pricePiasters)
+                    .multiply(java.math.BigDecimal.ONE.add(java.math.BigDecimal.valueOf(percentValue).divide(java.math.BigDecimal.valueOf(100), 12, java.math.RoundingMode.HALF_UP)))
+                    .setScale(0, java.math.RoundingMode.HALF_UP).longValueExact()
+            }.getOrNull()
+        } else null
+        val contextForEdit = LocalContext.current
         AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text("تعديل بيانات العملية") },
+            onDismissRequest = { if (!saving) editing = null },
+            title = { Text("تعديل الشروط المالية للعملية") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("اسم المنتج") }, singleLine = true)
-                    OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات العملية") }, minLines = 2)
-                    Text("يمكن تعديل الاسم والملاحظات هنا. تعديل الشروط المالية بعد وجود تحصيلات يحتاج معالجة محاسبية منفصلة لحماية سجل الدفعات.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(
+                    Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Text("المنتج: ${contract.productName}", fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(cashPrice, { cashPrice = it; validation = "" }, label = { Text("سعر الكاش بالجنيه") }, singleLine = true)
+                    OutlinedTextField(percent, { percent = it; validation = "" }, label = { Text("نسبة الزيادة %") }, singleLine = true)
+                    OutlinedTextField(down, { down = it; validation = "" }, label = { Text("المقدم بالجنيه") }, singleLine = true)
+                    OutlinedTextField(count, { count = it; validation = "" }, label = { Text("إجمالي عدد الأقساط") }, singleLine = true)
+                    OutlinedTextField(
+                        manualAmount,
+                        { manualAmount = it; validation = "" },
+                        label = { Text("قيمة القسط بالجنيه (اختياري)") },
+                        supportingText = { Text("اتركه فارغاً للتوزيع التلقائي، وآخر قسط يستوعب فرق التقريب.") },
+                        singleLine = true
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = !weekly, onClick = { weekly = false })
+                        Text("شهري")
+                        Spacer(Modifier.width(18.dp))
+                        RadioButton(selected = weekly, onClick = { weekly = true })
+                        Text("أسبوعي")
+                    }
+                    OutlinedButton(onClick = {
+                        val cal = Calendar.getInstance().apply { timeInMillis = firstDueAt }
+                        DatePickerDialog(contextForEdit, { _, year, month, day ->
+                            firstDueAt = Calendar.getInstance().apply {
+                                set(year, month, day, 9, 0, 0); set(Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                        }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text("موعد أول قسط متبقٍ: ${date(firstDueAt)}")
+                    }
+                    if (previewTotal != null && countValue != null && countValue > fullyPaidCount && downPiasters <= previewTotal) {
+                        val previewRemaining = previewTotal - downPiasters -
+                            contractRows.sumOf { it.paidPiasters }
+                        Text("إجمالي التقسيط الجديد: ${money(previewTotal)}")
+                        Text("عدد الأقساط المكتملة سابقاً: $fullyPaidCount")
+                        Text("المتبقي بعد التحصيلات السابقة: ${money(previewRemaining.coerceAtLeast(0L))}")
+                        Text("عدد الأقساط التي سيعاد توزيعها: ${(countValue - fullyPaidCount).coerceAtLeast(0)}")
+                    }
+                    Text("سيظل سجل كل دفعة سابقة كما هو. إذا تغير المقدم، ستُسجل حركة تسوية بالفرق في الصندوق.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (validation.isNotBlank()) Text(validation, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    vm.updateContractDetails(contract.id, name, notes) { result ->
-                        feedback = result.fold({ "تم حفظ بيانات العملية." }, { "تعذر التعديل: ${it.message ?: "خطأ"}" })
+                Button(
+                    enabled = !saving && pricePiasters > 0L && percentValue != null && percentValue.isFinite() &&
+                        percentValue >= 0.0 && downPiasters >= 0L && countValue != null && countValue > 0 &&
+                        (manualAmount.isBlank() || (manualPiasters != null && manualPiasters > 0L)),
+                    onClick = {
+                        saving = true
+                        vm.reviseContractFinancials(
+                            contractId = contract.id,
+                            cashPricePiasters = pricePiasters,
+                            increasePercent = percentValue!!,
+                            downPaymentPiasters = downPiasters,
+                            installmentCount = countValue!!,
+                            firstDueAt = firstDueAt,
+                            scheduleType = if (weekly) "WEEKLY" else "MONTHLY",
+                            manualInstallmentPiasters = manualPiasters
+                        ) { result ->
+                            saving = false
+                            result.fold(
+                                {
+                                    feedback = "تم تحديث الشروط المالية وجدول الأقساط. سجل التحصيلات السابقة محفوظ."
+                                    editing = null
+                                },
+                                { validation = it.message ?: "تعذر تعديل العملية." }
+                            )
+                        }
                     }
-                    editing = null
-                }, enabled = name.isNotBlank()) { Text("حفظ") }
+                ) { Text(if (saving) "جارٍ الحفظ..." else "حفظ التعديلات") }
             },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("إلغاء") } }
+            dismissButton = {
+                TextButton(onClick = { editing = null }, enabled = !saving) { Text("إلغاء") }
+            }
         )
     }
 
