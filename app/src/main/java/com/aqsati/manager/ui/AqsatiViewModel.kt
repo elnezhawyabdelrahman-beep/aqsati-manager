@@ -39,6 +39,8 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     fun observeCustomer(id: Long) = dao.observeCustomer(id)
     fun observeCustomerContracts(id: Long) = dao.observeCustomerContracts(id)
     fun observeContractInstallments(id: Long) = dao.observeContractInstallments(id)
+    fun purchaseCostPiasters(contract: ContractEntity): Long? =
+        ownerVault.decryptCost(contract.purchaseCostCiphertext) ?: contract.purchaseCostPiasters
 
     fun addCustomer(name: String, phone: String = "", address: String = "", nationalId: String = "", notes: String = "", photoUri: String? = null, onResult: (Result<Long>) -> Unit = {}) {
         if (name.isBlank()) { onResult(Result.failure(IllegalArgumentException("الاسم مطلوب"))); return }
