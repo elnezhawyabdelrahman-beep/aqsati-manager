@@ -3,6 +3,7 @@ package com.aqsati.manager.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aqsati.manager.data.AqsatiDao
+import com.aqsati.manager.data.BackupManager
 import com.aqsati.manager.data.CashEntryEntity
 import com.aqsati.manager.data.ContractEntity
 import com.aqsati.manager.data.CustomerEntity
@@ -97,5 +98,10 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         viewModelScope.launch {
             dao.addExpense(ExpenseEntity(title = title.trim(), amountPiasters = amountPiasters, category = category, note = note.trim().ifBlank { null }))
         }
+    }
+    suspend fun exportBackupJson(): String = BackupManager(dao).exportJson()
+
+    suspend fun restoreBackupJson(json: String) {
+        BackupManager(dao).restoreJson(json)
     }
 }
