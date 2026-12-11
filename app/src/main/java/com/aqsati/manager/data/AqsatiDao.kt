@@ -189,7 +189,7 @@ interface AqsatiDao {
     @Query("SELECT * FROM installments WHERE id = :id LIMIT 1")
     suspend fun getInstallment(id: Long): InstallmentEntity?
 
-    @Query("UPDATE installments SET dueAt = :newDueAt WHERE id = :id AND paidPiasters < amountPiasters")
+    @Query("UPDATE installments SET dueAt = :newDueAt WHERE id = :id AND status != 'CANCELLED' AND paidPiasters < amountPiasters")
     suspend fun updateInstallmentDueDate(id: Long, newDueAt: Long): Int
 
     @Query("SELECT COUNT(*) FROM installments WHERE contractId = :contractId AND status != 'CANCELLED' AND paidPiasters < amountPiasters")
@@ -197,6 +197,65 @@ interface AqsatiDao {
 
     @Query("UPDATE contracts SET status = :status WHERE id = :contractId")
     suspend fun updateContractStatus(contractId: Long, status: String)
+
+    @Query("SELECT * FROM contracts WHERE id = :contractId LIMIT 1")
+    suspend fun getContract(contractId: Long): ContractEntity?
+
+    @Query("SELECT * FROM installments WHERE contractId = :contractId ORDER BY dueAt")
+    suspend fun getContractInstallmentsOnce(contractId: Long): List<InstallmentEntity>
+
+    @Query("UPDATE contracts SET productName = :productName, notes = :notes WHERE id = :contractId AND status != 'CANCELLED'")
+    suspend fun updateContractDetails(contractId: Long, productName: String, notes: String?): Int
+
+    @Query("UPDATE installments SET status = 'CANCELLED' WHERE contractId = :contractId AND paidPiasters < amountPiasters")
+    suspend fun markUnpaidInstallmentsCancelled(contractId: Long): Int
+
+    @Transaction
+    suspend fun cancelContract(contractId: Long): Boolean {
+        val contract = getContract(contractId) ?: return false
+        if (contract.status == "CANCELLED" || contract.status == "COMPLETED") return false
+        updateContractStatus(contractId, "CANCELLED")
+        markUnpaidInstallmentsCancelled(contractId)
+        return true
+    }
+
+    @Transaction
+    suspend fun rescheduleRemainingInstallments(contractId: Long, firstDueAt: Long, scheduleType: String): Int {
+        require(scheduleType == "WEEKLY" || scheduleType == "MONTHLY") { "Invalid schedule type" }
+        val contract = getContract(contractId) ?: error("Contract not found")
+        require(contract.status == "ACTIVE") { "Only active contracts can be rescheduled" }
+        val unpaid = getContractInstallmentsOnce(contractId).filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters }.sortedBy { it.dueAt }
+        if (unpaid.isEmpty()) return 0
+        val calendar = Calendar.getInstance().apply { timeInMillis = firstDueAt }
+        unpaid.forEachIndexed { index, installment ->
+            if (index > 0) {
+                if (scheduleType == "WEEKLY") calendar.add(Calendar.DAY_OF_YEAR, 7)
+                else calendar.add(Calendar.MONTH, 1)
+            }
+            updateInstallmentDueDate(installment.id, calendar.timeInMillis)
+        }
+        return unpaid.size
+    }
+
+    @Transaction
+    suspend fun settleContractEarly(contractId: Long): Long {
+        val contract = getContract(contractId) ?: error("Contract not found")
+        require(contract.status == "ACTIVE") { "Only active contracts can be settled" }
+        val unpaid = getContractInstallmentsOnce(contractId).filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters }
+        val outstanding = unpaid.sumOf { it.amountPiasters - it.paidPiasters }
+        require(outstanding > 0) { "No outstanding balance" }
+        unpaid.forEach { installment ->
+            val remaining = installment.amountPiasters - installment.paidPiasters
+            check(applyPaymentToInstallment(installment.id, remaining) == 1) { "Could not settle installment" }
+            addPayment(PaymentEntity(
+                installmentId = installment.id,
+                amountPiasters = remaining,
+                note = "سداد مبكر للعملية #$contractId"
+            ))
+        }
+        updateContractStatus(contractId, "COMPLETED")
+        return outstanding
+    }
 
     @Transaction
     suspend fun addContractWithSchedule(contract: ContractEntity, schedule: List<InstallmentEntity>, downPaymentEntry: CashEntryEntity?): Long {
