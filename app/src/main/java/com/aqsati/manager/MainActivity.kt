@@ -1706,21 +1706,45 @@ private fun ReportsPage(vm: AqsatiViewModel) {
             exportStatus = if (result.isSuccess) "تم تصدير التقرير بصيغة CSV المتوافقة مع Excel." else "تعذر التصدير: ${result.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
         }
     }
-    val months = remember(payments, cashEntries, expenses, contracts) {
-        val cal = Calendar.getInstance()
-        cal.set(Calendar.DAY_OF_MONTH, 1)
-        cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-        (5 downTo 0).map { offset ->
-            val month = (cal.clone() as Calendar).apply { add(Calendar.MONTH, -offset) }
-            val start = month.timeInMillis
-            val end = (month.clone() as Calendar).apply { add(Calendar.MONTH, 1) }.timeInMillis
+    var reportPeriod by remember { mutableStateOf("شهري") }
+    val months = remember(payments, cashEntries, expenses, contracts, reportPeriod) {
+        val now = Calendar.getInstance()
+        val count = when (reportPeriod) { "يومي" -> 7; "أسبوعي" -> 8; "سنوي" -> 5; else -> 6 }
+        (count - 1 downTo 0).map { offset ->
+            val startCal = (now.clone() as Calendar).apply {
+                when (reportPeriod) {
+                    "يومي" -> { add(Calendar.DAY_OF_YEAR, -offset); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+                    "أسبوعي" -> {
+                        set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
+                        add(Calendar.WEEK_OF_YEAR, -offset)
+                        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                    }
+                    "سنوي" -> { add(Calendar.YEAR, -offset); set(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+                    else -> { set(Calendar.DAY_OF_MONTH, 1); add(Calendar.MONTH, -offset); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+                }
+            }
+            val start = startCal.timeInMillis
+            val end = (startCal.clone() as Calendar).apply {
+                when (reportPeriod) {
+                    "يومي" -> add(Calendar.DAY_OF_YEAR, 1)
+                    "أسبوعي" -> add(Calendar.WEEK_OF_YEAR, 1)
+                    "سنوي" -> add(Calendar.YEAR, 1)
+                    else -> add(Calendar.MONTH, 1)
+                }
+            }.timeInMillis
             val incoming = payments.filter { it.paidAt >= start && it.paidAt < end }.sumOf { it.amountPiasters } +
                 cashEntries.filter { it.direction == "IN" && it.createdAt >= start && it.createdAt < end }.sumOf { it.amountPiasters }
             val outgoing = cashEntries.filter { it.direction == "OUT" && it.createdAt >= start && it.createdAt < end }.sumOf { it.amountPiasters } +
                 expenses.filter { it.paidFromCash && it.createdAt >= start && it.createdAt < end }.sumOf { it.amountPiasters } +
                 contracts.filter { it.purchaseCostPaidFromCash && it.createdAt >= start && it.createdAt < end }
                     .sumOf { vm.purchaseCostPiasters(it) ?: 0L }
-            Triple(SimpleDateFormat("MM/yy", Locale.getDefault()).format(month.time), incoming, outgoing)
+            val label = when (reportPeriod) {
+                "يومي" -> SimpleDateFormat("dd/MM", Locale.getDefault()).format(startCal.time)
+                "أسبوعي" -> "أسبوع " + SimpleDateFormat("dd/MM", Locale.getDefault()).format(startCal.time)
+                "سنوي" -> SimpleDateFormat("yyyy", Locale.getDefault()).format(startCal.time)
+                else -> SimpleDateFormat("MM/yy", Locale.getDefault()).format(startCal.time)
+            }
+            Triple(label, incoming, outgoing)
         }
     }
     val incomingColor = MaterialTheme.colorScheme.primary
@@ -1746,7 +1770,16 @@ private fun ReportsPage(vm: AqsatiViewModel) {
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("حركة الصندوق خلال آخر 6 أشهر", fontWeight = FontWeight.Bold)
+                    Text("حركة الصندوق حسب الفترة", fontWeight = FontWeight.Bold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf("يومي", "أسبوعي", "شهري", "سنوي").forEach { option ->
+                            FilterChip(
+                                selected = reportPeriod == option,
+                                onClick = { reportPeriod = option },
+                                label = { Text(option) }
+                            )
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Surface(Modifier.size(9.dp), shape = CircleShape, color = incomingColor) {}
