@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 import java.util.Calendar
+import java.util.UUID
 
 @Dao
 interface AqsatiDao {
@@ -378,13 +379,15 @@ interface AqsatiDao {
         val unpaid = getContractInstallmentsOnce(contractId).filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters }
         val outstanding = unpaid.sumOf { it.amountPiasters - it.paidPiasters }
         require(outstanding > 0) { "No outstanding balance" }
+        val receiptNumber = "AQ-" + UUID.randomUUID().toString().take(8).uppercase()
         unpaid.forEach { installment ->
             val remaining = installment.amountPiasters - installment.paidPiasters
             check(applyPaymentToInstallment(installment.id, remaining) == 1) { "Could not settle installment" }
             addPayment(PaymentEntity(
                 installmentId = installment.id,
                 amountPiasters = remaining,
-                note = "سداد مبكر للعملية #$contractId"
+                note = "سداد مبكر للعملية #$contractId",
+                receiptNumber = receiptNumber
             ))
         }
         updateContractStatus(contractId, "COMPLETED")
@@ -415,12 +418,13 @@ interface AqsatiDao {
             listOf(selected)
         }
         var left = amountPiasters
+        val receiptNumber = "AQ-" + UUID.randomUUID().toString().take(8).uppercase()
         val allocations = mutableListOf<String>()
         for (row in targets) {
             if (left == 0L) break
             val applied = minOf(left, row.amountPiasters - row.paidPiasters)
             check(applyPaymentToInstallment(row.id, applied) == 1) { "تعذر تحديث القسط." }
-            addPayment(PaymentEntity(installmentId = row.id, amountPiasters = applied, note = note?.trim()?.ifBlank { null } ?: "تحصيل للعملية #" + contractId))
+            addPayment(PaymentEntity(installmentId = row.id, amountPiasters = applied, note = note?.trim()?.ifBlank { null } ?: "تحصيل للعملية #" + contractId, receiptNumber = receiptNumber))
             allocations += "القسط #" + row.id + ": " + (applied / 100.0) + " ج.م"
             left -= applied
         }
@@ -434,7 +438,8 @@ interface AqsatiDao {
         val installment = getInstallment(installmentId) ?: error("Installment not found")
         require(amountPiasters <= installment.amountPiasters - installment.paidPiasters) { "Payment exceeds remaining amount" }
         check(applyPaymentToInstallment(installmentId, amountPiasters) == 1) { "Payment could not be applied" }
-        val paymentId = addPayment(PaymentEntity(installmentId = installmentId, amountPiasters = amountPiasters, note = note))
+        val receiptNumber = "AQ-" + UUID.randomUUID().toString().take(8).uppercase()
+        val paymentId = addPayment(PaymentEntity(installmentId = installmentId, amountPiasters = amountPiasters, note = note, receiptNumber = receiptNumber))
         if (countUnpaidInstallments(installment.contractId) == 0) updateContractStatus(installment.contractId, "COMPLETED")
         return paymentId
     }
