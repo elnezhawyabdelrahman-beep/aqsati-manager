@@ -344,7 +344,7 @@ interface AqsatiDao {
 
     @Transaction
     suspend fun rescheduleRemainingInstallments(contractId: Long, firstDueAt: Long, scheduleType: String): Int {
-        require(scheduleType == "WEEKLY" || scheduleType == "MONTHLY") { "Invalid schedule type" }
+        require(scheduleType == "MONTHLY") { "Installment schedules must be monthly" }
         val contract = getContract(contractId) ?: error("Contract not found")
         require(contract.status == "ACTIVE") { "Only active contracts can be rescheduled" }
         val unpaid = getContractInstallmentsOnce(contractId).filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters }.sortedBy { it.dueAt }
@@ -352,8 +352,7 @@ interface AqsatiDao {
         val calendar = Calendar.getInstance().apply { timeInMillis = firstDueAt }
         unpaid.forEachIndexed { index, installment ->
             if (index > 0) {
-                if (scheduleType == "WEEKLY") calendar.add(Calendar.DAY_OF_YEAR, 7)
-                else calendar.add(Calendar.MONTH, 1)
+                calendar.add(Calendar.MONTH, 1)
             }
             updateInstallmentDueDate(installment.id, calendar.timeInMillis)
         }
