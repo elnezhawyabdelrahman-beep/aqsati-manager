@@ -241,7 +241,7 @@ interface AqsatiDao {
         require(downPayment >= 0 && downPayment <= total) { "Invalid down payment" }
         require(installmentCount > 0) { "Installment count must be positive" }
         require(firstDueAt > 0L) { "First due date is required" }
-        require(scheduleType == "WEEKLY" || scheduleType == "MONTHLY") { "Invalid schedule type" }
+        require(scheduleType == "MONTHLY") { "Installment schedules must be monthly" }
         val contract = getContract(contractId) ?: error("Contract not found")
         require(contract.status == "ACTIVE") { "Only active contracts can be edited" }
 
@@ -267,21 +267,8 @@ interface AqsatiDao {
             "عدد الأقساط الجديد أقل من عدد الأقساط التي لها تحصيلات جزئية."
         }
 
-        val cashDifference = downPayment - contract.downPaymentPiasters
-        if (cashDifference > 0) {
-            addCashEntry(CashEntryEntity(
-                title = "تسوية زيادة مقدم العملية #$contractId",
-                amountPiasters = cashDifference,
-                direction = "IN",
-                note = "تعديل مالي للعملية #$contractId"
-            ))
-        } else if (cashDifference < 0) {
-            addCashEntry(CashEntryEntity(
-                title = "رد فرق مقدم العملية #$contractId",
-                amountPiasters = -cashDifference,
-                direction = "OUT",
-                note = "تعديل مالي للعملية #$contractId"
-            ))
+        require(downPayment == contract.downPaymentPiasters) {
+            "لا يمكن تعديل المقدم من شاشة تعديل الشروط؛ سجّل استلام أو رد الفرق كحركة نقدية فعلية أولاً."
         }
 
         check(updateContractFinancialFields(
@@ -313,8 +300,7 @@ interface AqsatiDao {
 
         for (index in 0 until slots) {
             if (index > 0) {
-                if (scheduleType == "WEEKLY") calendar.add(Calendar.DAY_OF_YEAR, 7)
-                else calendar.add(Calendar.MONTH, 1)
+                calendar.add(Calendar.MONTH, 1)
             }
             val old = reusable.getOrNull(index)
             val alreadyPaid = old?.paidPiasters ?: 0L
