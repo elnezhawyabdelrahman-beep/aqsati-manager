@@ -390,6 +390,10 @@ private fun AddCustomerProductScreen(
                 }
             }
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            else if (!valid) Text(
+                "أكمل الحقول المطلوبة، وتأكد أن المقدم لا يتجاوز إجمالي التقسيط وأن عدد الأشهر من 1 إلى 120.",
+                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall
+            )
             Spacer(Modifier.height(6.dp))
         }
         Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
