@@ -49,6 +49,10 @@ fun CustomerManagementPage(
     openContractId: Long? = null,
     openPaymentId: Long? = null
 ) {
+    val context = LocalContext.current
+    val sortPreferences = remember(context) {
+        context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE)
+    }
     val customers by vm.customers.collectAsState()
     val contracts by vm.contracts.collectAsState()
     val installments by vm.installments.collectAsState()
@@ -76,6 +80,9 @@ fun CustomerManagementPage(
         }
     }
     var search by remember { mutableStateOf("") }
+    var sortMode by remember(sortPreferences) {
+        mutableIntStateOf(sortPreferences.getInt("customers_sort_mode", 0).coerceIn(0, 2))
+    }
     var selectedId by remember(openCustomerId) { mutableStateOf(openCustomerId) }
     var detailsId by remember { mutableStateOf<Long?>(null) }
     var addProductFor by remember { mutableStateOf<CustomerEntity?>(null) }
@@ -83,15 +90,19 @@ fun CustomerManagementPage(
     var editing by remember { mutableStateOf<CustomerEntity?>(null) }
     var deleting by remember { mutableStateOf<CustomerEntity?>(null) }
     var message by remember { mutableStateOf("") }
-    var newestFirst by remember { mutableStateOf(true) }
-
-    val filtered = remember(customers, search, newestFirst, filteredCustomerIds) {
+    val filtered = remember(customers, search, sortMode, filteredCustomerIds) {
         val q = search.trim().lowercase(Locale.ROOT)
         customers.filter { customer ->
             (filteredCustomerIds == null || customer.id in filteredCustomerIds) &&
                 (q.isBlank() || listOfNotNull(customer.fullName, customer.phone, customer.address, customer.nationalId)
                     .any { it.lowercase(Locale.ROOT).contains(q) })
-        }.let { list -> if (newestFirst) list.sortedByDescending { it.createdAt } else list.sortedBy { it.fullName.lowercase(Locale.ROOT) } }
+        }.let { list ->
+            when (sortMode) {
+                1 -> list.sortedByDescending { it.createdAt }
+                2 -> list.sortedBy { it.fullName.lowercase(Locale.ROOT) }
+                else -> list.sortedBy { it.createdAt }
+            }
+        }
     }
     val selected = customers.firstOrNull { it.id == selectedId }
     val detailsCustomer = customers.firstOrNull { it.id == detailsId }
@@ -144,10 +155,17 @@ fun CustomerManagementPage(
                 singleLine = true, shape = RoundedCornerShape(16.dp)
             )
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { newestFirst = !newestFirst }) {
+                TextButton(onClick = {
+                    sortMode = (sortMode + 1) % 3
+                    sortPreferences.edit().putInt("customers_sort_mode", sortMode).apply()
+                }) {
                     Icon(Icons.Rounded.Sort, null)
                     Spacer(Modifier.width(4.dp))
-                    AqsatiText(if (newestFirst) "الأحدث أولاً" else "الترتيب الأبجدي")
+                    AqsatiText(when (sortMode) {
+                        1 -> "الأحدث أولاً"
+                        2 -> "الترتيب الأبجدي"
+                        else -> "الأقدم أولاً • الأحدث في الأسفل"
+                    })
                 }
             }
             if (message.isNotBlank()) {
