@@ -78,45 +78,84 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     fun addContract(
         customerId: Long, productName: String, cashPricePiasters: Long,
         increasePercent: Double, downPaymentPiasters: Long, installmentCount: Int,
-        firstDueAt: Long, scheduleType: String, purchaseCostPiasters: Long? = null,
+        firstDueAt: Long, scheduleType: String = "MONTHLY", purchaseCostPiasters: Long? = null,
         photoUri: String? = null, notes: String? = null,
-        installmentAmountPiasters: Long? = null
+        installmentAmountPiasters: Long? = null,
+        onResult: (Result<Long>) -> Unit = {}
     ) {
-        if (productName.isBlank() || cashPricePiasters <= 0 || installmentCount <= 0) return
-        val total = (cashPricePiasters * (1.0 + increasePercent / 100.0)).toLong()
-        val remaining = (total - downPaymentPiasters).coerceAtLeast(0)
-        if (downPaymentPiasters < 0 || downPaymentPiasters > total) return
-        if (installmentAmountPiasters != null && installmentAmountPiasters > 0 &&
-            ((installmentCount == 1 && installmentAmountPiasters != remaining) ||
-             (installmentCount > 1 && installmentAmountPiasters * (installmentCount - 1) >= remaining))) return
+        if (productName.isBlank() || cashPricePiasters <= 0L || installmentCount !in 1..120 ||
+            firstDueAt <= 0L || !increasePercent.isFinite() || increasePercent < 0.0 ||
+            purchaseCostPiasters == null || purchaseCostPiasters <= 0L) {
+            onResult(Result.failure(IllegalArgumentException("راجع اسم المنتج والأسعار والنسبة وعدد الأشهر.")))
+            return
+        }
+        val totalResult = runCatching {
+            BigDecimal.valueOf(cashPricePiasters)
+                .multiply(BigDecimal.ONE.add(
+                    BigDecimal.valueOf(increasePercent).divide(BigDecimal.valueOf(100), 12, RoundingMode.HALF_UP)
+                ))
+                .setScale(0, RoundingMode.HALF_UP)
+                .longValueExact()
+        }
+        if (totalResult.isFailure) {
+            onResult(Result.failure(IllegalArgumentException("إجمالي التقسيط أكبر من النطاق المسموح.")))
+            return
+        }
+        val total = totalResult.getOrThrow()
+        if (downPaymentPiasters < 0L || downPaymentPiasters > total) {
+            onResult(Result.failure(IllegalArgumentException("المقدم يجب أن يكون بين صفر وإجمالي التقسيط.")))
+            return
+        }
+        val remaining = total - downPaymentPiasters
+        if (remaining > 0L && remaining < installmentCount.toLong()) {
+            onResult(Result.failure(IllegalArgumentException("المبلغ المتبقي صغير جداً لعدد الأشهر المحدد.")))
+            return
+        }
         viewModelScope.launch {
-            val contract = ContractEntity(
-                customerId = customerId, productName = productName.trim(),
-                cashPricePiasters = cashPricePiasters, increasePercent = increasePercent,
-                downPaymentPiasters = downPaymentPiasters, totalInstallmentPiasters = total,
-                purchaseCostCiphertext = purchaseCostPiasters?.let { ownerVault.encryptCost(it) }, purchaseCostPiasters = null, installmentCount = installmentCount,
-                firstDueAt = firstDueAt, scheduleType = scheduleType,
-                productPhotoUri = photoUri, notes = notes,
-                status = if (remaining == 0L) "COMPLETED" else "ACTIVE"
-            )
-            val base = installmentAmountPiasters?.takeIf { it > 0 } ?: (remaining / installmentCount)
-            val remainder = remaining - base * installmentCount
-            val calendar = Calendar.getInstance().apply { timeInMillis = firstDueAt }
-            val schedule = if (remaining == 0L) emptyList() else (0 until installmentCount).map { index ->
-                if (index > 0) {
-                    if (scheduleType == "WEEKLY") calendar.add(Calendar.DAY_OF_YEAR, 7)
-                    else calendar.add(Calendar.MONTH, 1)
-                }
-                InstallmentEntity(
-                    contractId = 0,
-                    amountPiasters = base + if (index == installmentCount - 1) remainder else 0,
-                    dueAt = calendar.timeInMillis
+            runCatching {
+                val contract = ContractEntity(
+                    customerId = customerId,
+                    productName = productName.trim(),
+                    cashPricePiasters = cashPricePiasters,
+                    increasePercent = increasePercent,
+                    downPaymentPiasters = downPaymentPiasters,
+                    totalInstallmentPiasters = total,
+                    purchaseCostCiphertext = ownerVault.encryptCost(purchaseCostPiasters),
+                    purchaseCostPiasters = null,
+                    installmentCount = installmentCount,
+                    firstDueAt = firstDueAt,
+                    scheduleType = "MONTHLY",
+                    productPhotoUri = photoUri,
+                    notes = notes,
+                    status = if (remaining == 0L) "COMPLETED" else "ACTIVE"
                 )
-            }
-            val downEntry = if (downPaymentPiasters > 0) CashEntryEntity(
-                title = "مقدم عملية تقسيط", amountPiasters = downPaymentPiasters, direction = "IN"
-            ) else null
-            dao.addContractWithSchedule(contract, schedule, downEntry)
+                val base = if (installmentAmountPiasters != null && installmentAmountPiasters > 0L)
+                    installmentAmountPiasters else remaining / installmentCount
+                require(remaining == 0L || (base > 0L && base * (installmentCount - 1L) < remaining)) {
+                    "قيمة القسط لا تتوافق مع المبلغ المتبقي وعدد الأشهر."
+                }
+                var remainder = if (installmentAmountPiasters != null && installmentAmountPiasters > 0L)
+                    remaining - base * installmentCount else remaining % installmentCount
+                val calendar = Calendar.getInstance().apply { timeInMillis = firstDueAt }
+                val schedule = if (remaining == 0L) emptyList() else (0 until installmentCount).map { index ->
+                    if (index > 0) calendar.add(Calendar.MONTH, 1)
+                    val extra = if (installmentAmountPiasters != null && installmentAmountPiasters > 0L) {
+                        if (index == installmentCount - 1) remainder else 0L
+                    } else if (remainder-- > 0L) 1L else 0L
+                    InstallmentEntity(
+                        contractId = 0L,
+                        amountPiasters = base + extra,
+                        dueAt = calendar.timeInMillis
+                    )
+                }
+                val downEntry = if (downPaymentPiasters > 0L) CashEntryEntity(
+                    title = "مقدم عملية تقسيط",
+                    amountPiasters = downPaymentPiasters,
+                    direction = "IN"
+                ) else null
+                dao.addContractWithSchedule(contract, schedule, downEntry)
+            }.onSuccess { onResult(Result.success(it)) }
+                .onFailure { onResult(Result.failure(it)) }
         }
     }
 
