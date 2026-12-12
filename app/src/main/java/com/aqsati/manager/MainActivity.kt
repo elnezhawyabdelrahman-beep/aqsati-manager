@@ -2254,20 +2254,23 @@ private fun SettingsPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var page by remember { mutableStateOf("home") }
     var status by remember { mutableStateOf("") }
     var pendingRestore by remember { mutableStateOf<String?>(null) }
-
+    val english = language == "en"
+    fun label(ar: String, en: String) = if (english) en else ar
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
-            status = "جارٍ إنشاء النسخة الاحتياطية..."
+            status = label("جارٍ إنشاء النسخة الاحتياطية...", "Creating backup...")
             val result = runCatching {
                 val json = withContext(Dispatchers.IO) { vm.exportBackupJson() }
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json) }
-                        ?: error("تعذر فتح ملف الحفظ.")
+                        ?: error(label("تعذر فتح ملف الحفظ.", "Could not open the destination file."))
                 }
             }
-            status = if (result.isSuccess) "تم حفظ النسخة الاحتياطية بنجاح." else "فشل إنشاء النسخة: ${result.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
+            status = if (result.isSuccess) label("تم حفظ النسخة الاحتياطية بنجاح.", "Backup saved successfully.")
+                else label("فشل إنشاء النسخة الاحتياطية.", "Backup creation failed.")
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -2275,97 +2278,130 @@ private fun SettingsPage(
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                        ?: error("تعذر قراءة الملف.")
+                        ?: error(label("تعذر قراءة الملف.", "Could not read the file."))
                 }
             }
             if (result.isSuccess) {
                 pendingRestore = result.getOrNull()
-                status = "تمت قراءة الملف. راجع التأكيد قبل استبدال بيانات التطبيق."
-            } else status = "تعذرت قراءة النسخة الاحتياطية."
+                status = label("تمت قراءة الملف. راجع التأكيد قبل استبدال بيانات التطبيق.", "File loaded. Confirm before replacing app data.")
+            } else status = label("تعذرت قراءة النسخة الاحتياطية.", "Could not read the backup.")
         }
     }
-
+    val colors = listOf(0xFF176B5B.toInt(), 0xFF2563EB.toInt(), 0xFF7C3AED.toInt(), 0xFFBE185D.toInt(),
+        0xFFB45309.toInt(), 0xFF0F766E.toInt(), 0xFF475569.toInt(), 0xFF4D7C0F.toInt())
+    BackHandler(enabled = page != "home") { page = "home" }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("الإعدادات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-        Text("تحكم في لغة التطبيق والمظهر والتنبيهات ونسخ بياناتك.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("اللغة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        listOf("ar" to "العربية الفصحى", "eg" to "اللهجة المصرية", "en" to "English").forEach { (code, label) ->
-            Row(Modifier.fillMaxWidth().clickable { onLanguage(code) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = language == code, onClick = { onLanguage(code) })
-                Text(label)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (page != "home") {
+                IconButton(onClick = { page = "home" }) {
+                    Icon(if (english) Icons.Rounded.ArrowBack else Icons.Rounded.ArrowForward, contentDescription = label("رجوع", "Back"))
+                }
             }
+            Text(when (page) {
+                "language" -> label("لغة التطبيق", "App language")
+                "alerts" -> label("الإشعارات والتنبيهات", "Notifications")
+                "appearance" -> label("المظهر والألوان", "Appearance & colors")
+                "backup" -> label("النسخ الاحتياطي والاستعادة", "Backup & restore")
+                "privacy" -> label("الأمان والخصوصية", "Security & privacy")
+                else -> label("الإعدادات", "Settings")
+            }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         }
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
-                Text("الإشعارات والتنبيهات", fontWeight = FontWeight.SemiBold)
-                Text("تذكير دوري بالأقساط المتأخرة والمستحقة خلال 24 ساعة", style = MaterialTheme.typography.bodySmall)
-            }
-            Switch(checked = notificationsEnabled, onCheckedChange = onNotifications)
-        }
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
-                Text("المظهر الليلي", fontWeight = FontWeight.SemiBold)
-                Text("يتم حفظ اختيارك على الجهاز بعد إغلاق التطبيق.", style = MaterialTheme.typography.bodySmall)
-            }
-            Switch(checked = darkMode, onCheckedChange = onDarkMode)
-        }
-        HorizontalDivider()
-        Text("لون التطبيق", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("اختر لون الواجهة، وسيتم حفظه تلقائياً وتطبيقه على الكروت والعناصر الأساسية.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val accentOptions = listOf(
-            0xFF176B5B.toInt(), 0xFF2563EB.toInt(), 0xFF7C3AED.toInt(), 0xFFBE185D.toInt(),
-            0xFFB45309.toInt(), 0xFF0F766E.toInt(), 0xFF475569.toInt(), 0xFF4D7C0F.toInt()
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-            accentOptions.forEach { color ->
-                Surface(
-                    modifier = Modifier.size(34.dp).clickable { onAccentColor(color) },
-                    shape = CircleShape, color = Color(color), tonalElevation = if (accentColor == color) 5.dp else 0.dp
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (accentColor == color) Icon(Icons.Rounded.Check, null, tint = Color.White)
+        if (page == "home") {
+            Text(label("تحكم في إعدادات التطبيق من صفحات مستقلة.", "Manage app preferences in dedicated pages."),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val rows = listOf(
+                Triple("language", label("اللغة", "Language"), label("العربية الفصحى أو اللهجة المصرية أو الإنجليزية", "Standard Arabic, Egyptian Arabic or English")),
+                Triple("alerts", label("الإشعارات والتنبيهات", "Notifications"), label("تذكيرات الأقساط والمتأخرات", "Installment and overdue reminders")),
+                Triple("appearance", label("المظهر والألوان", "Appearance & colors"), label("الوضع الليلي ولون الواجهة", "Dark mode and app accent color")),
+                Triple("backup", label("النسخ الاحتياطي والاستعادة", "Backup & restore"), label("حفظ بياناتك أو استعادتها", "Save or restore your data")),
+                Triple("privacy", label("الأمان والخصوصية", "Security & privacy"), label("حماية البيانات والتفضيلات", "Data protection and preferences"))
+            )
+            rows.forEach { row ->
+                Surface(Modifier.fillMaxWidth().clickable { page = row.first }, shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(row.second, fontWeight = FontWeight.Bold)
+                            Text(row.third, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(if (english) Icons.Rounded.ChevronRight else Icons.Rounded.ChevronLeft, null)
                     }
                 }
             }
-        }
-        HorizontalDivider()
-        Text("النسخ الاحتياطي والاستعادة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("النسخة تشمل العملاء والعمليات والأقساط والتحصيلات والمصروفات وحركات الصندوق، بما فيها بيانات تكلفة الشراء المشفرة.", style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = { exportLauncher.launch("aqsati-backup.json") }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Rounded.CloudDownload, null); Spacer(Modifier.width(8.dp)); Text("إنشاء نسخة احتياطية")
-        }
-        OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Rounded.Restore, null); Spacer(Modifier.width(8.dp)); Text("استعادة نسخة احتياطية")
-        }
-        if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
-        HorizontalDivider()
-        Text("الأمان والخصوصية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("بيانات تكلفة الشراء محفوظة بصورة مشفرة على الجهاز.", style = MaterialTheme.typography.bodySmall)
-        Text("يتم حفظ تفضيلات اللغة والمظهر والتنبيهات على الجهاز. بعض الشاشات ما زالت تحتاج استكمال الترجمة وتوحيد ألوانها.", style = MaterialTheme.typography.bodySmall)
-    }
-
-    pendingRestore?.let { json ->
-        AlertDialog(
-            onDismissRequest = { pendingRestore = null },
-            title = { Text("تأكيد استعادة البيانات") },
-            text = { Text("استعادة النسخة ستستبدل بيانات العملاء والعمليات والتحصيلات الحالية بالكامل. تأكد أنك أنشأت نسخة احتياطية من بياناتك الحالية قبل المتابعة.") },
-            confirmButton = {
-                Button(onClick = {
-                    pendingRestore = null
-                    scope.launch {
-                        status = "جارٍ التحقق من النسخة واستعادة البيانات..."
-                        val result = runCatching { vm.restoreBackupJson(json) }
-                        status = if (result.isSuccess) "تمت استعادة البيانات بنجاح." else "لم تتم الاستعادة: ${result.exceptionOrNull()?.message ?: "الملف غير صالح"}"
+        } else if (page == "language") {
+            Text(label("اختيار لغة واجهة التطبيق", "Choose the app interface language"), fontWeight = FontWeight.Bold)
+            listOf("ar" to label("العربية الفصحى", "Standard Arabic"), "eg" to label("اللهجة المصرية", "Egyptian Arabic"), "en" to "English").forEach { option ->
+                Surface(Modifier.fillMaxWidth().clickable { onLanguage(option.first) }, shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = language == option.first, onClick = { onLanguage(option.first) })
+                        Text(option.second)
                     }
-                }) { Text("استعادة واستبدال البيانات") }
-            },
-            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("إلغاء") } }
+                }
+            }
+        } else if (page == "alerts") {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(label("تذكيرات الأقساط", "Installment reminders"), fontWeight = FontWeight.SemiBold)
+                        Text(label("تنبيه دوري بالأقساط المتأخرة والمستحقة خلال 24 ساعة.", "Periodic alerts for overdue installments and those due within 24 hours."),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = notificationsEnabled, onCheckedChange = onNotifications)
+                }
+            }
+        } else if (page == "appearance") {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(label("الوضع الليلي", "Dark mode"), fontWeight = FontWeight.SemiBold)
+                        Text(label("يتم حفظ اختيارك على الجهاز.", "Your choice is saved on this device."), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = darkMode, onCheckedChange = onDarkMode)
+                }
+            }
+            Text(label("لون التطبيق", "App accent color"), fontWeight = FontWeight.Bold)
+            Text(label("اختر اللون الذي يناسبك.", "Choose your preferred accent color."), style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                colors.forEach { color ->
+                    Surface(Modifier.size(38.dp).clickable { onAccentColor(color) }, shape = CircleShape, color = Color(color)) {
+                        Box(contentAlignment = Alignment.Center) { if (accentColor == color) Icon(Icons.Rounded.Check, null, tint = Color.White) }
+                    }
+                }
+            }
+        } else if (page == "backup") {
+            Text(label("تتضمن النسخة العملاء والعمليات والأقساط والتحصيلات والمصروفات وحركات الصندوق.", "The backup includes customers, contracts, installments, payments, expenses and cash movements."),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = { exportLauncher.launch("aqsati-backup.json") }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.CloudDownload, null); Spacer(Modifier.width(8.dp)); Text(label("إنشاء نسخة احتياطية", "Create backup"))
+            }
+            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Restore, null); Spacer(Modifier.width(8.dp)); Text(label("استعادة نسخة احتياطية", "Restore backup"))
+            }
+            if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+        } else if (page == "privacy") {
+            InfoCard(label("حماية البيانات", "Data protection"),
+                label("بيانات تكلفة الشراء الحساسة محفوظة بصورة مشفرة على الجهاز.", "Sensitive purchase-cost data is stored encrypted on the device."),
+                label("تفضيلات اللغة والمظهر والتنبيهات محفوظة محلياً.", "Language, appearance and notification preferences are stored locally."))
+        }
+    }
+    pendingRestore?.let { json ->
+        AlertDialog(onDismissRequest = { pendingRestore = null },
+            title = { Text(label("تأكيد استعادة البيانات", "Confirm data restore")) },
+            text = { Text(label("استعادة النسخة ستستبدل بيانات التطبيق الحالية. أنشئ نسخة احتياطية قبل المتابعة.", "Restoring this backup replaces current app data. Create a backup before continuing.")) },
+            confirmButton = { Button(onClick = {
+                pendingRestore = null
+                scope.launch {
+                    status = label("جارٍ التحقق من النسخة واستعادة البيانات...", "Validating and restoring backup...")
+                    val result = runCatching { vm.restoreBackupJson(json) }
+                    status = if (result.isSuccess) label("تمت استعادة البيانات بنجاح.", "Data restored successfully.")
+                        else label("تعذرت استعادة البيانات. تحقق من ملف النسخة.", "Restore failed. Check the backup file.")
+                }
+            }) { Text(label("استعادة واستبدال البيانات", "Restore and replace data")) } },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text(label("إلغاء", "Cancel")) } }
         )
     }
 }
-
 @Composable
 private fun MorePage(onSelect: (Page) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
