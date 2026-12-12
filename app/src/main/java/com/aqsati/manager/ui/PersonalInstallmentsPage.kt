@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import com.aqsati.manager.data.*
 import com.aqsati.manager.notifications.PersonalReminderScheduler
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -40,9 +42,21 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
  val personalPrefs=remember(context){context.getSharedPreferences("aqsati_personal_settings",android.content.Context.MODE_PRIVATE)}
  var personalReminders by remember{mutableStateOf(personalPrefs.getBoolean("reminders_enabled",true))}
  var showPersonalSettings by remember{mutableStateOf(false)};var showPersonalNotifications by remember{mutableStateOf(false)}
+ var pendingPersonalRestore by remember{mutableStateOf<String?>(null)}
+ var seenPersonalIds by remember{mutableStateOf(personalPrefs.getStringSet("seen_installment_ids", emptySet())?.toSet().orEmpty())}
  val now=System.currentTimeMillis()
  val pendingPersonal=installments.filter{it.paidPiasters<it.amountPiasters}.sortedBy{it.dueAt}
- val personalUnread=pendingPersonal.size
+ val actionablePersonal=pendingPersonal.filter{it.dueAt<=now}
+ val personalUnread=actionablePersonal.count{it.id.toString() !in seenPersonalIds}
+ val personalExportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
+  if(uri!=null)scope.launch{runCatching{
+   val json=withContext(Dispatchers.IO){PersonalBackupManager(dao).exportJson()}
+   withContext(Dispatchers.IO){context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use{it.write(json)}?:error("تعذر فتح ملف الحفظ.")}
+  }.onSuccess{msg="تم تصدير نسخة أقساطي الشخصية بشكل مستقل."}.onFailure{msg="تعذر إنشاء النسخة الشخصية: ${it.message}"}}
+ }
+ val personalImportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+  if(uri!=null)scope.launch{runCatching{withContext(Dispatchers.IO){context.contentResolver.openInputStream(uri)?.bufferedReader()?.use{it.readText()}?:error("تعذرت قراءة الملف.")}}.onSuccess{pendingPersonalRestore=it}.onFailure{msg="تعذرت قراءة النسخة الشخصية: ${it.message}"}}
+ }
  val seller=sellers.firstOrNull{it.id==sid};val product=purchases.firstOrNull{it.id==pid}
  val monthStart=remember{Calendar.getInstance().apply{set(Calendar.DAY_OF_MONTH,1);set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}.timeInMillis}
  val monthEnd=remember(monthStart){Calendar.getInstance().apply{timeInMillis=monthStart;add(Calendar.MONTH,1)}.timeInMillis}
@@ -66,7 +80,11 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
  Column(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
   if(pid==null && sid==null) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
    Column(Modifier.weight(1f)) { Text("أقساطي الشخصية",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.ExtraBold); Text("مساحة مستقلة لمشترياتك الشخصية",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-   BadgedBox(badge={if(personalUnread>0) Badge { Text(personalUnread.toString()) }}) { IconButton(onClick={showPersonalNotifications=true}) { Icon(Icons.Rounded.Notifications,null) } }
+   BadgedBox(badge={if(personalUnread>0) Badge { Text(personalUnread.toString()) }}) { IconButton(onClick={
+    val seen=(seenPersonalIds+actionablePersonal.map{it.id.toString()}).toSet()
+    seenPersonalIds=seen;personalPrefs.edit().putStringSet("seen_installment_ids",seen).apply()
+    showPersonalNotifications=true
+   }) { Icon(Icons.Rounded.Notifications,null) } }
    IconButton(onClick={showPersonalSettings=true}) { Icon(Icons.Rounded.Settings,null) }
   }
   when{
@@ -84,6 +102,20 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
       Card(colors=CardDefaults.cardColors(containerColor=bg),shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
        Row{Text("القسط ${productRows.indexOf(row)+1}",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Text(when{left==0L->"مدفوع";late->"متأخر";row.paidPiasters>0->"مدفوع جزئيًا";row.dueAt<System.currentTimeMillis()+86400000L->"مستحق قريبًا";else->"لم يحن موعده"})}
        Text("موعده: ${pDate(row.dueAt)}");Text("القيمة: ${pMoney(row.amountPiasters)} • المدفوع: ${pMoney(row.paidPiasters)}");Text("المتبقي: ${pMoney(left)}",fontWeight=FontWeight.SemiBold)
+       val paymentHistory=payments.filter{it.installmentId==row.id}.sortedByDescending{it.paidAt}
+       if(paymentHistory.isNotEmpty()){
+        HorizontalDivider()
+        Text("سجل دفعات القسط",fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.labelMedium)
+        paymentHistory.forEach{payment->
+         Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface.copy(alpha=.8f)),shape=RoundedCornerShape(10.dp)){
+          Column(Modifier.fillMaxWidth().padding(9.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+           Text(pMoney(payment.amountPiasters),fontWeight=FontWeight.Bold)
+           Text("${pDate(payment.paidAt)} • ${SimpleDateFormat("hh:mm a",Locale.getDefault()).format(Date(payment.paidAt))}",style=MaterialTheme.typography.bodySmall)
+           payment.note?.takeIf{it.isNotBlank()}?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+          }
+         }
+        }
+       }
        if(left>0)Button(onClick={payId=row.id},modifier=Modifier.fillMaxWidth()){Text("تسجيل سداد")}
       }}
      }
@@ -136,8 +168,8 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
  if(showPersonalSettings) AlertDialog(
   onDismissRequest={showPersonalSettings=false},
   title={Text("إعدادات أقساطي الشخصية")},
-  text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-   Text("هذه الإعدادات مستقلة عن إعدادات النشاط التجاري.")
+  text={Column(Modifier.heightIn(max=520.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+   Text("هذه الإعدادات مستقلة عن إعدادات النشاط التجاري ونسخه الاحتياطية.")
    Row(verticalAlignment=Alignment.CenterVertically){
     Column(Modifier.weight(1f)){Text("تذكيرات الأقساط الشخصية",fontWeight=FontWeight.SemiBold);Text("تنبيهات قبل الاستحقاق وعند التأخر",style=MaterialTheme.typography.bodySmall)}
     Switch(checked=personalReminders,onCheckedChange={enabled->
@@ -145,8 +177,33 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
      if(enabled) purchases.forEach{purchase->installments.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}.forEach{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}}
     })
    }
+   HorizontalDivider()
+   Text("النسخ الاحتياطي الشخصي",fontWeight=FontWeight.Bold)
+   Text("يحفظ البائعين والمنتجات والأقساط وسجل السداد فقط، ولا يضم بيانات النشاط التجاري.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   OutlinedButton(onClick={personalExportLauncher.launch("aqsati-personal-backup.json")},modifier=Modifier.fillMaxWidth()){
+    Icon(Icons.Rounded.CloudDownload,null);Spacer(Modifier.width(6.dp));Text("تصدير نسخة أقساطي الشخصية")
+   }
+   OutlinedButton(onClick={personalImportLauncher.launch(arrayOf("application/json","text/*"))},modifier=Modifier.fillMaxWidth()){
+    Icon(Icons.Rounded.Restore,null);Spacer(Modifier.width(6.dp));Text("استعادة نسخة أقساطي الشخصية")
+   }
   }},
   confirmButton={TextButton(onClick={showPersonalSettings=false}){Text("تم")}}
+ )
+ if(pendingPersonalRestore!=null)AlertDialog(
+  onDismissRequest={pendingPersonalRestore=null},
+  title={Text("استعادة بيانات أقساطي الشخصية")},
+  text={Text("سيتم استبدال بيانات البائعين والمنتجات والأقساط والدفعات الشخصية فقط. بيانات النشاط التجاري لن تتأثر. يفضل تصدير نسخة حالية قبل المتابعة.")},
+  confirmButton={TextButton(onClick={
+   val json=pendingPersonalRestore?:return@TextButton;pendingPersonalRestore=null
+   scope.launch{runCatching{
+    withContext(Dispatchers.IO){PersonalBackupManager(dao).restoreJson(json)}
+    val currentPurchases=withContext(Dispatchers.IO){dao.backupPurchases()}
+    val currentRows=withContext(Dispatchers.IO){dao.backupInstallments()}
+    currentPurchases.forEach{purchase->currentRows.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}.forEach{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}}
+    seenPersonalIds=emptySet();personalPrefs.edit().remove("seen_installment_ids").apply()
+   }.onSuccess{msg="تمت استعادة النسخة الشخصية بنجاح وإعادة جدولة التذكيرات."}.onFailure{msg="فشلت استعادة النسخة الشخصية: ${it.message}"}}
+  }){Text("استعادة واستبدال")}},
+  dismissButton={TextButton(onClick={pendingPersonalRestore=null}){Text("إلغاء")}}
  )
  if(showPersonalNotifications) AlertDialog(
   onDismissRequest={showPersonalNotifications=false},

@@ -10,6 +10,25 @@ import kotlinx.coroutines.flow.Flow
  @Query("SELECT * FROM personal_installments WHERE id=:id LIMIT 1") suspend fun getInstallmentOnce(id:Long):PersonalInstallmentEntity?
  @Query("SELECT * FROM personal_purchases WHERE id=:id LIMIT 1") suspend fun getPurchase(id:Long):PersonalPurchaseEntity?
  @Query("SELECT * FROM personal_sellers WHERE id=:id LIMIT 1") suspend fun sellerForPurchase(id:Long):PersonalSellerEntity?
+ @Query("SELECT * FROM personal_sellers ORDER BY createdAt") suspend fun backupSellers():List<PersonalSellerEntity>
+ @Query("SELECT * FROM personal_purchases ORDER BY createdAt") suspend fun backupPurchases():List<PersonalPurchaseEntity>
+ @Query("SELECT * FROM personal_installments ORDER BY dueAt") suspend fun backupInstallments():List<PersonalInstallmentEntity>
+ @Query("SELECT * FROM personal_payments ORDER BY paidAt") suspend fun backupPayments():List<PersonalPaymentEntity>
+ @Query("DELETE FROM personal_payments") suspend fun clearPayments()
+ @Query("DELETE FROM personal_installments") suspend fun clearInstallments()
+ @Query("DELETE FROM personal_purchases") suspend fun clearPurchases()
+ @Query("DELETE FROM personal_sellers") suspend fun clearSellers()
+ @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restoreSellers(items:List<PersonalSellerEntity>)
+ @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restorePurchases(items:List<PersonalPurchaseEntity>)
+ @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restoreInstallments(items:List<PersonalInstallmentEntity>)
+ @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restorePayments(items:List<PersonalPaymentEntity>)
+ @Transaction suspend fun replacePersonalData(sellers:List<PersonalSellerEntity>,purchases:List<PersonalPurchaseEntity>,installments:List<PersonalInstallmentEntity>,payments:List<PersonalPaymentEntity>){
+  clearPayments();clearInstallments();clearPurchases();clearSellers()
+  if(sellers.isNotEmpty())restoreSellers(sellers)
+  if(purchases.isNotEmpty())restorePurchases(purchases)
+  if(installments.isNotEmpty())restoreInstallments(installments)
+  if(payments.isNotEmpty())restorePayments(payments)
+ }
  @Insert suspend fun addSeller(item:PersonalSellerEntity):Long
  @Insert suspend fun addPurchase(item:PersonalPurchaseEntity):Long
  @Insert suspend fun addInstallments(items:List<PersonalInstallmentEntity>)

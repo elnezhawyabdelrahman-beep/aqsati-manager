@@ -167,6 +167,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     var selectedSearchPaymentId by remember { mutableStateOf<Long?>(null) }
     var language by remember { mutableStateOf(settingsPrefs.getString("language", "ar") ?: "ar") }
     var notificationsEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("installment_reminders", true)) }
+    var seenCommercialIds by remember { mutableStateOf(settingsPrefs.getStringSet("seen_commercial_installments", emptySet())?.toSet().orEmpty()) }
     val customers by vm.customers.collectAsState()
     val contracts by vm.contracts.collectAsState()
     val installments by vm.installments.collectAsState()
@@ -195,6 +196,8 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     val todayStart = remember { Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
     val tomorrowStart = remember(todayStart) { Calendar.getInstance().apply { timeInMillis = todayStart; add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis }
     val dueTodayCount = installments.count { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt >= todayStart && it.dueAt < tomorrowStart }
+    val commercialActionableIds = installments.filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt < tomorrowStart }.map { it.id.toString() }.toSet()
+    val commercialUnreadCount = commercialActionableIds.count { it !in seenCommercialIds }
     val isCompact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
     val dashboardNow = System.currentTimeMillis()
     val regularCustomerIds = remember(customers, contracts, installments, payments) {
@@ -276,8 +279,14 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                                 IconButton(onClick = { globalSearchQuery = ""; showGlobalSearch = true }) {
                                     Icon(Icons.Rounded.Search, contentDescription = localizedAqsatiLabel("بحث شامل"))
                                 }
-                                IconButton(onClick = { navigate(Page.NOTIFICATIONS) }) {
-                                    Icon(Icons.Rounded.NotificationsNone, contentDescription = localizedAqsatiLabel("إشعارات النشاط التجاري"))
+                                BadgedBox(badge = { if (commercialUnreadCount > 0) Badge { Text(commercialUnreadCount.toString()) } }) {
+                                    IconButton(onClick = {
+                                        seenCommercialIds = (seenCommercialIds + commercialActionableIds).toSet()
+                                        settingsPrefs.edit().putStringSet("seen_commercial_installments", seenCommercialIds).apply()
+                                        navigate(Page.NOTIFICATIONS)
+                                    }) {
+                                        Icon(Icons.Rounded.NotificationsNone, contentDescription = localizedAqsatiLabel("إشعارات النشاط التجاري"))
+                                    }
                                 }
                                 IconButton(onClick = { navigate(Page.SETTINGS) }) {
                                     Icon(Icons.Rounded.Settings, contentDescription = localizedAqsatiLabel("إعدادات النشاط التجاري"))
@@ -971,9 +980,15 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                             color = when { isCancelled -> MaterialTheme.colorScheme.error; isCompleted -> MaterialTheme.colorScheme.primary; else -> MaterialTheme.colorScheme.tertiary },
                             style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
-                    AqsatiText("إجمالي التقسيط: ${money(contract.totalInstallmentPiasters)}")
-                    AqsatiText("المقدم: ${money(contract.downPaymentPiasters)} • المحصل من الأقساط: ${money(paid)}")
-                    AqsatiText("المتبقي: ${money(remaining)}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        InstallmentSummaryChip("إجمالي التقسيط", money(contract.totalInstallmentPiasters), Modifier.weight(1f))
+                        InstallmentSummaryChip("المقدم", money(contract.downPaymentPiasters), Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        InstallmentSummaryChip("المحصل", money(paid), Modifier.weight(1f))
+                        InstallmentSummaryChip("المتبقي", money(remaining), Modifier.weight(1f), remaining > 0)
+                    }
                     if (!isCancelled && !isCompleted) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(onClick = { editing = contract }) {

@@ -304,39 +304,71 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                 AqsatiText(if (expandedId == contract.id) "إخفاء" else "تفاصيل الأقساط")
                             }
                         }
-                        AqsatiText("إجمالي التقسيط: " + moneyText(contract.totalInstallmentPiasters))
-                        AqsatiText("المتبقي: " + moneyText(remaining) + " • المدفوع: " + moneyText(contract.downPaymentPiasters + paidTotal))
-                        AqsatiText("تم دفع " + paidCount + " من " + schedule.size + " قسط")
-                        LinearProgressIndicator(progress = { if (schedule.isEmpty()) 1f else paidCount.toFloat() / schedule.size }, modifier = Modifier.fillMaxWidth())
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f), shape = RoundedCornerShape(14.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                AqsatiText("ملخص المبالغ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    CustomerStatCard("إجمالي التقسيط", moneyText(contract.totalInstallmentPiasters), Modifier.weight(1f))
+                                    CustomerStatCard("المقدم", moneyText(contract.downPaymentPiasters), Modifier.weight(1f))
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    CustomerStatCard("المدفوع", moneyText(contract.downPaymentPiasters + paidTotal), Modifier.weight(1f))
+                                    CustomerStatCard("المتبقي", moneyText(remaining), Modifier.weight(1f))
+                                }
+                            }
+                        }
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f), shape = RoundedCornerShape(14.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    AqsatiText("حالة السداد", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                    AqsatiText("تم دفع $paidCount من ${schedule.size} قسط", style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                }
+                                LinearProgressIndicator(progress = { if (schedule.isEmpty()) 1f else paidCount.toFloat() / schedule.size }, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
                         if (expandedId == contract.id) {
-                            HorizontalDivider()
-                            AqsatiText("سعر الكاش: " + moneyText(contract.cashPricePiasters))
-                            vm.purchaseCostPiasters(contract)?.let { AqsatiText("تكلفة الشراء الأصلية: " + moneyText(it)) }
-                            AqsatiText("نسبة الزيادة: " + contract.increasePercent + "%")
-                            AqsatiText("المقدم: " + moneyText(contract.downPaymentPiasters))
-                            AqsatiText(if (contract.scheduleType == "WEEKLY") "نظام السداد: أسبوعي" else "نظام السداد: شهري")
+                            Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), shape = RoundedCornerShape(14.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AqsatiText("تفاصيل الاتفاق", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    SummaryMoneyRow("سعر الكاش", contract.cashPricePiasters)
+                                    vm.purchaseCostPiasters(contract)?.let { SummaryMoneyRow("تكلفة الشراء الأصلية", it) }
+                                    SummaryMoneyRow("المقدم", contract.downPaymentPiasters)
+                                    AqsatiText("نسبة الزيادة: ${contract.increasePercent}%", style = MaterialTheme.typography.bodySmall)
+                                    AqsatiText(if (contract.scheduleType == "WEEKLY") "نظام السداد: أسبوعي" else "نظام السداد: شهري",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            AqsatiText("جدول الأقساط وسجل الدفعات", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             schedule.forEachIndexed { index, installment ->
-                                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) {
-                                            AqsatiText("القسط " + (index + 1) + ": " + moneyText(installment.amountPiasters), fontWeight = FontWeight.SemiBold)
-                                            AqsatiText("موعده: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(installment.dueAt)))
-                                            AqsatiText("المدفوع: " + moneyText(installment.paidPiasters) + " • المتبقي: " + moneyText(installment.amountPiasters - installment.paidPiasters))
+                                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f), shape = RoundedCornerShape(13.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                AqsatiText("القسط " + (index + 1), fontWeight = FontWeight.Bold)
+                                                AqsatiText("موعده: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(installment.dueAt)),
+                                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            AqsatiText(moneyText(installment.amountPiasters), fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                                            if (installment.paidPiasters < installment.amountPiasters) OutlinedButton(onClick = { paying = installment }) { AqsatiText("تحصيل") }
                                         }
-                                        if (installment.paidPiasters < installment.amountPiasters) OutlinedButton(onClick = { paying = installment }) { AqsatiText("تحصيل") }
-                                    }
-                                    payments.filter { it.installmentId == installment.id }.forEach { payment ->
-                                        Surface(
-                                            color = if (payment.id == openPaymentId) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                                            shape = RoundedCornerShape(8.dp)
-                                        ) {
-                                            AqsatiText("دفعة " + moneyText(payment.amountPiasters) + " — " + SimpleDateFormat("yyyy/MM/dd • hh:mm a", Locale.getDefault()).format(Date(payment.paidAt)) + if (payment.id == openPaymentId) " • الإيصال المحدد" else "",
-                                                Modifier.fillMaxWidth().padding(6.dp), style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary, fontWeight = if (payment.id == openPaymentId) FontWeight.Bold else FontWeight.Normal)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                            CustomerStatCard("المدفوع", moneyText(installment.paidPiasters), Modifier.weight(1f))
+                                            CustomerStatCard("المتبقي", moneyText((installment.amountPiasters - installment.paidPiasters).coerceAtLeast(0)), Modifier.weight(1f))
+                                        }
+                                        val installmentPayments = payments.filter { it.installmentId == installment.id }.sortedByDescending { it.paidAt }
+                                        if (installmentPayments.isNotEmpty()) {
+                                            HorizontalDivider()
+                                            AqsatiText("سجل الدفعات", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
+                                            installmentPayments.forEach { payment ->
+                                                AqsatiText(moneyText(payment.amountPiasters) + " • " +
+                                                    SimpleDateFormat("yyyy/MM/dd - hh:mm a", Locale.getDefault()).format(Date(payment.paidAt)) +
+                                                    (payment.note?.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""),
+                                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
                                         }
                                     }
                                 }
-                                if (index < schedule.lastIndex) HorizontalDivider()
                             }
                         }
                     }
