@@ -175,16 +175,17 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                     )
                 }
             ) { innerPadding ->
+                Box(Modifier.fillMaxSize().padding(innerPadding)) {
                 when (page) {
                     Page.HOME -> HomeDashboardPage(
                         customerCount = customers.size, activeContracts = active, completedContracts = completed,
                         collected = collected, balances = balances, cashBalance = cashIn - cashOut,
                         onCustomers = { navigate(Page.CUSTOMERS) }, onContracts = { navigate(Page.CONTRACTS) },
                         onInstallments = { navigate(Page.INSTALLMENTS) }, onCash = { navigate(Page.CASH) },
-                        modifier = Modifier.fillMaxSize().padding(innerPadding)
+                        modifier = Modifier.fillMaxSize()
                     )
-                    Page.MORE -> MoreSectionsPage(modifier = Modifier.fillMaxSize().padding(innerPadding), onSelect = { navigate(it) })
-                    Page.CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize().padding(innerPadding))
+                    Page.MORE -> MoreSectionsPage(modifier = Modifier.fillMaxSize(), onSelect = { navigate(it) })
+                    Page.CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize())
                     Page.CONTRACTS -> ContractsPage(vm)
                     Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm)
                     Page.CASH -> CashPage(cashIn, cashOut, cashIn - cashOut)
@@ -192,7 +193,8 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                     Page.REPORTS, Page.PROFITS -> ReportsPage(sales, collected, balances, expenses, active, completed)
                     Page.RECEIPTS -> ReceiptsPage(contracts, customers)
                     Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, onLanguage = { language = it }, onNotifications = { notificationsEnabled = it })
-                    else -> EmptySectionPage(title = page.title, modifier = Modifier.fillMaxSize().padding(innerPadding))
+                    else -> EmptySectionPage(title = page.title, modifier = Modifier.fillMaxSize())
+                }
                 }
             }
         }
@@ -813,52 +815,183 @@ private fun ContractsPage(vm: AqsatiViewModel) {
     }
 }
 
+
 @Composable
-private fun InstallmentsPage(installments: List<InstallmentEntity>, contracts: List<com.aqsati.manager.data.ContractEntity>, customers: List<CustomerEntity>, vm: AqsatiViewModel) {
-    val visibleInstallments = installments.filter { it.status != "CANCELLED" }
-    var selected by remember { mutableStateOf<InstallmentEntity?>(null) }
+private fun InstallmentsPage(
+    installments: List<InstallmentEntity>,
+    contracts: List<com.aqsati.manager.data.ContractEntity>,
+    customers: List<CustomerEntity>,
+    vm: AqsatiViewModel
+) {
+    val activeRows = installments.filter { it.status != "CANCELLED" }
+    val payments by vm.payments.collectAsState()
+    var contractId by remember { mutableStateOf<Long?>(null) }
+    var detailRow by remember { mutableStateOf<InstallmentEntity?>(null) }
+    var payingRow by remember { mutableStateOf<InstallmentEntity?>(null) }
     var feedback by remember { mutableStateOf("") }
-    val context = LocalContext.current
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (feedback.isNotBlank()) item { Text(feedback, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
-        if (visibleInstallments.isEmpty()) item { EmptyState("لا توجد أقساط", "ستظهر جداول الأقساط بعد إنشاء عمليات التقسيط") }
-        items(visibleInstallments, key = { it.id }) { item ->
-            val contract = contracts.firstOrNull { it.id == item.contractId }
-            val customer = customers.firstOrNull { it.id == contract?.customerId }
-            val contractRows = visibleInstallments.filter { it.contractId == item.contractId }.sortedBy { it.dueAt }
-            val sequence = contractRows.indexOfFirst { it.id == item.id } + 1
-            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("القسط $sequence من ${contract?.installmentCount ?: contractRows.size}", fontWeight = FontWeight.Bold)
-                    Text("العميل: ${customer?.fullName ?: "غير معروف"}")
-                    Text("المنتج: ${contract?.productName ?: "عملية غير معروفة"} • رقم العملية: #${item.contractId}")
-                    Text("الاستحقاق: ${date(item.dueAt)}")
-                    Text("القيمة: ${money(item.amountPiasters)} • المدفوع: ${money(item.paidPiasters)}")
-                    Text(if (item.paidPiasters >= item.amountPiasters) "مكتمل" else if (item.dueAt < System.currentTimeMillis()) "متأخر" else "متبقي",
-                        color = if (item.dueAt < System.currentTimeMillis() && item.paidPiasters < item.amountPiasters) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                    if (item.paidPiasters < item.amountPiasters) {
+    val contract = contracts.firstOrNull { it.id == contractId }
+    val rows = activeRows.filter { it.contractId == contractId }.sortedBy { it.dueAt }
+    val now = System.currentTimeMillis()
+
+    if (contract == null) {
+        val grouped = activeRows.groupBy { it.contractId }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Text("الأقساط", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("كل عملية في بطاقة مستقلة. افتح العملية لمراجعة أقساطها واحداً واحداً.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (grouped.isEmpty()) item { EmptyState("لا توجد أقساط", "ستظهر العمليات هنا بعد إضافة منتجات بالتقسيط للعملاء.") }
+            items(contracts.filter { grouped.containsKey(it.id) }, key = { it.id }) { item ->
+                val list = grouped[item.id].orEmpty().sortedBy { it.dueAt }
+                val paid = list.sumOf { it.paidPiasters }
+                val total = list.sumOf { it.amountPiasters }
+                val left = (total - paid).coerceAtLeast(0L)
+                val completed = list.count { it.paidPiasters >= it.amountPiasters }
+                val overdue = list.count { it.paidPiasters < it.amountPiasters && it.dueAt < now }
+                val customerName = customers.firstOrNull { it.id == item.customerId }?.fullName ?: "عميل غير معروف"
+                Surface(Modifier.fillMaxWidth().clickable { contractId = item.id },
+                    shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(item.productName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                Text(customerName, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "عرض التفاصيل", tint = MaterialTheme.colorScheme.primary)
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { selected = item }) { Text("تسجيل تحصيل") }
-                            OutlinedButton(onClick = {
-                                val cal = Calendar.getInstance().apply { timeInMillis = item.dueAt }
-                                DatePickerDialog(context, { _, year, month, day ->
-                                    val newDate = Calendar.getInstance().apply { set(year, month, day, 9, 0, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
-                                    vm.rescheduleInstallment(item.id, newDate)
-                                }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-                            }) { Text("تعديل موعد القسط") }
+                            InstallmentSummaryChip("عدد الأقساط", list.size.toString(), Modifier.weight(1f))
+                            InstallmentSummaryChip("المدفوع", completed.toString() + " / " + list.size, Modifier.weight(1f))
+                            InstallmentSummaryChip("المتأخر", overdue.toString(), Modifier.weight(1f), overdue > 0)
+                        }
+                        LinearProgressIndicator(progress = { if (total == 0L) 0f else (paid.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("المتبقي", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(money(left), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            }
+                            Text("فتح جدول الأقساط", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { contractId = null; detailRow = null }) { Icon(Icons.Rounded.ArrowForward, contentDescription = "رجوع") }
+                Column(Modifier.weight(1f)) {
+                    Text("جدول الأقساط", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(contract.productName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            val customerName = customers.firstOrNull { it.id == contract.customerId }?.fullName ?: "عميل غير معروف"
+            val total = rows.sumOf { it.amountPiasters }
+            val paid = rows.sumOf { it.paidPiasters }
+            val left = (total - paid).coerceAtLeast(0L)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                InstallmentSummaryChip("العميل", customerName, Modifier.weight(1f))
+                InstallmentSummaryChip("المتبقي", money(left), Modifier.weight(1f))
+            }
+            if (feedback.isNotBlank()) Text(feedback, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.primary)
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item {
+                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("ملخص العملية", fontWeight = FontWeight.Bold)
+                            Text("إجمالي الأقساط: " + money(total))
+                            Text("المحصل: " + money(paid))
+                            Text("المتبقي: " + money(left), fontWeight = FontWeight.Bold)
+                            LinearProgressIndicator(progress = { if (total == 0L) 0f else (paid.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+                if (rows.isEmpty()) item { EmptyState("لا توجد أقساط", "لا يوجد جدول أقساط نشط لهذه العملية.") }
+                itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
+                    val due = (row.amountPiasters - row.paidPiasters).coerceAtLeast(0L)
+                    val isPaid = due == 0L
+                    val overdue = !isPaid && row.dueAt < now
+                    Surface(Modifier.fillMaxWidth().clickable { detailRow = row },
+                        shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                                    Text((index + 1).toString(), Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                }
+                                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                    Text("القسط " + (index + 1), fontWeight = FontWeight.Bold)
+                                    Text("الاستحقاق: " + date(row.dueAt), style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(if (isPaid) "مدفوع" else if (overdue) "متأخر" else if (row.paidPiasters > 0) "جزئي" else "قادم",
+                                    color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                InstallmentSummaryChip("قيمة القسط", money(row.amountPiasters), Modifier.weight(1f))
+                                InstallmentSummaryChip("المدفوع", money(row.paidPiasters), Modifier.weight(1f))
+                                InstallmentSummaryChip("المتبقي", money(due), Modifier.weight(1f))
+                            }
+                            if (!isPaid) Button(onClick = { payingRow = row }, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Rounded.Payments, null); Spacer(Modifier.width(6.dp)); Text("تسجيل تحصيل لهذا القسط")
+                            } else Text("اضغط لعرض تفاصيل القسط والتحصيلات", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
         }
     }
-    selected?.let { item ->
-        PaymentDialog(item, onDismiss = { selected = null }, onSave = { amount, automatic ->
-            vm.recordContractPayment(item.contractId, amount, if (automatic) null else item.id) { result ->
-                result.fold({ allocation -> feedback = "تم تسجيل التحصيل بنجاح: " + allocation }, { error -> feedback = "لم يتم تسجيل التحصيل: " + (error.message ?: "خطأ غير معروف") })
+
+    detailRow?.let { row ->
+        val history = payments.filter { it.installmentId == row.id }.sortedByDescending { it.paidAt }
+        AlertDialog(
+            onDismissRequest = { detailRow = null },
+            title = { Text("تفاصيل القسط " + (rows.indexOfFirst { it.id == row.id } + 1)) },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("موعد الاستحقاق: " + date(row.dueAt))
+                    Text("قيمة القسط: " + money(row.amountPiasters))
+                    Text("المدفوع: " + money(row.paidPiasters))
+                    Text("المتبقي: " + money((row.amountPiasters - row.paidPiasters).coerceAtLeast(0L)), fontWeight = FontWeight.Bold)
+                    HorizontalDivider()
+                    Text("سجل التحصيلات", fontWeight = FontWeight.Bold)
+                    if (history.isEmpty()) Text("لا توجد تحصيلات مسجلة لهذا القسط.")
+                    history.forEach { payment ->
+                        Text(money(payment.amountPiasters) + " — " + SimpleDateFormat("yyyy/MM/dd - hh:mm a", Locale.getDefault()).format(Date(payment.paidAt)))
+                        payment.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+            },
+            confirmButton = {
+                if (row.paidPiasters < row.amountPiasters) Button(onClick = { detailRow = null; payingRow = row }) { Text("تسجيل تحصيل") }
+            },
+            dismissButton = { TextButton(onClick = { detailRow = null }) { Text("إغلاق") } }
+        )
+    }
+    payingRow?.let { row ->
+        PaymentDialog(row, onDismiss = { payingRow = null }, onSave = { amount, _ ->
+            vm.recordContractPayment(row.contractId, amount, row.id) { result ->
+                feedback = result.fold({ "تم تسجيل التحصيل: " + it }, { "تعذر تسجيل التحصيل: " + (it.message ?: "خطأ غير معروف") })
             }
-            selected = null
+            payingRow = null
         })
+    }
+}
+
+@Composable
+private fun InstallmentSummaryChip(label: String, value: String, modifier: Modifier = Modifier, isAlert: Boolean = false) {
+    Surface(modifier, shape = RoundedCornerShape(14.dp),
+        color = if (isAlert) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall,
+                color = if (isAlert) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1)
+            Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1,
+                color = if (isAlert) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface)
+        }
     }
 }
 
