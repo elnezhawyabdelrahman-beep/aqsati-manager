@@ -299,12 +299,16 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         }
     }
 
-    fun addCashEntry(title: String, amountPiasters: Long, direction: String, note: String = "") {
+    fun addCashEntry(
+        title: String, amountPiasters: Long, direction: String, note: String = "",
+        customerId: Long? = null, contractId: Long? = null
+    ) {
         if (title.isBlank() || amountPiasters <= 0 || direction !in setOf("IN", "OUT")) return
         viewModelScope.launch {
             dao.addCashEntry(CashEntryEntity(
                 title = title.trim(), amountPiasters = amountPiasters,
-                direction = direction, note = note.trim().ifBlank { null }
+                direction = direction, note = note.trim().ifBlank { null },
+                customerId = customerId, contractId = contractId
             ))
         }
     }

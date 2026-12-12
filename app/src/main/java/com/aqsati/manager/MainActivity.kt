@@ -1117,6 +1117,11 @@ private fun InstallmentSummaryChip(label: String, value: String, modifier: Modif
 }
 
 @Composable
+private data class CashMovementUi(
+    val id: String, val at: Long, val title: String, val amount: Long,
+    val direction: String, val customer: String, val product: String, val note: String
+)
+
 private fun CashPage(
     inTotal: Long, outTotal: Long, balance: Long, openingBalance: Long?,
     onSetOpeningBalance: (Long, (Result<Unit>) -> Unit) -> Unit,
@@ -1125,6 +1130,7 @@ private fun CashPage(
     expenses: List<ExpenseEntity>, cashEntries: List<CashEntryEntity>, vm: AqsatiViewModel
 ) {
     var showOpeningDialog by remember { mutableStateOf(false) }
+    var showCashDialog by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     val orderedContracts = contracts.sortedWith(
         compareBy<ContractEntity> { customers.firstOrNull { customer -> customer.id == it.customerId }?.fullName.orEmpty().lowercase(Locale.ROOT) }
@@ -1135,6 +1141,30 @@ private fun CashPage(
         return cashEntries.filter { it.contractId == c.id && it.direction == "IN" }.sumOf { it.amountPiasters } +
             payments.filter { it.installmentId in ids }.sumOf { it.amountPiasters }
     }
+    val history = buildList {
+        cashEntries.forEach { entry ->
+            add(CashMovementUi("cash-${entry.id}", entry.createdAt, entry.title, entry.amountPiasters,
+                entry.direction, customers.firstOrNull { it.id == entry.customerId }?.fullName.orEmpty(),
+                contracts.firstOrNull { it.id == entry.contractId }?.productName.orEmpty(), entry.note.orEmpty()))
+        }
+        payments.forEach { payment ->
+            val installment = installments.firstOrNull { it.id == payment.installmentId }
+            val contract = contracts.firstOrNull { it.id == installment?.contractId }
+            add(CashMovementUi("payment-${payment.id}", payment.paidAt, "تحصيل قسط", payment.amountPiasters,
+                "IN", customers.firstOrNull { it.id == contract?.customerId }?.fullName.orEmpty(),
+                contract?.productName.orEmpty(), payment.note.orEmpty()))
+        }
+        expenses.filter { it.paidFromCash }.forEach { expense ->
+            add(CashMovementUi("expense-${expense.id}", expense.createdAt, expense.title, expense.amountPiasters,
+                "OUT", customers.firstOrNull { it.id == expense.customerId }?.fullName.orEmpty(),
+                contracts.firstOrNull { it.id == expense.contractId }?.productName.orEmpty(), expense.note.orEmpty()))
+        }
+        contracts.filter { it.purchaseCostPaidFromCash }.forEach { contract ->
+            val cost = vm.purchaseCostPiasters(contract) ?: 0L
+            if (cost > 0L) add(CashMovementUi("purchase-${contract.id}", contract.createdAt, "تكلفة شراء المنتج", cost,
+                "OUT", customers.firstOrNull { it.id == contract.customerId }?.fullName.orEmpty(), contract.productName, ""))
+        }
+    }.sortedByDescending { it.at }
     fun contractOut(c: ContractEntity): Long =
         (if (c.purchaseCostPaidFromCash) (vm.purchaseCostPiasters(c) ?: 0L) else 0L) +
         expenses.filter { it.contractId == c.id && it.paidFromCash }.sumOf { it.amountPiasters } +
@@ -1160,6 +1190,11 @@ private fun CashPage(
             MetricCard("رصيد البداية", openingBalance?.let(::money) ?: "غير محدد", Modifier.fillMaxWidth())
             if (openingBalance == null) Text("الرصيد محسوب من الحركات المسجلة فقط، ولا يمثل بالضرورة النقد الموجود قبل بدء التسجيل.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        item {
+            OutlinedButton(onClick = { showCashDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text("تسجيل حركة نقدية")
+            }
         }
         item { Text("صندوق المنتجات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(orderedContracts, key = { "cash-p-" + it.id }) { c ->
@@ -1191,7 +1226,30 @@ private fun CashPage(
                 }
             }
         }
+        item { Text("سجل الحركات النقدية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        if (history.isEmpty()) item { EmptyState("لا توجد حركات مسجلة", "ستظهر هنا التحصيلات والمصروفات والحركات النقدية بالتاريخ والوقت.") }
+        items(history, key = { it.id }) { movement ->
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(movement.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        Text((if (movement.direction == "IN") "+" else if (movement.direction == "OUT") "−" else "↔ ") + money(movement.amount),
+                            fontWeight = FontWeight.Bold, color = if (movement.direction == "IN") Color(0xFF247A45) else MaterialTheme.colorScheme.error)
+                    }
+                    Text(date(movement.at) + " • " + SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(movement.at)),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val link = listOf(movement.customer, movement.product).filter { it.isNotBlank() }.joinToString(" • ")
+                    if (link.isNotBlank()) Text(link, style = MaterialTheme.typography.bodySmall)
+                    if (movement.note.isNotBlank()) Text(movement.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
+    if (showCashDialog) AddCashEntryDialog(customers, contracts, onDismiss = { showCashDialog = false },
+        onSave = { title, amount, direction, customerId, contractId ->
+            vm.addCashEntry(title, amount, direction, customerId = customerId, contractId = contractId)
+            showCashDialog = false
+        })
     if (showOpeningDialog) OpeningBalanceDialog(initialValue = openingBalance, onDismiss = { showOpeningDialog = false },
         onSave = { amount -> onSetOpeningBalance(amount) { result ->
             status = if (result.isSuccess) "تم حفظ رصيد البداية وتسجيل التعديل في سجل الصندوق."
@@ -1223,10 +1281,17 @@ private fun OpeningBalanceDialog(initialValue: Long?, onDismiss: () -> Unit, onS
 }
 
 @Composable
-private fun AddCashEntryDialog(onDismiss: () -> Unit, onSave: (String, Long, String) -> Unit) {
+private fun AddCashEntryDialog(
+    customers: List<CustomerEntity>, contracts: List<ContractEntity>,
+    onDismiss: () -> Unit, onSave: (String, Long, String, Long?, Long?) -> Unit
+) {
     var title by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var direction by remember { mutableStateOf("IN") }
+    var customerId by remember { mutableStateOf<Long?>(null) }
+    var contractId by remember { mutableStateOf<Long?>(null) }
+    var customerMenu by remember { mutableStateOf(false) }
+    var productMenu by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("تسجيل حركة نقدية") },
@@ -1235,15 +1300,33 @@ private fun AddCashEntryDialog(onDismiss: () -> Unit, onSave: (String, Long, Str
                 OutlinedTextField(title, { title = it }, label = { Text("البيان") }, singleLine = true)
                 OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ بالجنيه") }, singleLine = true)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = direction == "IN", onClick = { direction = "IN" })
-                    Text("وارد")
+                    RadioButton(selected = direction == "IN", onClick = { direction = "IN" }); Text("وارد")
                     Spacer(Modifier.width(16.dp))
-                    RadioButton(selected = direction == "OUT", onClick = { direction = "OUT" })
-                    Text("صادر")
+                    RadioButton(selected = direction == "OUT", onClick = { direction = "OUT" }); Text("صادر")
+                }
+                Box {
+                    OutlinedButton(onClick = { customerMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(customers.firstOrNull { it.id == customerId }?.fullName ?: "ربط بعميل (اختياري)")
+                    }
+                    DropdownMenu(expanded = customerMenu, onDismissRequest = { customerMenu = false }) {
+                        DropdownMenuItem(text = { Text("حركة عامة للنشاط") }, onClick = { customerId = null; contractId = null; customerMenu = false })
+                        customers.forEach { c -> DropdownMenuItem(text = { Text(c.fullName) }, onClick = { customerId = c.id; contractId = null; customerMenu = false }) }
+                    }
+                }
+                Box {
+                    OutlinedButton(onClick = { productMenu = true }, modifier = Modifier.fillMaxWidth(), enabled = customerId != null) {
+                        Text(contracts.firstOrNull { it.id == contractId }?.productName ?: "ربط بمنتج (اختياري)")
+                    }
+                    DropdownMenu(expanded = productMenu, onDismissRequest = { productMenu = false }) {
+                        DropdownMenuItem(text = { Text("على العميل فقط") }, onClick = { contractId = null; productMenu = false })
+                        contracts.filter { customerId == null || it.customerId == customerId }.forEach { c ->
+                            DropdownMenuItem(text = { Text(c.productName) }, onClick = { customerId = c.customerId; contractId = c.id; productMenu = false })
+                        }
+                    }
                 }
             }
         },
-        confirmButton = { Button(onClick = { onSave(title, parseMoney(amount), direction) }, enabled = title.isNotBlank() && parseMoney(amount) > 0) { Text("حفظ الحركة") } },
+        confirmButton = { Button(onClick = { onSave(title.trim(), parseMoney(amount), direction, customerId, contractId) }, enabled = title.isNotBlank() && parseMoney(amount) > 0) { Text("حفظ الحركة") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
     )
 }
