@@ -85,8 +85,8 @@ fun CustomerManagementPage(
         val q = search.trim().lowercase(Locale.ROOT)
         customers.filter { customer ->
             (filteredCustomerIds == null || customer.id in filteredCustomerIds) &&
-            q.isBlank() || listOfNotNull(customer.fullName, customer.phone, customer.address, customer.nationalId)
-                .any { it.lowercase(Locale.ROOT).contains(q) }
+                (q.isBlank() || listOfNotNull(customer.fullName, customer.phone, customer.address, customer.nationalId)
+                    .any { it.lowercase(Locale.ROOT).contains(q) })
         }.let { list -> if (newestFirst) list.sortedByDescending { it.createdAt } else list.sortedBy { it.fullName.lowercase(Locale.ROOT) } }
     }
     val selected = customers.firstOrNull { it.id == selectedId }
@@ -234,8 +234,8 @@ private fun CustomerListCard(customer: CustomerEntity, onClick: () -> Unit, onDe
         Row(Modifier.padding(horizontal = 14.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             CustomerAvatar(customer.photoUri, customer.fullName)
             Spacer(Modifier.width(12.dp))
-            Text(customer.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium)
+            Text(customer.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.ExtraBold,
+                style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = onDetailsClick) { Text("عرض التفاصيل") }
             Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -266,7 +266,8 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                 Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(contract.productName, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            Text(contract.productName, Modifier.weight(1f), fontWeight = FontWeight.ExtraBold,
+                                style = MaterialTheme.typography.titleLarge)
                             TextButton(onClick = { expandedId = if (expandedId == contract.id) null else contract.id }) {
                                 Text(if (expandedId == contract.id) "إخفاء" else "تفاصيل الأقساط")
                             }
