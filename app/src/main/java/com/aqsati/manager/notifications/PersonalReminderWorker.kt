@@ -22,6 +22,7 @@ class PersonalReminderWorker(c:Context,p:WorkerParameters):CoroutineWorker(c,p){
   val ctx=applicationContext
   val prefs=ctx.getSharedPreferences("aqsati_personal_settings",Context.MODE_PRIVATE)
   if(!prefs.getBoolean("reminders_enabled",true))return Result.success()
+  if(inputData.getBoolean("overdue",false)&&!prefs.getBoolean("overdue_notifications_enabled",true))return Result.success()
   if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(ctx,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return Result.success()
   val db=Room.databaseBuilder(ctx,AqsatiDatabase::class.java,"aqsati.db").addMigrations(AqsatiDatabase.MIGRATION_1_2,AqsatiDatabase.MIGRATION_2_3,AqsatiDatabase.MIGRATION_3_4,AqsatiDatabase.MIGRATION_4_5).build()
   return try{

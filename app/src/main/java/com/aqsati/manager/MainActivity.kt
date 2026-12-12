@@ -734,10 +734,10 @@ private fun SidebarContent(selected: Page, compact: Boolean, onSelect: (Page) ->
             }
             Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = Color(0xFFEFF2F1))
-            SidebarItem(Page.PERSONAL_INSTALLMENTS, selected == Page.PERSONAL_INSTALLMENTS) { onSelect(Page.PERSONAL_INSTALLMENTS) }
+            SidebarItem(Page.MORE, selected == Page.MORE) { onSelect(Page.MORE) }
             Spacer(Modifier.height(4.dp))
             HorizontalDivider(color = Color(0xFFEFF2F1))
-            SidebarItem(Page.MORE, selected == Page.MORE) { onSelect(Page.MORE) }
+            SidebarItem(Page.PERSONAL_INSTALLMENTS, selected == Page.PERSONAL_INSTALLMENTS) { onSelect(Page.PERSONAL_INSTALLMENTS) }
         }
         HorizontalDivider(color = Color(0xFFEFF2F1))
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
