@@ -140,6 +140,8 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
     var page by remember { mutableStateOf(Page.HOME) }
     val pageHistory = remember { mutableStateListOf<Page>() }
     var drawerOpen by remember { mutableStateOf(false) }
+    var showGlobalSearch by remember { mutableStateOf(false) }
+    var globalSearchQuery by remember { mutableStateOf("") }
     var language by remember { mutableStateOf(settingsPrefs.getString("language", "ar") ?: "ar") }
     var notificationsEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("installment_reminders", true)) }
     val customers by vm.customers.collectAsState()
@@ -215,6 +217,9 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
                             }
                         },
                         actions = {
+                            IconButton(onClick = { globalSearchQuery = ""; showGlobalSearch = true }) {
+                                Icon(Icons.Rounded.Search, contentDescription = "بحث شامل")
+                            }
                             IconButton(onClick = { navigate(Page.NOTIFICATIONS) }) {
                                 Icon(Icons.Rounded.NotificationsNone, contentDescription = "الإشعارات")
                             }
@@ -281,6 +286,88 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
                 content(Modifier.weight(1f))
             }
         }
+    }
+
+    if (showGlobalSearch) {
+        val query = globalSearchQuery.trim()
+        val customerMatches = if (query.isBlank()) emptyList() else customers.filter {
+            it.fullName.contains(query, ignoreCase = true) ||
+                (it.phone?.contains(query, ignoreCase = true) == true) ||
+                (it.nationalId?.contains(query, ignoreCase = true) == true)
+        }.take(8)
+        val contractMatches = if (query.isBlank()) emptyList() else contracts.filter {
+            it.productName.contains(query, ignoreCase = true) ||
+                customers.firstOrNull { customer -> customer.id == it.customerId }?.fullName?.contains(query, ignoreCase = true) == true
+        }.take(8)
+        val paymentMatches = if (query.isBlank()) emptyList() else payments.filter {
+            (it.receiptNumber?.contains(query, ignoreCase = true) == true) ||
+                (it.note?.contains(query, ignoreCase = true) == true)
+        }.take(8)
+        AlertDialog(
+            onDismissRequest = { showGlobalSearch = false },
+            title = { Text("البحث الشامل") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = globalSearchQuery,
+                        onValueChange = { globalSearchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("اسم عميل أو هاتف أو منتج أو رقم إيصال") },
+                        trailingIcon = { Icon(Icons.Rounded.Search, null) }
+                    )
+                    if (query.isNotBlank()) {
+                        Text("العملاء (" + customerMatches.size + ")", fontWeight = FontWeight.Bold)
+                        customerMatches.forEach { customer ->
+                            TextButton(
+                                onClick = { showGlobalSearch = false; navigate(Page.CUSTOMERS) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(customer.fullName)
+                                    Text(customer.phone.orEmpty(), style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        Text("المنتجات وعمليات التقسيط (" + contractMatches.size + ")", fontWeight = FontWeight.Bold)
+                        contractMatches.forEach { contract ->
+                            TextButton(
+                                onClick = { showGlobalSearch = false; navigate(Page.CONTRACTS) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(contract.productName)
+                                    Text(customers.firstOrNull { it.id == contract.customerId }?.fullName.orEmpty(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        Text("الإيصالات والتحصيلات (" + paymentMatches.size + ")", fontWeight = FontWeight.Bold)
+                        paymentMatches.forEach { payment ->
+                            TextButton(
+                                onClick = { showGlobalSearch = false; navigate(Page.RECEIPTS) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("إيصال " + (payment.receiptNumber ?: "PAY-" + payment.id) + " • " + money(payment.amountPiasters))
+                            }
+                        }
+                        if (customerMatches.isEmpty() && contractMatches.isEmpty() && paymentMatches.isEmpty()) {
+                            EmptyState("لا توجد نتائج مطابقة", "جرّب اسم العميل أو رقم الهاتف أو اسم المنتج أو رقم الإيصال.")
+                        }
+                    } else {
+                        Text("ابحث في العملاء والمنتجات وعمليات التقسيط وأرقام الإيصالات والتحصيلات.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showGlobalSearch = false }) { Text("إغلاق") } }
+        )
     }
 }
 
