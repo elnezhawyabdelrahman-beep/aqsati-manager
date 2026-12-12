@@ -50,9 +50,9 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(NotificationChannel(channel,"إشعارات السداد الجزئي الشخصي",NotificationManager.IMPORTANCE_DEFAULT))
  val body="تم دفع ${pMoney(paid)} من القسط رقم $index لمنتج $product لدى $seller. المتبقي ${pMoney(remaining)}."
  val notification=NotificationCompat.Builder(context,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("تم تسجيل سداد جزئي").setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setAutoCancel(true).build()
- NotificationManagerCompat.from(context).notify((purchaseId*37+installmentId).toInt(),notification)
+ if(NotificationManagerCompat.from(context).areNotificationsEnabled())NotificationManagerCompat.from(context).notify((purchaseId*37+installmentId).toInt(),notification)
 }
-@Composable fun PersonalInstallmentsPage(dao:PersonalInstallmentsDao,modifier:Modifier=Modifier){
+@Composable fun PersonalInstallmentsPage(dao:PersonalInstallmentsDao,modifier:Modifier=Modifier,notificationAllowed:Boolean=false,onRequestNotificationPermission:()->Unit={},onActivityLog:(String,String)->Unit={_,_->}){
  val context=LocalContext.current;val scope=rememberCoroutineScope()
  val sellers by dao.observeSellers().collectAsState(initial=emptyList());val purchases by dao.observePurchases().collectAsState(initial=emptyList())
  val installments by dao.observeInstallments().collectAsState(initial=emptyList());val payments by dao.observePayments().collectAsState(initial=emptyList())
@@ -73,6 +73,8 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  var showDueOnCard by remember{mutableStateOf(personalPrefs.getBoolean("card_show_due",true))}
  var showRemainingOnCard by remember{mutableStateOf(personalPrefs.getBoolean("card_show_remaining",true))}
  var settingsSection by remember{mutableStateOf<String?>(null)}
+ var askPersonalPermission by remember{mutableStateOf(false)}
+ var personalPermissionDeclined by remember{mutableStateOf(false)}
  var defaultCountText by remember{mutableStateOf(personalPrefs.getInt("default_installment_count",12).toString())}
  var showPersonalSettings by remember{mutableStateOf(false)};var showPersonalNotifications by remember{mutableStateOf(false)}
  var pendingPersonalRestore by remember{mutableStateOf<String?>(null)}
@@ -222,6 +224,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     if(r.paidPiasters>=r.amountPiasters){val next=dao.nextUnpaidInstallment(p.id);if(next!=null)PersonalReminderScheduler.schedule(context,p.id,next.id,next.dueAt,p.reminderDaysBefore,p.reminderHour,p.reminderMinute)}
    };payId=null;msg="تم تسجيل السداد."}.onFailure{msg="تعذر تسجيل السداد: ${it.message}"}}
  }}
+ if(askPersonalPermission)AlertDialog(onDismissRequest={askPersonalPermission=false;personalPermissionDeclined=true},title={Text("السماح بإشعارات أقساطي الشخصية؟")},text={Text("هل تسمح بإشعارات الأقساط الشخصية؟ عند الموافقة سيطلب أندرويد الإذن ثم يفتح إعدادات إشعارات التطبيق.")},confirmButton={Button(onClick={askPersonalPermission=false;personalPermissionDeclined=false;onRequestNotificationPermission()}){Text("السماح")}},dismissButton={TextButton(onClick=askPersonalPermission=false;personalPermissionDeclined=true){Text("عدم السماح")}})
  if(showPersonalSettings) AlertDialog(
   onDismissRequest={showPersonalSettings=false;settingsSection=null},
   title={Row(verticalAlignment=Alignment.CenterVertically){if(settingsSection!=null)IconButton(onClick={settingsSection=null}){Icon(Icons.Rounded.ArrowBack,null)};Text(when(settingsSection){"general"->"الإعدادات العامة";"installments"->"إعدادات الأقساط";"notifications"->"إعدادات الإشعارات";"cards"->"تخصيص الكروت";"backup"->"النسخ الاحتياطي";"history"->"سجل العمليات";else->"إعدادات أقساطي الشخصية"},fontWeight=FontWeight.Bold)}},
@@ -250,6 +253,8 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      Text("تُستخدم هذه القيم عند إضافة منتج جديد، ويمكن تغيير موعده من شاشة الإضافة.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
     "notifications"->{
+     Text(if(notificationAllowed && !personalPermissionDeclined) "حالة إذن الإشعارات: مسموح" else "حالة إذن الإشعارات: غير مسموح",color=if(notificationAllowed && !personalPermissionDeclined)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,fontWeight=FontWeight.SemiBold)
+     OutlinedButton(onClick={askPersonalPermission=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.NotificationsActive,null);Spacer(Modifier.width(7.dp));Text("السماح بإشعارات أقساطي الشخصية")}
      SettingSwitch("تذكيرات موعد القسط",personalReminders){enabled->personalReminders=enabled;personalPrefs.edit().putBoolean("reminders_enabled",enabled).apply();if(enabled)purchases.forEach{purchase->installments.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}.minByOrNull{it.dueAt}?.let{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}}}
      SettingSwitch("إشعارات السداد الجزئي",partialNotifications){partialNotifications=it;personalPrefs.edit().putBoolean("partial_notifications_enabled",it).apply()}
      SettingSwitch("إشعارات الأقساط المتأخرة",overdueNotifications){overdueNotifications=it;personalPrefs.edit().putBoolean("overdue_notifications_enabled",it).apply()}

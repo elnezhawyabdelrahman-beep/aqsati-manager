@@ -1,27 +1,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:fillColor="#176B5B"
-        android:pathData="M18,4 L90,4 Q104,4 104,18 L104,90 Q104,104 90,104 L18,104 Q4,104 4,90 L4,18 Q4,4 18,4 Z" />
-    <path
-        android:fillColor="#D8B36A"
-        android:pathData="M54,19 A25,25 0,1 0,54 69 A25,25 0,1 0,54 19 Z" />
-    <path
-        android:fillColor="#176B5B"
-        android:pathData="M55,29 L55,59 L50,59 L50,29 Z" />
-    <path
-        android:fillColor="#176B5B"
-        android:pathData="M42,36 L66,36 L66,41 L42,41 Z M42,47 L66,47 L66,52 L42,52 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M23,72 L85,72 Q91,72 91,78 L91,85 Q91,91 85,91 L23,91 Q17,91 17,85 L17,78 Q17,72 23,72 Z" />
-    <path
-        android:fillColor="#176B5B"
-        android:pathData="M17,77 L80,77 Q84,77 84,81 L84,85 L17,85 Z" />
-    <path
-        android:fillColor="#D8B36A"
-        android:pathData="M77,78 A5,5 0,1 0,77 88 A5,5 0,1 0,77 78 Z" />
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#172B4D" android:pathData="M18,4 L90,4 Q104,4 104,18 L104,90 Q104,104 90,104 L18,104 Q4,104 4,90 L4,18 Q4,4 18,4 Z"/>
+    <path android:fillColor="#2457A6" android:pathData="M54,15 A34,34 0,1 0,54 83 A34,34 0,1 0,54 15 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M33,32 Q33,27 38,27 L70,27 Q75,27 75,32 L75,70 Q75,75 70,75 L38,75 Q33,75 33,70 Z"/>
+    <path android:fillColor="#0F9D8A" android:pathData="M41,37 L66,37 L66,42 L41,42 Z M41,49 L60,49 L60,54 L41,54 Z M41,61 L55,61 L55,66 L41,66 Z"/>
+    <path android:fillColor="#FFC857" android:pathData="M62,59 L69,66 L83,49 L87,53 L69,75 L58,63 Z"/>
+    <path android:fillColor="#FFC857" android:pathData="M20,84 L88,84 Q93,84 93,89 Q93,94 88,94 L20,94 Q15,94 15,89 Q15,84 20,84 Z"/>
 </vector>

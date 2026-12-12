@@ -6,6 +6,11 @@ import android.app.DatePickerDialog
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.aqsati.manager.notifications.ReminderScheduler
 import android.graphics.Bitmap
@@ -88,7 +93,7 @@ class MainActivity : ComponentActivity() {
         val reminderPrefs = getSharedPreferences("aqsati_settings", MODE_PRIVATE)
         ReminderScheduler.schedule(applicationContext, reminderPrefs.getBoolean("installment_reminders", true))
         val database = Room.databaseBuilder(applicationContext, AqsatiDatabase::class.java, "aqsati.db")
-            .addMigrations(AqsatiDatabase.MIGRATION_1_2, AqsatiDatabase.MIGRATION_2_3, AqsatiDatabase.MIGRATION_3_4, AqsatiDatabase.MIGRATION_4_5).build()
+            .addMigrations(AqsatiDatabase.MIGRATION_1_2, AqsatiDatabase.MIGRATION_2_3, AqsatiDatabase.MIGRATION_3_4, AqsatiDatabase.MIGRATION_4_5, AqsatiDatabase.MIGRATION_5_6).build()
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -97,7 +102,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: AqsatiViewModel = viewModel(factory = factory)
             var darkMode by remember { mutableStateOf(reminderPrefs.getBoolean("dark_mode", false)) }
-            var accentColor by remember { mutableIntStateOf(reminderPrefs.getInt("accent_color", 0xFF176B5B.toInt())) }
+            var accentColor by remember { mutableIntStateOf(reminderPrefs.getInt("accent_color", 0xFF2457A6.toInt())) }
             AqsatiTheme(darkMode, accentColor) {
                 AqsatiApp(vm, database, darkMode, accentColor, onAccentColor = { color ->
                     accentColor = color
@@ -142,6 +147,7 @@ private enum class Page(val title: String) {
     RECEIPTS("العقود والإيصالات"),
     BACKUP("النسخ الاحتياطي"),
     NOTIFICATIONS("الإشعارات"),
+    ACTIVITY_LOG("سجل النشاط"),
     PERSONAL_INSTALLMENTS("أقساطي الشخصية"),
     SETTINGS("الإعدادات")
 }
@@ -150,11 +156,20 @@ private enum class Page(val title: String) {
 @Composable
 private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: Boolean, accentColor: Int, onAccentColor: (Int) -> Unit, onDarkMode: (Boolean) -> Unit) {
     val context = LocalContext.current
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    var notificationPermissionGranted by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
+    var notificationPermissionStatus by remember { mutableStateOf(if (notificationPermissionGranted) "الإشعارات مسموح بها على الجهاز." else "الإشعارات غير مسموح بها على الجهاز.") }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationPermissionGranted = granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+        notificationPermissionStatus = if (notificationPermissionGranted) "تم السماح بالإشعارات. يمكنك ضبطها من إعدادات التطبيق." else "لم تسمح بالإشعارات؛ لن يفتح التطبيق صفحة إعداداتها."
+        if (notificationPermissionGranted) context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else {
+            notificationPermissionGranted = NotificationManagerCompat.from(context).areNotificationsEnabled()
+            if (notificationPermissionGranted) { notificationPermissionStatus = "الإشعارات مسموح بها."; context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            else notificationPermissionStatus = "الإشعارات غير مسموح بها. راجع إذن النظام من إعدادات الجهاز."
+        }
     }
     val settingsPrefs = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
     var page by remember { mutableStateOf(Page.HOME) }
@@ -167,6 +182,9 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     var selectedSearchPaymentId by remember { mutableStateOf<Long?>(null) }
     var language by remember { mutableStateOf(settingsPrefs.getString("language", "ar") ?: "ar") }
     var notificationsEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("installment_reminders", true)) }
+    val notificationCategories = listOf("customers", "contracts", "payments", "installments", "expenses", "cash", "personal")
+    val notificationCategoryPrefs = remember { mutableStateMapOf<String, Boolean>().apply { notificationCategories.forEach { put(it, settingsPrefs.getBoolean("notify_$it", true)) } } }
+    val activityLogs by vm.activityLogs.collectAsState()
     var seenCommercialIds by remember { mutableStateOf(settingsPrefs.getStringSet("seen_commercial_installments", emptySet())?.toSet().orEmpty()) }
     val customers by vm.customers.collectAsState()
     val contracts by vm.contracts.collectAsState()
@@ -237,6 +255,20 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
         }
         (paymentRows + contractRows).sortedByDescending { it.first }.take(5)
             .map { "${date(it.first)} • ${it.second} • ${it.third}" }
+    }
+
+    var latestActivityId by remember { mutableLongStateOf(-1L) }
+    LaunchedEffect(activityLogs) {
+        if (activityLogs.isNotEmpty()) {
+            val newest = activityLogs.maxOf { it.id }
+            if (latestActivityId < 0L) latestActivityId = newest
+            else {
+                activityLogs.filter { it.id > latestActivityId }.sortedBy { it.id }.forEach { event ->
+                    if (notificationCategoryPrefs[event.category] != false && NotificationManagerCompat.from(context).areNotificationsEnabled()) postAqsatiActivityNotification(context, event.title, event.details)
+                }
+                latestActivityId = newest
+            }
+        }
     }
 
     fun navigate(target: Page) {
@@ -320,14 +352,15 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                     Page.CONTRACTS -> ContractsPage(vm)
                     Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm)
                     Page.NOTIFICATIONS -> CommercialNotificationsPage(installments, contracts, customers)
-                    Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), Modifier.fillMaxSize())
+                    Page.ACTIVITY_LOG -> ActivityLogPage(activityLogs)
+                    Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), Modifier.fillMaxSize(), notificationPermissionGranted, ::requestNotificationPermission, onActivityLog = vm::recordExternalActivity)
                     Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance,
                         customers, contracts, installments, payments, expenseItems, cashEntries, vm)
                     Page.EXPENSES -> ExpensesPage(vm)
                     Page.REPORTS -> ReportsPage(vm)
                     Page.PROFITS -> ProfitsPage(vm)
                     Page.RECEIPTS -> ReceiptsPage(contracts, customers, installments, payments)
-                    Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, darkMode, accentColor, onAccentColor, onLanguage = { language = it; settingsPrefs.edit().putString("language", it).apply() }, onNotifications = { enabled -> notificationsEnabled = enabled; settingsPrefs.edit().putBoolean("installment_reminders", enabled).apply(); ReminderScheduler.schedule(context.applicationContext, enabled) }, onDarkMode = onDarkMode)
+                    Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, darkMode, accentColor, notificationPermissionGranted, notificationPermissionStatus, notificationCategoryPrefs, onNotificationCategory = { key, enabled -> notificationCategoryPrefs[key] = enabled; settingsPrefs.edit().putBoolean("notify_$key", enabled).apply() }, onRequestNotificationPermission = ::requestNotificationPermission, onAccentColor, onLanguage = { language = it; settingsPrefs.edit().putString("language", it).apply() }, onNotifications = { enabled -> notificationsEnabled = enabled; settingsPrefs.edit().putBoolean("installment_reminders", enabled).apply(); ReminderScheduler.schedule(context.applicationContext, enabled) }, onDarkMode = onDarkMode)
                     else -> EmptySectionPage(title = page.title, modifier = Modifier.fillMaxSize())
                 }
                 }
@@ -452,6 +485,40 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
 }
 
 @Composable
+private fun ActivityLogPage(events: List<com.aqsati.manager.data.ActivityLogEntity>) {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        AqsatiText("سجل نشاط التطبيق", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        AqsatiText("كل الإضافات والتعديلات والتحصيلات والحركات المسجلة تظهر هنا مرتبة من الأحدث.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        if (events.isEmpty()) EmptyState("السجل فارغ حاليًا", "ستظهر هنا الأحداث الجديدة التي تتم داخل التطبيق.")
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            items(events, key = { it.id }) { event ->
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                    Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) { Icon(when(event.category) { "customers" -> Icons.Rounded.Person; "contracts" -> Icons.Rounded.Description; "payments" -> Icons.Rounded.Payments; "expenses" -> Icons.Rounded.ReceiptLong; "cash" -> Icons.Rounded.AccountBalance; "personal" -> Icons.Rounded.ShoppingBag; else -> Icons.Rounded.History }, null, Modifier.padding(10.dp), tint = MaterialTheme.colorScheme.primary) }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            AqsatiText(event.title, fontWeight = FontWeight.Bold)
+                            if (event.details.isNotBlank()) AqsatiText(event.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            AqsatiText("${date(event.createdAt)} • ${SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(event.createdAt))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun postAqsatiActivityNotification(context: android.content.Context, title: String, details: String) {
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+    val channelId = "aqsati_activity_events"
+    val manager = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(channelId, "نشاط تطبيق أقساطي", NotificationManager.IMPORTANCE_DEFAULT))
+    val body = details.ifBlank { "تم تنفيذ إجراء جديد داخل تطبيق أقساطي." }
+    val notification = NotificationCompat.Builder(context, channelId).setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setAutoCancel(true).build()
+    NotificationManagerCompat.from(context).notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
+}
+
 private fun CommercialNotificationsPage(
     installments: List<InstallmentEntity>, contracts: List<ContractEntity>, customers: List<CustomerEntity>
 ) {
@@ -508,7 +575,7 @@ private fun HomeDashboardPage(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(26.dp),
-                color = Color(0xFF176B5B),
+                color = Color(0xFF2457A6),
                 shadowElevation = 3.dp
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -706,13 +773,13 @@ private fun SidebarContent(selected: Page, compact: Boolean, onSelect: (Page) ->
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFE5F2EE)) {
+            Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFE8F0FF)) {
                 Icon(Icons.Rounded.AccountBalanceWallet, null,
-                    Modifier.padding(12.dp).size(27.dp), tint = Color(0xFF176B5B))
+                    Modifier.padding(12.dp).size(27.dp), tint = Color(0xFF2457A6))
             }
             Column {
                 AqsatiText("أقساطي", style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold, color = Color(0xFF176B5B))
+                    fontWeight = FontWeight.ExtraBold, color = Color(0xFF2457A6))
                 AqsatiText("AQSATI MANAGER", style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF8A9692))
             }
@@ -733,7 +800,6 @@ private fun SidebarContent(selected: Page, compact: Boolean, onSelect: (Page) ->
                 SidebarItem(item, selected == item) { onSelect(item) }
             }
             Spacer(Modifier.height(8.dp))
-            HorizontalDivider(color = Color(0xFFEFF2F1))
             SidebarItem(Page.MORE, selected == Page.MORE) { onSelect(Page.MORE) }
             Spacer(Modifier.height(4.dp))
             HorizontalDivider(color = Color(0xFFEFF2F1))
@@ -769,9 +835,9 @@ private fun SidebarItem(page: Page, selected: Boolean, modifier: Modifier = Modi
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         colors = NavigationDrawerItemDefaults.colors(
-            selectedContainerColor = Color(0xFFE6F2EE),
-            selectedIconColor = Color(0xFF176B5B),
-            selectedTextColor = Color(0xFF176B5B),
+            selectedContainerColor = Color(0xFFE8F0FF),
+            selectedIconColor = Color(0xFF2457A6),
+            selectedTextColor = Color(0xFF2457A6),
             unselectedIconColor = Color(0xFF7D8985),
             unselectedTextColor = Color(0xFF34413D)
         )
@@ -782,7 +848,7 @@ private fun SidebarItem(page: Page, selected: Boolean, modifier: Modifier = Modi
 private fun MoreSectionsPage(modifier: Modifier = Modifier, onSelect: (Page) -> Unit) {
     val extraPages = listOf(
         Page.COLLECTIONS, Page.REPORTS,
-        Page.RECEIPTS, Page.BACKUP, Page.NOTIFICATIONS
+        Page.RECEIPTS, Page.BACKUP, Page.NOTIFICATIONS, Page.ACTIVITY_LOG
     )
     Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AqsatiText("أقسام إضافية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -810,10 +876,11 @@ private fun MoreSectionsPage(modifier: Modifier = Modifier, onSelect: (Page) -> 
                                     Page.PROFITS -> Icons.Rounded.TrendingUp
                                     Page.RECEIPTS -> Icons.Rounded.ReceiptLong
                                     Page.BACKUP -> Icons.Rounded.Backup
+                                    Page.ACTIVITY_LOG -> Icons.Rounded.History
                                     else -> Icons.Rounded.Notifications
                                 },
                                 contentDescription = null,
-                                tint = Color(0xFF176B5B)
+                                tint = Color(0xFF2457A6)
                             )
                             AqsatiText(item.title, fontWeight = FontWeight.SemiBold)
                         }
@@ -834,7 +901,7 @@ private fun EmptySectionPage(title: String, modifier: Modifier = Modifier) {
         ) {
             Surface(shape = RoundedCornerShape(26.dp), color = Color.White, shadowElevation = 1.dp) {
                 Icon(Icons.Rounded.Construction, null, Modifier.padding(24.dp).size(42.dp),
-                    tint = Color(0xFF176B5B))
+                    tint = Color(0xFF2457A6))
             }
             AqsatiText(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             AqsatiText("هذا القسم جاهز للتصميم وسيتم إضافة محتواه في المرحلة التالية",
@@ -2436,7 +2503,9 @@ private fun createArabicPdf(lines: List<String>, language: String = "ar"): ByteA
 @Composable
 private fun SettingsPage(
     vm: AqsatiViewModel, language: String, notificationsEnabled: Boolean, darkMode: Boolean,
-    accentColor: Int, onAccentColor: (Int) -> Unit,
+    accentColor: Int, notificationPermissionGranted: Boolean, notificationPermissionStatus: String,
+    notificationCategoryPrefs: Map<String, Boolean>, onNotificationCategory: (String, Boolean) -> Unit,
+    onRequestNotificationPermission: () -> Unit, onAccentColor: (Int) -> Unit,
     onLanguage: (String) -> Unit, onNotifications: (Boolean) -> Unit, onDarkMode: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -2444,6 +2513,8 @@ private fun SettingsPage(
     var page by remember { mutableStateOf("home") }
     var status by remember { mutableStateOf("") }
     var pendingRestore by remember { mutableStateOf<String?>(null) }
+    var askNotificationPermission by remember { mutableStateOf(false) }
+    var notificationPermissionDeclined by remember { mutableStateOf(false) }
     val english = language == "en"
     fun label(ar: String, en: String) = if (english) en else ar
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -2474,7 +2545,7 @@ private fun SettingsPage(
             } else status = label("تعذرت قراءة النسخة الاحتياطية.", "Could not read the backup.")
         }
     }
-    val colors = listOf(0xFF176B5B.toInt(), 0xFF2563EB.toInt(), 0xFF7C3AED.toInt(), 0xFFBE185D.toInt(),
+    val colors = listOf(0xFF2457A6.toInt(), 0xFF2563EB.toInt(), 0xFF7C3AED.toInt(), 0xFFBE185D.toInt(),
         0xFFB45309.toInt(), 0xFF0F766E.toInt(), 0xFF475569.toInt(), 0xFF4D7C0F.toInt())
     BackHandler(enabled = page != "home") { page = "home" }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -2487,6 +2558,7 @@ private fun SettingsPage(
             AqsatiText(when (page) {
                 "language" -> label("لغة التطبيق", "App language")
                 "alerts" -> label("الإشعارات والتنبيهات", "Notifications")
+                "activity" -> label("سجل النشاط", "Activity history")
                 "appearance" -> label("المظهر والألوان", "Appearance & colors")
                 "backup" -> label("النسخ الاحتياطي والاستعادة", "Backup & restore")
                 "privacy" -> label("الأمان والخصوصية", "Security & privacy")
@@ -2498,7 +2570,8 @@ private fun SettingsPage(
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val rows = listOf(
                 Triple("language", label("اللغة", "Language"), label("العربية الفصحى أو اللهجة المصرية أو الإنجليزية", "Standard Arabic, Egyptian Arabic or English")),
-                Triple("alerts", label("الإشعارات والتنبيهات", "Notifications"), label("تذكيرات الأقساط والمتأخرات", "Installment and overdue reminders")),
+                Triple("alerts", label("الإشعارات والتنبيهات", "Notifications"), label("صلاحية الإشعارات والتحكم في كل نوع", "Permission and per-type controls")),
+                Triple("activity", label("سجل النشاط", "Activity history"), label("كل الأحداث والتعديلات داخل التطبيق", "All app events and changes")),
                 Triple("appearance", label("المظهر والألوان", "Appearance & colors"), label("الوضع الليلي ولون الواجهة", "Dark mode and app accent color")),
                 Triple("backup", label("النسخ الاحتياطي والاستعادة", "Backup & restore"), label("حفظ بياناتك أو استعادتها", "Save or restore your data")),
                 Triple("privacy", label("الأمان والخصوصية", "Security & privacy"), label("حماية البيانات والتفضيلات", "Data protection and preferences"))
@@ -2526,15 +2599,25 @@ private fun SettingsPage(
                     }
                 }
             }
+        } else if (page == "activity") {
+            AqsatiText(label("سجل النشاط الكامل موجود في قسم المزيد.", "Full activity history is available under More."), style = MaterialTheme.typography.bodySmall)
         } else if (page == "alerts") {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        AqsatiText(label("تذكيرات الأقساط", "Installment reminders"), fontWeight = FontWeight.SemiBold)
-                        AqsatiText(label("تنبيه دوري بالأقساط المتأخرة والمستحقة خلال 24 ساعة.", "Periodic alerts for overdue installments and those due within 24 hours."),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AqsatiText(label("إذن الإشعارات", "Notification permission"), fontWeight = FontWeight.Bold)
+                    AqsatiText(if (notificationPermissionGranted && !notificationPermissionDeclined) label("مسموح: يمكن للتطبيق إرسال الإشعارات.", "Allowed: app notifications are enabled.") else label("غير مسموح: لن تصلك إشعارات حتى تمنح الإذن.", "Not allowed: notifications are blocked until permission is granted."), color = if (notificationPermissionGranted && !notificationPermissionDeclined) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    AqsatiText(notificationPermissionStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = { askNotificationPermission = true }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.NotificationsActive, null); Spacer(Modifier.width(8.dp)); AqsatiText(label("إدارة سماح الإشعارات", "Manage notification permission")) }
+                    HorizontalDivider()
+                    AqsatiText(label("أنواع إشعارات النشاط التجاري", "Business notification types"), fontWeight = FontWeight.Bold)
+                    listOf("customers" to label("العملاء: إضافة وتعديل وحذف", "Customers: add, edit, delete"), "contracts" to label("المنتجات وعمليات التقسيط", "Products and contracts"), "payments" to label("التحصيلات وسداد الأقساط", "Payments and collections"), "installments" to label("تغيير مواعيد الأقساط", "Installment schedule changes"), "expenses" to label("إضافة المصروفات", "Expenses"), "cash" to label("حركات الصندوق", "Cash movements"), "personal" to label("أحداث أقساطي الشخصية", "Personal installment activity")).forEach { (key, title) ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { AqsatiText(title, fontWeight = FontWeight.Medium); AqsatiText(if (notificationCategoryPrefs[key] != false) label("مفعّل", "On") else label("متوقف", "Off"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Switch(checked = notificationCategoryPrefs[key] != false, onCheckedChange = { onNotificationCategory(key, it) }) }
                     }
-                    Switch(checked = notificationsEnabled, onCheckedChange = onNotifications)
+                    HorizontalDivider()
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { AqsatiText(label("تذكيرات الأقساط المستحقة والمتأخرة", "Due and overdue installment reminders"), fontWeight = FontWeight.SemiBold); AqsatiText(label("تشغيل أو إيقاف التذكيرات الدورية.", "Enable or disable scheduled reminders."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        Switch(checked = notificationsEnabled, onCheckedChange = onNotifications)
+                    }
                 }
             }
         } else if (page == "appearance") {
@@ -2572,6 +2655,7 @@ private fun SettingsPage(
                 label("تفضيلات اللغة والمظهر والتنبيهات محفوظة محلياً.", "Language, appearance and notification preferences are stored locally."))
         }
     }
+    if (askNotificationPermission) AlertDialog(onDismissRequest = { askNotificationPermission = false; notificationPermissionDeclined = true }, title = { AqsatiText(label("السماح بإشعارات أقساطي؟", "Allow Aqsati notifications?")) }, text = { AqsatiText(label("هل تسمح للتطبيق بإرسال إشعارات عند إضافة أو تعديل أو تحصيل أي بيانات؟ عند الموافقة سيطلب أندرويد الإذن، ثم يفتح إعدادات إشعارات التطبيق.", "Allow the app to send notifications for changes and payments? Android will request permission, then open this app's notification settings.")) }, confirmButton = { Button(onClick = { askNotificationPermission = false; notificationPermissionDeclined = false; onRequestNotificationPermission() }) { AqsatiText(label("السماح", "Allow")) } }, dismissButton = { TextButton(onClick = { askNotificationPermission = false; notificationPermissionDeclined = true }) { AqsatiText(label("عدم السماح", "Don't allow")) } })
     pendingRestore?.let { json ->
         AlertDialog(onDismissRequest = { pendingRestore = null },
             title = { AqsatiText(label("تأكيد استعادة البيانات", "Confirm data restore")) },

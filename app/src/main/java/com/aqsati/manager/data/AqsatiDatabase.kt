@@ -8,9 +8,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         CustomerEntity::class, ContractEntity::class, InstallmentEntity::class,
-        PaymentEntity::class, ExpenseEntity::class, CashEntryEntity::class, PersonalSellerEntity::class, PersonalPurchaseEntity::class, PersonalInstallmentEntity::class, PersonalPaymentEntity::class
+        PaymentEntity::class, ExpenseEntity::class, CashEntryEntity::class, PersonalSellerEntity::class, PersonalPurchaseEntity::class, PersonalInstallmentEntity::class, PersonalPaymentEntity::class, ActivityLogEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AqsatiDatabase : RoomDatabase() {
@@ -18,6 +18,13 @@ abstract class AqsatiDatabase : RoomDatabase() {
     abstract fun personalInstallmentsDao(): PersonalInstallmentsDao
 
     companion object {
+        val MIGRATION_5_6 = object : Migration(5,6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS activity_logs (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, category TEXT NOT NULL, title TEXT NOT NULL, details TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_activity_logs_createdAt ON activity_logs(createdAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_activity_logs_category ON activity_logs(category)")
+            }
+        }
         val MIGRATION_4_5 = object : Migration(4,5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS personal_sellers (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,name TEXT NOT NULL,phone TEXT,address TEXT,notes TEXT,photoUri TEXT,createdAt INTEGER NOT NULL)")

@@ -3,6 +3,7 @@ package com.aqsati.manager.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aqsati.manager.data.AqsatiDao
+import com.aqsati.manager.data.ActivityLogEntity
 import com.aqsati.manager.data.BackupManager
 import com.aqsati.manager.data.CashEntryEntity
 import com.aqsati.manager.data.ContractEntity
@@ -19,6 +20,9 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 
 class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerVault) : ViewModel() {
+    val activityLogs = dao.observeActivityLogs().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private suspend fun logActivity(category: String, title: String, details: String = "") { dao.addActivityLog(ActivityLogEntity(category = category, title = title, details = details)); dao.trimActivityLogs() }
+    fun recordExternalActivity(category: String, title: String, details: String = "") { viewModelScope.launch { logActivity(category, title, details) } }
     val customers = dao.observeCustomers().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val customerCount = dao.observeCustomerCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val activeCustomers = dao.observeActiveCustomerCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -59,7 +63,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                     address = address.trim().ifBlank { null }, nationalId = nationalId.trim().ifBlank { null },
                     notes = notes.trim().ifBlank { null }, photoUri = photoUri
                 ))
-            }.onSuccess { onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
+            }.onSuccess { logActivity("customers", "إضافة عميل", "تمت إضافة العميل بنجاح."); onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
         }
     }
 
@@ -70,13 +74,14 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                 dao.updateCustomer(customer.id, customer.fullName.trim(), customer.phone?.trim()?.ifBlank { null },
                     customer.address?.trim()?.ifBlank { null }, customer.nationalId?.trim()?.ifBlank { null },
                     customer.notes?.trim()?.ifBlank { null }, customer.photoUri)
-            }.onSuccess { onResult(Result.success(Unit)) }.onFailure { onResult(Result.failure(it)) }
+            }.onSuccess { logActivity("customers", "تعديل بيانات عميل", "تم حفظ تعديلات بيانات العميل."); onResult(Result.success(Unit)) }.onFailure { onResult(Result.failure(it)) }
         }
     }
 
     fun deleteCustomer(customerId: Long, onResult: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             val deleted = runCatching { dao.deleteCustomerIfNoContracts(customerId) }.getOrDefault(0)
+            if (deleted == 1) logActivity("customers", "حذف عميل", "تم حذف سجل عميل لا توجد له عمليات تقسيط.")
             onResult(deleted == 1)
         }
     }
@@ -167,7 +172,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                     direction = "OUT"
                 ) else null
                 dao.addContractWithSchedule(contract, schedule, downEntry, purchaseCostEntry)
-            }.onSuccess { onResult(Result.success(it)) }
+            }.onSuccess { logActivity("contracts", "إضافة عملية تقسيط", "تم إنشاء عملية تقسيط وجدول الأقساط."); onResult(Result.success(it)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
     }
@@ -225,7 +230,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                     scheduleType = scheduleType,
                     manualInstallmentPiasters = manualInstallmentPiasters
                 )
-            }.onSuccess { onResult(Result.success(it)) }
+            }.onSuccess { logActivity("contracts", "تعديل شروط عملية", "تم تحديث السعر أو المقدم أو جدول الأقساط."); onResult(Result.success(it)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
     }
@@ -237,14 +242,14 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                 check(dao.updateContractDetails(contractId, productName.trim(), notes.trim().ifBlank { null }) == 1) {
                     "تعذر تعديل العملية"
                 }
-            }.onSuccess { onResult(Result.success(Unit)) }.onFailure { onResult(Result.failure(it)) }
+            }.onSuccess { logActivity("contracts", "تعديل بيانات عملية", "تم تحديث اسم المنتج أو الملاحظات."); onResult(Result.success(Unit)) }.onFailure { onResult(Result.failure(it)) }
         }
     }
 
     fun cancelContract(contractId: Long, onResult: (Result<Boolean>) -> Unit = {}) {
         viewModelScope.launch {
             runCatching { dao.cancelContract(contractId) }
-                .onSuccess { onResult(Result.success(it)) }
+                .onSuccess { if (it) logActivity("contracts", "إلغاء عملية تقسيط", "تم إلغاء العملية والأقساط غير المسددة."); onResult(Result.success(it)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
     }
@@ -252,7 +257,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     fun rescheduleRemainingInstallments(contractId: Long, firstDueAt: Long, scheduleType: String, onResult: (Result<Int>) -> Unit = {}) {
         viewModelScope.launch {
             runCatching { dao.rescheduleRemainingInstallments(contractId, firstDueAt, scheduleType) }
-                .onSuccess { onResult(Result.success(it)) }
+                .onSuccess { if (it > 0) logActivity("installments", "إعادة جدولة الأقساط", "تم تعديل " + it + " قسط."); onResult(Result.success(it)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
     }
@@ -260,7 +265,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     fun settleContractEarly(contractId: Long, onResult: (Result<Long>) -> Unit = {}) {
         viewModelScope.launch {
             runCatching { dao.settleContractEarly(contractId) }
-                .onSuccess { onResult(Result.success(it)) }
+                .onSuccess { logActivity("payments", "سداد مبكر", "تم سداد المتبقي من العملية بالكامل."); onResult(Result.success(it)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
     }
@@ -268,16 +273,16 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     fun recordContractPayment(contractId: Long, amountPiasters: Long, selectedInstallmentId: Long? = null, note: String = "", onResult: (Result<String>) -> Unit = {}) {
         viewModelScope.launch {
             runCatching { dao.recordContractPayment(contractId, amountPiasters, selectedInstallmentId, note.trim().ifBlank { null }) }
-                .onSuccess { onResult(Result.success(it)) }
+                .onSuccess { logActivity("payments", "تسجيل تحصيل", "تم تسجيل تحصيل بقيمة " + (amountPiasters / 100.0) + " ج.م."); onResult(Result.success(it)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
     }
     fun recordPayment(installmentId: Long, amountPiasters: Long, note: String = "") {
-        viewModelScope.launch { dao.recordPayment(installmentId, amountPiasters, note.trim().ifBlank { null }) }
+        viewModelScope.launch { dao.recordPayment(installmentId, amountPiasters, note.trim().ifBlank { null }); logActivity("payments", "تسجيل دفعة قسط", "تم تسجيل دفعة بقيمة " + (amountPiasters / 100.0) + " ج.م.") }
     }
 
     fun rescheduleInstallment(installmentId: Long, newDueAt: Long) {
-        viewModelScope.launch { dao.updateInstallmentDueDate(installmentId, newDueAt) }
+        viewModelScope.launch { dao.updateInstallmentDueDate(installmentId, newDueAt); logActivity("installments", "تعديل موعد قسط", "تم تحديث موعد استحقاق أحد الأقساط.") }
     }
 
     fun setOpeningBalance(targetPiasters: Long, onResult: (Result<Unit>) -> Unit = {}) {
@@ -297,7 +302,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                         note = "تعديل رصيد البداية مع الاحتفاظ بسجل التعديلات"
                     ))
                 }
-            }.onSuccess { onResult(Result.success(Unit)) }
+            }.onSuccess { logActivity("cash", "تعديل رصيد الصندوق", "تم تحديث رصيد بداية الصندوق."); onResult(Result.success(Unit)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
     }
@@ -313,6 +318,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                 direction = direction, note = note.trim().ifBlank { null },
                 customerId = customerId, contractId = contractId
             ))
+            logActivity("cash", "إضافة حركة للصندوق", title + " • " + (amountPiasters / 100.0) + " ج.م")
         }
     }
 
@@ -327,11 +333,13 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                 note = note.trim().ifBlank { null }, paidFromCash = paidFromCash,
                 customerId = customerId, contractId = contractId
             ))
+            logActivity("expenses", "إضافة مصروف", title + " • " + (amountPiasters / 100.0) + " ج.م")
         }
     }
     fun markExpensePaidFromCash(expenseId: Long, onResult: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             val updated = runCatching { dao.markExpensePaidFromCash(expenseId) == 1 }.getOrDefault(false)
+            if (updated) logActivity("expenses", "تحديث طريقة دفع مصروف", "تم تسجيل أن المصروف دُفع من الصندوق.")
             onResult(updated)
         }
     }

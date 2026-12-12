@@ -11,6 +11,11 @@ import java.util.UUID
 
 @Dao
 interface AqsatiDao {
+    @Query("SELECT * FROM activity_logs ORDER BY createdAt DESC LIMIT 1000")
+    fun observeActivityLogs(): Flow<List<ActivityLogEntity>>
+    @Insert suspend fun addActivityLog(item: ActivityLogEntity): Long
+    @Query("DELETE FROM activity_logs WHERE id NOT IN (SELECT id FROM activity_logs ORDER BY createdAt DESC LIMIT 1000)") suspend fun trimActivityLogs()
+
     @Query("SELECT * FROM customers ORDER BY fullName COLLATE NOCASE")
     fun observeCustomers(): Flow<List<CustomerEntity>>
 
