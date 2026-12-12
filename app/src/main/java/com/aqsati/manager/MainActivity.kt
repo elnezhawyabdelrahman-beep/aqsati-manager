@@ -70,6 +70,7 @@ import com.aqsati.manager.ui.AqsatiViewModel
 import com.aqsati.manager.ui.CustomerManagementPage
 import com.aqsati.manager.ui.AqsatiText
 import com.aqsati.manager.ui.LocalAppLanguage
+import com.aqsati.manager.ui.localizedAqsatiLabel
 import com.aqsati.manager.security.OwnerVault
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -229,19 +230,19 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
                         navigationIcon = {
                             if (isCompact) {
                                 IconButton(onClick = { drawerOpen = true }) {
-                                    Icon(Icons.Rounded.Menu, contentDescription = "فتح القائمة")
+                                    Icon(Icons.Rounded.Menu, contentDescription = localizedAqsatiLabel("فتح القائمة"))
                                 }
                             }
                         },
                         actions = {
                             IconButton(onClick = { globalSearchQuery = ""; showGlobalSearch = true }) {
-                                Icon(Icons.Rounded.Search, contentDescription = "بحث شامل")
+                                Icon(Icons.Rounded.Search, contentDescription = localizedAqsatiLabel("بحث شامل"))
                             }
                             IconButton(onClick = { navigate(Page.NOTIFICATIONS) }) {
-                                Icon(Icons.Rounded.NotificationsNone, contentDescription = "الإشعارات")
+                                Icon(Icons.Rounded.NotificationsNone, contentDescription = localizedAqsatiLabel("الإشعارات"))
                             }
                             IconButton(onClick = { navigate(Page.SETTINGS) }) {
-                                Icon(Icons.Rounded.Settings, contentDescription = "الإعدادات")
+                                Icon(Icons.Rounded.Settings, contentDescription = localizedAqsatiLabel("الإعدادات"))
                             }
                             Spacer(Modifier.width(6.dp))
                         },
@@ -1078,7 +1079,7 @@ private fun InstallmentsPage(
                                 AqsatiText(item.productName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                                 AqsatiText(customerName, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                             }
-                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "عرض التفاصيل", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Rounded.ChevronLeft, contentDescription = localizedAqsatiLabel("عرض التفاصيل"), tint = MaterialTheme.colorScheme.primary)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             InstallmentSummaryChip("عدد الأقساط", list.size.toString(), Modifier.weight(1f))
@@ -1100,7 +1101,7 @@ private fun InstallmentsPage(
     } else {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { contractId = null; detailRow = null }) { Icon(Icons.Rounded.ArrowForward, contentDescription = "رجوع") }
+                IconButton(onClick = { contractId = null; detailRow = null }) { Icon(Icons.Rounded.ArrowForward, contentDescription = localizedAqsatiLabel("رجوع")) }
                 Column(Modifier.weight(1f)) {
                     AqsatiText("جدول الأقساط", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     AqsatiText(contract.productName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1542,7 +1543,7 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
     }
     Box(Modifier.fillMaxSize()) {
         FloatingActionButton(onClick = { showAdd = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)) {
-            Icon(Icons.Rounded.Add, contentDescription = "إضافة مصروف")
+            Icon(Icons.Rounded.Add, contentDescription = localizedAqsatiLabel("إضافة مصروف"))
         }
     }
     if (showAdd) AddExpenseDialog(customers, activeContracts, onDismiss = { showAdd = false },

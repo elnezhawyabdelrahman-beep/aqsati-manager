@@ -179,13 +179,21 @@ fun translateAqsatiText(value: String, language: String): String {
         "نسبة الزيادة: " to "Increase rate: ", "موعده: " to "Due date: ", "دفعة " to "Payment ",
         "موعد أول قسط: " to "First installment date: ", "إجمالي التقسيط الجديد: " to "New installment total: ",
         "تعذر حفظ العميل: " to "Could not save customer: ", "تعذر تحديث بيانات العميل: " to "Could not update customer: ",
-        "تعذر تسجيل التحصيل: " to "Could not record payment: "
+        "تعذر تسجيل التحصيل: " to "Could not record payment: ", "عميل منذ " to "Customer since ", "مصروف إضافي" to "Additional expense", "منتج" to "Product", "عميل" to "Customer"
     )
     dynamicPrefixes.firstOrNull { value.startsWith(it.first) }?.let { return it.second + value.removePrefix(it.first) }
     Regex("^(\\d+) عميل$").matchEntire(value)?.let { return it.groupValues[1] + " customers" }
-    if (value.contains(" قسط • أول استحقاق: ")) return value.replace(" قسط • أول استحقاق: ", " installments • First due date: ")
+    Regex("^تم دفع (\\d+) من (\\d+) قسط$").matchEntire(value)?.let { return "Paid " + it.groupValues[1] + " of " + it.groupValues[2] + " installments" }
+    Regex("^(\\d+) منتج / عملية$").matchEntire(value)?.let { return it.groupValues[1] + " products / contracts" }
+    Regex("^(\\d+) منتج • (\\d+) مصروف إضافي$").matchEntire(value)?.let { return it.groupValues[1] + " products • " + it.groupValues[2] + " additional expenses" }
+    return value.replace(" • الإيصال المحدد", " • Selected receipt")
+        .replace(" • المدفوع: ", " • Paid: ").replace(" • المتبقي: ", " • Remaining: ")
+        .replace(" • الصادر ", " • Outflow ").replace(" • مصروف إضافي", " • additional expense")
     return value
 }
+
+@Composable
+fun localizedAqsatiLabel(value: String): String = translateAqsatiText(value, LocalAppLanguage.current)
 
 @Composable
 fun AqsatiText(

@@ -379,7 +379,7 @@ private fun AddCustomerProductScreen(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowForward, contentDescription = "رجوع") }
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowForward, contentDescription = localizedAqsatiLabel("رجوع")) }
             Column(Modifier.weight(1f)) {
                 AqsatiText("إضافة عملية تقسيط", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 AqsatiText("للعميل: ${customer.fullName}", style = MaterialTheme.typography.bodySmall,
