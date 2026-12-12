@@ -94,6 +94,8 @@ private fun AqsatiTheme(content: @Composable () -> Unit) {
 private enum class Page(val title: String) {
     HOME("الرئيسية"),
     CUSTOMERS("العملاء"),
+    REGULAR_CUSTOMERS("العملاء المنتظمون"),
+    OVERDUE_CUSTOMERS("العملاء المتأخرون"),
     CONTRACTS("عمليات التقسيط"),
     INSTALLMENTS("الأقساط"),
     CASH("الصندوق"),
@@ -119,6 +121,7 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
     val customers by vm.customers.collectAsState()
     val contracts by vm.contracts.collectAsState()
     val installments by vm.installments.collectAsState()
+    val payments by vm.payments.collectAsState()
     val collected by vm.collected.collectAsState()
     val balances by vm.balances.collectAsState()
     val sales by vm.sales.collectAsState()
@@ -128,6 +131,25 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
     val cashIn by vm.cashIn.collectAsState()
     val cashOut by vm.cashOut.collectAsState()
     val isCompact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+    val dashboardNow = System.currentTimeMillis()
+    val regularCustomerIds = remember(customers, contracts, installments, payments) {
+        customers.filter { customer ->
+            val customerContractIds = contracts.filter { it.customerId == customer.id }.map { it.id }.toSet()
+            val rows = installments.filter { it.contractId in customerContractIds && it.status != "CANCELLED" }
+            val hasPaidOnTime = rows.any { row ->
+                row.paidPiasters >= row.amountPiasters &&
+                    (payments.filter { it.installmentId == row.id }.maxOfOrNull { it.paidAt } ?: Long.MAX_VALUE) <= row.dueAt
+            }
+            val hasOverdue = rows.any { it.paidPiasters < it.amountPiasters && it.dueAt < dashboardNow }
+            hasPaidOnTime && !hasOverdue
+        }.map { it.id }.toSet()
+    }
+    val overdueCustomerIds = remember(contracts, installments) {
+        val overdueContractIds = installments.filter {
+            it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt < dashboardNow
+        }.map { it.contractId }.toSet()
+        contracts.filter { it.id in overdueContractIds }.map { it.customerId }.toSet()
+    }
 
     fun navigate(target: Page) {
         if (page != target) {
@@ -182,12 +204,17 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                     Page.HOME -> HomeDashboardPage(
                         customerCount = customers.size, activeContracts = active, completedContracts = completed,
                         collected = collected, balances = balances, cashBalance = cashIn - cashOut,
+                        regularCustomers = regularCustomerIds.size, overdueCustomers = overdueCustomerIds.size,
+                        onRegularCustomers = { navigate(Page.REGULAR_CUSTOMERS) },
+                        onOverdueCustomers = { navigate(Page.OVERDUE_CUSTOMERS) },
                         onCustomers = { navigate(Page.CUSTOMERS) }, onContracts = { navigate(Page.CONTRACTS) },
                         onInstallments = { navigate(Page.INSTALLMENTS) }, onCash = { navigate(Page.CASH) },
                         modifier = Modifier.fillMaxSize()
                     )
                     Page.MORE -> MoreSectionsPage(modifier = Modifier.fillMaxSize(), onSelect = { navigate(it) })
                     Page.CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize())
+                    Page.REGULAR_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "regular")
+                    Page.OVERDUE_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "overdue")
                     Page.CONTRACTS -> ContractsPage(vm)
                     Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm)
                     Page.CASH -> CashPage(cashIn, cashOut, cashIn - cashOut)
@@ -231,6 +258,8 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
 private fun HomeDashboardPage(
     customerCount: Int, activeContracts: Int, completedContracts: Int,
     collected: Long, balances: Long, cashBalance: Long,
+    regularCustomers: Int, overdueCustomers: Int,
+    onRegularCustomers: () -> Unit, onOverdueCustomers: () -> Unit,
     onCustomers: () -> Unit, onContracts: () -> Unit,
     onInstallments: () -> Unit, onCash: () -> Unit,
     modifier: Modifier = Modifier.fillMaxSize()
@@ -283,6 +312,16 @@ private fun HomeDashboardPage(
             DashboardMetric("المتبقي على العملاء", money(balances), Icons.Rounded.AccountBalance, Modifier.fillMaxWidth())
         }
         item {
+            Text("متابعة العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardStatusAction("عملاء منتظمون", regularCustomers, "ملتزمون بمواعيد السداد",
+                    Color(0xFFE5F3EA), Color(0xFF247A45), onRegularCustomers, Modifier.weight(1f))
+                DashboardStatusAction("عملاء متأخرون", overdueCustomers, "لديهم أقساط متأخرة",
+                    Color(0xFFFCE8E8), Color(0xFFB3261E), onOverdueCustomers, Modifier.weight(1f))
+            }
+        }
+        item {
             Text("الوصول السريع", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -315,6 +354,32 @@ private fun DashboardMetric(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardStatusAction(
+    title: String, count: Int, subtitle: String, background: Color, foreground: Color,
+    onClick: () -> Unit, modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        color = background,
+        tonalElevation = 1.dp
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(title, color = foreground, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+            Text(count.toString(), color = foreground, fontWeight = FontWeight.ExtraBold,
+                style = MaterialTheme.typography.headlineMedium)
+            Text(subtitle, color = foreground, style = MaterialTheme.typography.labelSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                Text("عرض العملاء", color = foreground, fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelMedium)
+                Icon(Icons.Rounded.ChevronLeft, null, tint = foreground)
             }
         }
     }
@@ -915,8 +980,19 @@ private fun InstallmentsPage(
                     val due = (row.amountPiasters - row.paidPiasters).coerceAtLeast(0L)
                     val isPaid = due == 0L
                     val overdue = !isPaid && row.dueAt < now
+                    val partial = !isPaid && row.paidPiasters > 0L
+                    val statusColor = when {
+                        isPaid -> Color(0xFF247A45)
+                        partial -> Color(0xFFB77900)
+                        else -> Color(0xFFB3261E)
+                    }
+                    val statusSurface = when {
+                        isPaid -> Color(0xFFE5F3EA)
+                        partial -> Color(0xFFFFF4D6)
+                        else -> Color(0xFFFCE8E8)
+                    }
                     Surface(Modifier.fillMaxWidth().clickable { detailRow = row },
-                        shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                        shape = RoundedCornerShape(18.dp), color = statusSurface, tonalElevation = 1.dp) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
@@ -928,16 +1004,20 @@ private fun InstallmentsPage(
                                     Text("الاستحقاق: " + date(row.dueAt), style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Text(if (isPaid) "مدفوع" else if (overdue) "متأخر" else if (row.paidPiasters > 0) "جزئي" else "قادم",
-                                    color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    if (isPaid) "مدفوع" else if (partial) "مدفوع جزئياً" else "غير مدفوع",
+                                    color = statusColor,
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 InstallmentSummaryChip("قيمة القسط", money(row.amountPiasters), Modifier.weight(1f))
                                 InstallmentSummaryChip("المدفوع", money(row.paidPiasters), Modifier.weight(1f))
                                 InstallmentSummaryChip("المتبقي", money(due), Modifier.weight(1f))
                             }
-                            if (!isPaid) Button(onClick = { payingRow = row }, modifier = Modifier.fillMaxWidth()) {
+                            if (!isPaid) Button(onClick = { payingRow = row }, modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = statusColor)) {
                                 Icon(Icons.Rounded.Payments, null); Spacer(Modifier.width(6.dp)); Text("تسجيل تحصيل لهذا القسط")
                             } else Text("اضغط لعرض تفاصيل القسط والتحصيلات", style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
