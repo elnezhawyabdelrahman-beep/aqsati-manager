@@ -28,7 +28,7 @@ interface AqsatiDao {
     @Query("SELECT COUNT(DISTINCT customerId) FROM contracts WHERE status = 'ACTIVE'")
     fun observeActiveCustomerCount(): Flow<Int>
 
-    @Query("SELECT COUNT(DISTINCT c.customerId) FROM contracts c INNER JOIN installments i ON i.contractId = c.id WHERE i.paidPiasters < i.amountPiasters AND i.dueAt < :now")
+    @Query("SELECT COUNT(DISTINCT c.customerId) FROM contracts c INNER JOIN installments i ON i.contractId = c.id WHERE c.status = 'ACTIVE' AND i.status != 'CANCELLED' AND i.paidPiasters < i.amountPiasters AND i.dueAt < :now")
     fun observeOverdueCustomerCount(now: Long): Flow<Int>
 
     @Query("SELECT * FROM contracts ORDER BY createdAt DESC")
@@ -52,16 +52,16 @@ interface AqsatiDao {
     @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM payments), 0) + COALESCE((SELECT SUM(downPaymentPiasters) FROM contracts), 0)")
     fun observeCollectedPiasters(): Flow<Long>
 
-    @Query("SELECT COALESCE(SUM(totalInstallmentPiasters), 0) FROM contracts")
+    @Query("SELECT COALESCE(SUM(totalInstallmentPiasters), 0) FROM contracts WHERE status != 'CANCELLED'")
     fun observeInstallmentSalesPiasters(): Flow<Long>
 
     @Query("SELECT COALESCE(SUM(amountPiasters - paidPiasters), 0) FROM installments WHERE status != 'CANCELLED'")
     fun observeContractBalancesPiasters(): Flow<Long>
 
-    @Query("SELECT COALESCE(SUM(paidPiasters), 0) FROM installments")
+    @Query("SELECT COALESCE(SUM(paidPiasters), 0) FROM installments WHERE status != 'CANCELLED'")
     fun observePaidInstallmentsPiasters(): Flow<Long>
 
-    @Query("SELECT COUNT(*) FROM installments WHERE paidPiasters >= amountPiasters")
+    @Query("SELECT COUNT(*) FROM installments WHERE status != 'CANCELLED' AND paidPiasters >= amountPiasters")
     fun observeCompletedInstallmentCount(): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM installments WHERE status != 'CANCELLED' AND paidPiasters < amountPiasters")

@@ -37,11 +37,11 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     val completedContracts = dao.observeCompletedContractCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val expenses = dao.observeExpenses().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val expensesTotal = combine(dao.observeExpensesPiasters(), contracts) { additional, rows ->
-        additional + rows.filter { it.status != "CANCELLED" }.sumOf { purchaseCostPiasters(it) ?: 0L }
+        additional + rows.sumOf { purchaseCostPiasters(it) ?: 0L }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val cashIn = dao.observeCashInPiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val cashOut = combine(dao.observeCashOutPiasters(), contracts) { recorded, rows ->
-        recorded + rows.filter { it.status != "CANCELLED" && it.purchaseCostPaidFromCash }
+        recorded + rows.filter { it.purchaseCostPaidFromCash }
             .sumOf { purchaseCostPiasters(it) ?: 0L }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val openingBalance = dao.observeOpeningBalancePiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -93,7 +93,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         onResult: (Result<Long>) -> Unit = {}
     ) {
         if (productName.isBlank() || cashPricePiasters <= 0L || installmentCount !in 1..120 ||
-            firstDueAt <= 0L || !increasePercent.isFinite() || increasePercent < 0.0 ||
+            firstDueAt <= 0L || scheduleType != "MONTHLY" || !increasePercent.isFinite() || increasePercent < 0.0 ||
             purchaseCostPiasters == null || purchaseCostPiasters <= 0L) {
             onResult(Result.failure(IllegalArgumentException("راجع اسم المنتج والأسعار والنسبة وعدد الأشهر.")))
             return
@@ -185,7 +185,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     ) {
         if (productName.isBlank() || cashPricePiasters <= 0L || !increasePercent.isFinite() || increasePercent < 0.0 ||
             downPaymentPiasters < 0L || installmentCount <= 0 || firstDueAt <= 0L ||
-            scheduleType !in setOf("WEEKLY", "MONTHLY") ||
+            scheduleType != "MONTHLY" ||
             (manualInstallmentPiasters != null && manualInstallmentPiasters <= 0L)) {
             onResult(Result.failure(IllegalArgumentException("راجع السعر والنسبة والمقدم وعدد الأقساط وقيمة القسط.")))
             return
