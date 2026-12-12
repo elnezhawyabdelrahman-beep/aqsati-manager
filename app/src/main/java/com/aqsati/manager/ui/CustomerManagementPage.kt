@@ -131,12 +131,12 @@ fun CustomerManagementPage(vm: AqsatiViewModel, modifier: Modifier = Modifier.fi
                     }
                 }
             }
-        } else if (selected != null) {
-            CustomerProductsPanel(customer = selected, vm = vm, onBack = { selectedId = null },
-                onShowDetails = { detailsId = selected.id }, onAddProduct = { addProductFor = selected })
         } else if (detailsCustomer != null) {
             CustomerDetailPanel(customer = detailsCustomer, vm = vm, onBack = { detailsId = null },
                 onEdit = { editing = detailsCustomer; showForm = true }, onDelete = { deleting = detailsCustomer })
+        } else if (selected != null) {
+            CustomerProductsPanel(customer = selected, vm = vm, onBack = { selectedId = null },
+                onShowDetails = { detailsId = selected.id }, onAddProduct = { addProductFor = selected })
         }
     }
 
