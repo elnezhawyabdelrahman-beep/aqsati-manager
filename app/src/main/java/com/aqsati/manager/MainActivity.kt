@@ -160,6 +160,9 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
     val cashOut by vm.cashOut.collectAsState()
     val openingBalance by vm.openingBalance.collectAsState()
     val cashBalance = (openingBalance ?: 0L) + cashIn - cashOut
+    val todayStart = remember { Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
+    val tomorrowStart = remember(todayStart) { Calendar.getInstance().apply { timeInMillis = todayStart; add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis }
+    val dueTodayCount = installments.count { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt >= todayStart && it.dueAt < tomorrowStart }
     val isCompact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
     val dashboardNow = System.currentTimeMillis()
     val regularCustomerIds = remember(customers, contracts, installments, payments) {
@@ -237,6 +240,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
                     Page.HOME -> HomeDashboardPage(
                         customerCount = customers.size, activeContracts = active, completedContracts = completed,
                         collected = collected, balances = balances, cashBalance = cashBalance,
+                        salesTotal = sales, expensesTotal = expenses, dueTodayCount = dueTodayCount,
                         regularCustomers = regularCustomerIds.size, overdueCustomers = overdueCustomerIds.size,
                         onRegularCustomers = { navigate(Page.REGULAR_CUSTOMERS) },
                         onOverdueCustomers = { navigate(Page.OVERDUE_CUSTOMERS) },
@@ -375,6 +379,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
 private fun HomeDashboardPage(
     customerCount: Int, activeContracts: Int, completedContracts: Int,
     collected: Long, balances: Long, cashBalance: Long,
+    salesTotal: Long, expensesTotal: Long, dueTodayCount: Int,
     regularCustomers: Int, overdueCustomers: Int,
     onRegularCustomers: () -> Unit, onOverdueCustomers: () -> Unit,
     onCustomers: () -> Unit, onContracts: () -> Unit,
@@ -427,6 +432,13 @@ private fun HomeDashboardPage(
             }
             Spacer(Modifier.height(10.dp))
             DashboardMetric("المتبقي على العملاء", money(balances), Icons.Rounded.AccountBalance, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardMetric("قيمة المبيعات", money(salesTotal), Icons.Rounded.TrendingUp, Modifier.weight(1f))
+                DashboardMetric("إجمالي المصروفات", money(expensesTotal), Icons.Rounded.ReceiptLong, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            DashboardMetric("أقساط مستحقة اليوم", dueTodayCount.toString(), Icons.Rounded.Today, Modifier.fillMaxWidth())
         }
         item {
             Text("متابعة العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
