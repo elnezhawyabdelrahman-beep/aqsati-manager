@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
         val reminderPrefs = getSharedPreferences("aqsati_settings", MODE_PRIVATE)
         ReminderScheduler.schedule(applicationContext, reminderPrefs.getBoolean("installment_reminders", true))
         val database = Room.databaseBuilder(applicationContext, AqsatiDatabase::class.java, "aqsati.db")
-            .addMigrations(AqsatiDatabase.MIGRATION_1_2).build()
+            .addMigrations(AqsatiDatabase.MIGRATION_1_2, AqsatiDatabase.MIGRATION_2_3).build()
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -1189,12 +1189,105 @@ private fun AddCashEntryDialog(onDismiss: () -> Unit, onSave: (String, Long, Str
 @Composable
 private fun ExpensesPage(vm: AqsatiViewModel) {
     val items by vm.expenses.collectAsState()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (items.isEmpty()) item { EmptyState("لا توجد مصروفات", "سجل مصروفات النشاط لمتابعة صافي الربح") }
-        items(items, key = { it.id }) { expense ->
-            InfoCard(expense.title, expense.category, money(expense.amountPiasters))
+    var showAdd by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("إدارة المصروفات", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        Text("سجّل المصروف مرة واحدة وحدد هل تم دفعه فعلياً من الصندوق أم لا.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            if (items.isEmpty()) item { EmptyState("لا توجد مصروفات", "ابدأ بإضافة أول مصروف للنشاط") }
+            items(items, key = { it.id }) { expense ->
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(expense.title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            Text(money(expense.amountPiasters), fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary)
+                        }
+                        Text(expense.category, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(shape = RoundedCornerShape(50),
+                                color = if (expense.paidFromCash) Color(0xFFE5F3EA) else Color(0xFFFFF4D6)) {
+                                Text(if (expense.paidFromCash) "مدفوع من الصندوق" else "غير مدفوع من الصندوق",
+                                    Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (expense.paidFromCash) Color(0xFF247A45) else Color(0xFF8A6100))
+                            }
+                        }
+                        expense.note?.takeIf { it.isNotBlank() }?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+        FloatingActionButton(onClick = { showAdd = true },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)) {
+            Icon(Icons.Rounded.Add, contentDescription = "إضافة مصروف")
         }
     }
+    if (showAdd) AddExpenseDialog(
+        onDismiss = { showAdd = false },
+        onSave = { title, amount, category, note, paidFromCash ->
+            vm.addExpense(title, amount, category, note, paidFromCash)
+            showAdd = false
+        }
+    )
+}
+
+@Composable
+private fun AddExpenseDialog(
+    onDismiss: () -> Unit,
+    onSave: (String, Long, String, String, Boolean) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("مصروفات عامة") }
+    var note by remember { mutableStateOf("") }
+    var paidFromCash by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("إضافة مصروف") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("اسم المصروف") }, singleLine = true)
+                OutlinedTextField(amount, { amount = it }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("المبلغ بالجنيه") }, singleLine = true)
+                OutlinedTextField(category, { category = it }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("التصنيف") }, singleLine = true)
+                OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("ملاحظات (اختياري)") }, minLines = 2)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = paidFromCash, onCheckedChange = { paidFromCash = it })
+                    Column(Modifier.weight(1f)) {
+                        Text("تم دفع المصروف من الصندوق")
+                        Text("فعّل الاختيار فقط إذا خرج المبلغ نقداً بالفعل.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(title.trim(), parseMoney(amount), category.trim().ifBlank { "مصروفات عامة" }, note.trim(), paidFromCash) },
+                enabled = title.isNotBlank() && parseMoney(amount) > 0L) { Text("حفظ المصروف") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+    )
 }
 
 @Composable
