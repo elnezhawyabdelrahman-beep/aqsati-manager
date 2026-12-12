@@ -1836,6 +1836,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
     }
     val incomingColor = MaterialTheme.colorScheme.primary
     val outgoingColor = MaterialTheme.colorScheme.tertiary
+    val profitColor = MaterialTheme.colorScheme.secondary
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
@@ -1911,12 +1912,12 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                         for (i in 0 until months.size - 1) {
                             drawLine(incomingColor, point(i, months[i].incoming), point(i + 1, months[i + 1].incoming), strokeWidth = 4.dp.toPx())
                             drawLine(outgoingColor, point(i, months[i].outgoing), point(i + 1, months[i + 1].outgoing), strokeWidth = 4.dp.toPx())
-                            drawLine(MaterialTheme.colorScheme.secondary, point(i, months[i].profit), point(i + 1, months[i + 1].profit), strokeWidth = 4.dp.toPx())
+                            drawLine(profitColor, point(i, months[i].profit), point(i + 1, months[i + 1].profit), strokeWidth = 4.dp.toPx())
                         }
                         months.forEachIndexed { index, month ->
                             drawCircle(incomingColor, radius = 4.dp.toPx(), center = point(index, month.incoming))
                             drawCircle(outgoingColor, radius = 4.dp.toPx(), center = point(index, month.outgoing))
-                            drawCircle(MaterialTheme.colorScheme.secondary, radius = 4.dp.toPx(), center = point(index, month.profit))
+                            drawCircle(profitColor, radius = 4.dp.toPx(), center = point(index, month.profit))
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
