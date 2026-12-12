@@ -183,7 +183,7 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                         onInstallments = { navigate(Page.INSTALLMENTS) }, onCash = { navigate(Page.CASH) }
                     )
                     Page.MORE -> MoreSectionsPage(modifier = Modifier.fillMaxSize().padding(innerPadding), onSelect = { navigate(it) })
-                    Page.CUSTOMERS -> CustomerManagementPage(vm)
+                    Page.CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize().padding(innerPadding))
                     Page.CONTRACTS -> ContractsPage(vm)
                     Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm)
                     Page.CASH -> CashPage(cashIn, cashOut, cashIn - cashOut)
@@ -1108,52 +1108,6 @@ private fun AddCustomerDialog(onDismiss: () -> Unit, onSave: (String, String, St
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
 }
 
-@Composable
-private fun AddContractDialog(customerName: String, onDismiss: () -> Unit, onSave: (String, Long, Double, Long, Int, Boolean, String?, Long?, Long) -> Unit) {
-    var product by remember { mutableStateOf("") }
-    var cashPrice by remember { mutableStateOf("") }
-    var percent by remember { mutableStateOf("0") }
-    var down by remember { mutableStateOf("0") }
-    var count by remember { mutableStateOf("6") }
-    var weekly by remember { mutableStateOf(false) }
-    var photoUri by remember { mutableStateOf<String?>(null) }
-    var purchaseCost by remember { mutableStateOf("") }
-    var firstDueAt by remember { mutableLongStateOf(System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000) }
-    val context = LocalContext.current
-    val price = parseMoney(cashPrice)
-    val increase = percent.toDoubleOrNull() ?: 0.0
-    val downPiasters = parseMoney(down)
-    val total = (price * (1.0 + increase / 100.0)).toLong()
-    val remaining = (total - downPiasters).coerceAtLeast(0)
-    val number = (count.toIntOrNull() ?: 1).coerceAtLeast(1)
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("عملية تقسيط جديدة") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("العميل: $customerName", fontWeight = FontWeight.SemiBold)
-            OutlinedTextField(product, { product = it }, label = { Text("اسم المنتج *") }, singleLine = true)
-            OutlinedTextField(cashPrice, { cashPrice = it }, label = { Text("سعر البيع النقدي بالجنيه") }, singleLine = true)
-            OutlinedTextField(percent, { percent = it }, label = { Text("نسبة الزيادة %") }, singleLine = true)
-            OutlinedTextField(down, { down = it }, label = { Text("المقدم بالجنيه") }, singleLine = true)
-            OutlinedTextField(purchaseCost, { purchaseCost = it }, label = { Text("سعر الشراء الأصلي (سري ومشفّر)") }, singleLine = true)
-            OutlinedTextField(count, { count = it }, label = { Text("عدد الأقساط") }, singleLine = true)
-            OutlinedButton(onClick = {
-                val cal = Calendar.getInstance().apply { timeInMillis = firstDueAt }
-                DatePickerDialog(context, { _, year, month, day ->
-                    firstDueAt = Calendar.getInstance().apply { set(year, month, day, 9, 0, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
-                }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-            }, modifier = Modifier.fillMaxWidth()) { Text("موعد أول قسط: ${date(firstDueAt)}") }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(weekly, { weekly = it }); Text("أقساط أسبوعية (بدون تحديدها = شهرية)")
-            }
-            PhotoPickerRow(photoUri, { photoUri = it })
-            Text("إجمالي التقسيط: ${money(total)}")
-            Text("المتبقي: ${money(remaining)}")
-            Text("قيمة القسط التقريبية: ${money(remaining / number)}")
-        }
-    }, confirmButton = {
-        Button(onClick = { onSave(product, price, increase, downPiasters, number, weekly, photoUri, if (purchaseCost.isBlank()) null else parseMoney(purchaseCost), firstDueAt) },
-            enabled = product.isNotBlank() && price > 0 && increase >= 0 && downPiasters <= total && number > 0) { Text("إنشاء العملية") }
-    }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
-}
 
 @Composable
 private fun PaymentDialog(item: InstallmentEntity, onDismiss: () -> Unit, onSave: (Long, Boolean) -> Unit) {
