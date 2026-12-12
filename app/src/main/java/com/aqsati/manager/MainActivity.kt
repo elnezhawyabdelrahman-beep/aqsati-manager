@@ -272,16 +272,18 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                             }
                         },
                         actions = {
-                            IconButton(onClick = { globalSearchQuery = ""; showGlobalSearch = true }) {
-                                Icon(Icons.Rounded.Search, contentDescription = localizedAqsatiLabel("بحث شامل"))
+                            if (page != Page.PERSONAL_INSTALLMENTS) {
+                                IconButton(onClick = { globalSearchQuery = ""; showGlobalSearch = true }) {
+                                    Icon(Icons.Rounded.Search, contentDescription = localizedAqsatiLabel("بحث شامل"))
+                                }
+                                IconButton(onClick = { navigate(Page.NOTIFICATIONS) }) {
+                                    Icon(Icons.Rounded.NotificationsNone, contentDescription = localizedAqsatiLabel("إشعارات النشاط التجاري"))
+                                }
+                                IconButton(onClick = { navigate(Page.SETTINGS) }) {
+                                    Icon(Icons.Rounded.Settings, contentDescription = localizedAqsatiLabel("إعدادات النشاط التجاري"))
+                                }
+                                Spacer(Modifier.width(6.dp))
                             }
-                            IconButton(onClick = { navigate(Page.NOTIFICATIONS) }) {
-                                Icon(Icons.Rounded.NotificationsNone, contentDescription = localizedAqsatiLabel("الإشعارات"))
-                            }
-                            IconButton(onClick = { navigate(Page.SETTINGS) }) {
-                                Icon(Icons.Rounded.Settings, contentDescription = localizedAqsatiLabel("الإعدادات"))
-                            }
-                            Spacer(Modifier.width(6.dp))
                         },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
                     )
