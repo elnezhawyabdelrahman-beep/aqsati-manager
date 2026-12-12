@@ -226,7 +226,7 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                     Page.CONTRACTS -> ContractsPage(vm)
                     Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm)
                     Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance,
-                        customers, contracts, installments, payments, expenseItems, cashEntries)
+                        customers, contracts, installments, payments, expenseItems, cashEntries, vm)
                     Page.EXPENSES -> ExpensesPage(vm)
                     Page.REPORTS -> ReportsPage(sales, collected, balances, expenses, active, completed)
                     Page.PROFITS -> ProfitsPage(vm)
@@ -1110,7 +1110,7 @@ private fun CashPage(
     onSetOpeningBalance: (Long, (Result<Unit>) -> Unit) -> Unit,
     customers: List<CustomerEntity>, contracts: List<ContractEntity>,
     installments: List<InstallmentEntity>, payments: List<PaymentEntity>,
-    expenses: List<ExpenseEntity>, cashEntries: List<CashEntryEntity>
+    expenses: List<ExpenseEntity>, cashEntries: List<CashEntryEntity>, vm: AqsatiViewModel
 ) {
     var showOpeningDialog by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -1120,7 +1120,7 @@ private fun CashPage(
             payments.filter { it.installmentId in ids }.sumOf { it.amountPiasters }
     }
     fun contractOut(c: ContractEntity): Long =
-        (if (c.purchaseCostPaidFromCash) (c.purchaseCostPiasters ?: 0L) else 0L) +
+        (if (c.purchaseCostPaidFromCash) (vm.purchaseCostPiasters(c) ?: 0L) else 0L) +
         expenses.filter { it.contractId == c.id && it.paidFromCash }.sumOf { it.amountPiasters } +
         cashEntries.filter { it.contractId == c.id && it.direction == "OUT" }.sumOf { it.amountPiasters }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1238,7 +1238,7 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
     val extraExpenses by vm.expenses.collectAsState()
     var showAdd by remember { mutableStateOf(false) }
     val activeContracts = contracts.filter { it.status != "CANCELLED" }
-    val purchaseTotal = activeContracts.sumOf { it.purchaseCostPiasters ?: 0L }
+    val purchaseTotal = activeContracts.sumOf { vm.purchaseCostPiasters(it) ?: 0L }
     val extraTotal = extraExpenses.sumOf { it.amountPiasters }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -1253,7 +1253,7 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
         }
         item { Text("مصروفات المنتجات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(activeContracts, key = { "expense-product-" + it.id }) { c ->
-            val cost = c.purchaseCostPiasters ?: 0L
+            val cost = vm.purchaseCostPiasters(c) ?: 0L
             val extras = extraExpenses.filter { it.contractId == c.id }
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -1273,7 +1273,7 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
             val rows = activeContracts.filter { it.customerId == customer.id }
             val ids = rows.map { it.id }.toSet()
             val extras = extraExpenses.filter { it.customerId == customer.id || it.contractId in ids }
-            val total = rows.sumOf { it.purchaseCostPiasters ?: 0L } + extras.sumOf { it.amountPiasters }
+            val total = rows.sumOf { vm.purchaseCostPiasters(it) ?: 0L } + extras.sumOf { it.amountPiasters }
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(customer.fullName, fontWeight = FontWeight.Bold)

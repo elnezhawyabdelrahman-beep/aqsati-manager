@@ -73,13 +73,13 @@ interface AqsatiDao {
     @Query("SELECT COUNT(*) FROM contracts WHERE status = 'COMPLETED'")
     fun observeCompletedContractCount(): Flow<Int>
 
-    @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM expenses), 0) + COALESCE((SELECT SUM(purchaseCostPiasters) FROM contracts WHERE status != 'CANCELLED'), 0)")
+    @Query("SELECT COALESCE(SUM(amountPiasters), 0) FROM expenses")
     fun observeExpensesPiasters(): Flow<Long>
 
     @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'IN'), 0) + COALESCE((SELECT SUM(amountPiasters) FROM payments), 0)")
     fun observeCashInPiasters(): Flow<Long>
 
-    @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'OUT'), 0) + COALESCE((SELECT SUM(amountPiasters) FROM expenses WHERE paidFromCash = 1), 0) + COALESCE((SELECT SUM(purchaseCostPiasters) FROM contracts WHERE purchaseCostPaidFromCash = 1 AND status != 'CANCELLED'), 0)")
+    @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'OUT'), 0) + COALESCE((SELECT SUM(amountPiasters) FROM expenses WHERE paidFromCash = 1), 0)")
     fun observeCashOutPiasters(): Flow<Long>
 
     @Query("SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'OPENING_ADJUSTMENT'")

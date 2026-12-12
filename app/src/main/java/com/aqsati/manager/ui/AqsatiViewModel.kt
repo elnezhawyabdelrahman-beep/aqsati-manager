@@ -10,6 +10,7 @@ import com.aqsati.manager.data.CustomerEntity
 import com.aqsati.manager.data.ExpenseEntity
 import com.aqsati.manager.data.InstallmentEntity
 import com.aqsati.manager.security.OwnerVault
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -35,9 +36,14 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     val activeContracts = dao.observeActiveContractCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val completedContracts = dao.observeCompletedContractCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val expenses = dao.observeExpenses().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val expensesTotal = dao.observeExpensesPiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+    val expensesTotal = combine(dao.observeExpensesPiasters(), contracts) { additional, rows ->
+        additional + rows.filter { it.status != "CANCELLED" }.sumOf { purchaseCostPiasters(it) ?: 0L }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val cashIn = dao.observeCashInPiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
-    val cashOut = dao.observeCashOutPiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+    val cashOut = combine(dao.observeCashOutPiasters(), contracts) { recorded, rows ->
+        recorded + rows.filter { it.status != "CANCELLED" && it.purchaseCostPaidFromCash }
+            .sumOf { purchaseCostPiasters(it) ?: 0L }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val openingBalance = dao.observeOpeningBalancePiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun observeCustomer(id: Long) = dao.observeCustomer(id)
