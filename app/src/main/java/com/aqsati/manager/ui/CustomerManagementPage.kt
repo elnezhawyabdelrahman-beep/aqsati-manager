@@ -6,9 +6,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -60,6 +62,22 @@ fun CustomerManagementPage(vm: AqsatiViewModel) {
     val selected = customers.firstOrNull { it.id == selectedId }
     val detailsCustomer = customers.firstOrNull { it.id == detailsId }
 
+    BackHandler(enabled = addProductFor != null || selectedId != null || detailsId != null) {
+        when {
+            addProductFor != null -> addProductFor = null
+            selectedId != null -> selectedId = null
+            detailsId != null -> detailsId = null
+        }
+    }
+
+    if (addProductFor != null) {
+        val customer = addProductFor!!
+        AddCustomerProductScreen(customer, vm, onBack = { addProductFor = null }, onSaved = {
+            addProductFor = null
+            selectedId = customer.id
+            message = "تمت إضافة العملية وإنشاء جدول الأقساط بنجاح."
+        })
+    } else {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         if (selected == null && detailsCustomer == null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -120,15 +138,6 @@ fun CustomerManagementPage(vm: AqsatiViewModel) {
         }
     }
 
-    addProductFor?.let { customer ->
-        AddCustomerProductDialog(customer.fullName, onDismiss = { addProductFor = null }) { name, cash, percent, down, count, weekly, cost, firstDue, manualValue ->
-            vm.addContract(customer.id, name, cash, percent, down, count, firstDue,
-                if (weekly) "WEEKLY" else "MONTHLY", cost,
-                installmentAmountPiasters = manualValue)
-            addProductFor = null
-        }
-    }
-
     if (showForm) {
         CustomerFormDialog(
             initial = editing,
@@ -175,6 +184,7 @@ fun CustomerManagementPage(vm: AqsatiViewModel) {
             },
             dismissButton = { if (contracts.isEmpty()) TextButton(onClick = { deleting = null }) { Text("إلغاء") } }
         )
+    }
     }
 }
 
@@ -267,59 +277,173 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
 }
 
 @Composable
-private fun AddCustomerProductDialog(customerName: String, onDismiss: () -> Unit, onSave: (String, Long, Double, Long, Int, Boolean, Long?, Long, Long?) -> Unit) {
+private fun AddCustomerProductScreen(
+    customer: CustomerEntity,
+    vm: AqsatiViewModel,
+    onBack: () -> Unit,
+    onSaved: () -> Unit
+) {
     var product by remember { mutableStateOf("") }
+    var purchaseCost by remember { mutableStateOf("") }
     var cash by remember { mutableStateOf("") }
     var percent by remember { mutableStateOf("0") }
     var down by remember { mutableStateOf("0") }
-    var cost by remember { mutableStateOf("") }
-    var count by remember { mutableStateOf("6") }
-    var manualInstallment by remember { mutableStateOf("") }
-    var weekly by remember { mutableStateOf(false) }
+    var months by remember { mutableStateOf("6") }
     var firstDue by remember { mutableLongStateOf(System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
     val context = LocalContext.current
+
     val cashValue = parseMoneyLocal(cash)
-    val percentValue = percent.toDoubleOrNull() ?: 0.0
-    val total = (cashValue * (1.0 + percentValue / 100.0)).toLong()
+    val costValue = parseMoneyLocal(purchaseCost)
+    val percentValue = percent.replace(',', '.').toBigDecimalOrNull()
+    val total = runCatching {
+        java.math.BigDecimal.valueOf(cashValue)
+            .multiply(java.math.BigDecimal.ONE.add((percentValue ?: java.math.BigDecimal.ZERO)
+                .divide(java.math.BigDecimal("100"), 12, java.math.RoundingMode.HALF_UP)))
+            .setScale(0, java.math.RoundingMode.HALF_UP).longValueExact()
+    }.getOrDefault(0L)
+    val increase = (total - cashValue).coerceAtLeast(0L)
     val downValue = parseMoneyLocal(down)
-    val countValue = count.toIntOrNull() ?: 0
-    val manualValue = if (manualInstallment.isBlank()) null else parseMoneyLocal(manualInstallment)
-    val remaining = (total - downValue).coerceAtLeast(0)
-    val valid = product.isNotBlank() && cashValue > 0 && percentValue >= 0 && downValue in 0..total && countValue > 0 &&
-        (manualValue == null || manualValue > 0 && ((countValue == 1 && manualValue == remaining) || (countValue > 1 && manualValue * (countValue - 1) < remaining)))
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة منتج للعميل") },
-        text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("العميل: " + customerName, fontWeight = FontWeight.SemiBold)
-                OutlinedTextField(product, { product = it }, modifier = Modifier.fillMaxWidth(), label = { Text("اسم المنتج *") }, singleLine = true)
-                OutlinedTextField(cash, { cash = it }, modifier = Modifier.fillMaxWidth(), label = { Text("سعر الكاش بالجنيه *") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(percent, { percent = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نسبة الزيادة %") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(down, { down = it }, modifier = Modifier.fillMaxWidth(), label = { Text("المقدم بالجنيه") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(cost, { cost = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تكلفة الشراء الأصلية (اختياري)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(count, { count = it }, modifier = Modifier.fillMaxWidth(), label = { Text("عدد الأقساط") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(manualInstallment, { manualInstallment = it }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("قيمة القسط (اتركها فارغة للحساب التلقائي)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(weekly, { weekly = it }); Text("سداد أسبوعي (غير ذلك شهري)") }
-                OutlinedButton(onClick = {
-                    val cal = Calendar.getInstance().apply { timeInMillis = firstDue }
-                    DatePickerDialog(context, { _, year, month, day ->
-                        firstDue = Calendar.getInstance().apply { set(year, month, day, 9, 0, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
-                    }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-                }, modifier = Modifier.fillMaxWidth()) { Text("موعد أول قسط: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(firstDue))) }
-                HorizontalDivider()
-                Text("إجمالي التقسيط: " + moneyText(total), fontWeight = FontWeight.Bold)
-                Text("المقدم: " + moneyText(downValue))
-                Text("المتبقي: " + moneyText(remaining))
-                Text("قيمة القسط: " + (manualValue?.let { moneyText(it) } ?: if (countValue > 0) moneyText(remaining / countValue) else "—"))
-                if (manualValue != null && !valid) Text("قيمة القسط المدخلة لا تتوافق مع المبلغ المتبقي وعدد الأقساط.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+    val monthCount = months.toIntOrNull() ?: 0
+    val remaining = (total - downValue).coerceAtLeast(0L)
+    val monthlyBase = if (monthCount > 0) remaining / monthCount else 0L
+    val valid = product.isNotBlank() && costValue > 0L && cashValue > 0L &&
+        percentValue != null && percentValue >= java.math.BigDecimal.ZERO &&
+        downValue in 0..total && monthCount in 1..120 && firstDue > 0L &&
+        total > 0L && remaining > 0L
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowForward, contentDescription = "رجوع") }
+            Column(Modifier.weight(1f)) {
+                Text("إضافة عملية تقسيط", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("للعميل: ${customer.fullName}", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        },
-        confirmButton = { Button(onClick = { onSave(product.trim(), cashValue, percentValue, downValue, countValue, weekly, if (cost.isBlank()) null else parseMoneyLocal(cost), firstDue, manualValue) }, enabled = valid) { Text("حفظ المنتج وإنشاء الأقساط") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                Icon(Icons.Rounded.AddShoppingCart, null, Modifier.padding(11.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("بيانات المنتج", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(product, { product = it; error = "" }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("اسم المنتج") }, placeholder = { Text("مثال: هاتف سامسونج") }, singleLine = true)
+                    OutlinedTextField(purchaseCost, { purchaseCost = it; error = "" }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("السعر الأصلي للمنتج") }, suffix = { Text("ج.م") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Text("يُحفظ السعر الأصلي داخل بياناتك ولا يظهر في مستندات العميل.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("تفاصيل التقسيط", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(cash, { cash = it; error = "" }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("سعر البيع كاش") }, suffix = { Text("ج.م") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(percent, { percent = it; error = "" }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("نسبة الزيادة") }, suffix = { Text("%") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(down, { down = it; error = "" }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("المقدم") }, suffix = { Text("ج.م") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(months, { months = it; error = "" }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("عدد الأشهر") }, suffix = { Text("شهر") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedButton(onClick = {
+                        val cal = Calendar.getInstance().apply { timeInMillis = firstDue }
+                        DatePickerDialog(context, { _, year, month, day ->
+                            firstDue = Calendar.getInstance().apply {
+                                set(year, month, day, 9, 0, 0); set(Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                        }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Rounded.CalendarMonth, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("موعد أول قسط: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(firstDue)))
+                    }
+                }
+            }
+            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("ملخص الحساب", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    SummaryMoneyRow("قيمة الزيادة", increase)
+                    SummaryMoneyRow("إجمالي التقسيط", total, emphasized = true)
+                    SummaryMoneyRow("المتبقي بعد المقدم", remaining)
+                    SummaryMoneyRow("القسط الشهري التقريبي", monthlyBase, emphasized = true)
+                    Text("سيتم توزيع فرق القروش تلقائياً على الأقساط حتى يساوي مجموعها المتبقي بالكامل.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(6.dp))
+        }
+        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
+            Button(
+                onClick = {
+                    if (!valid) {
+                        error = "راجع البيانات: أدخل الأسعار والنسبة والمقدم وعدد الأشهر بشكل صحيح."
+                    } else {
+                        saving = true
+                        error = ""
+                        vm.addContract(
+                            customerId = customer.id,
+                            productName = product.trim(),
+                            cashPricePiasters = cashValue,
+                            increasePercent = percentValue!!.toDouble(),
+                            downPaymentPiasters = downValue,
+                            installmentCount = monthCount,
+                            firstDueAt = firstDue,
+                            scheduleType = "MONTHLY",
+                            purchaseCostPiasters = costValue,
+                            onResult = { result ->
+                                saving = false
+                                result.onSuccess { onSaved() }
+                                    .onFailure { error = it.message ?: "تعذر حفظ العملية. حاول مرة أخرى." }
+                            }
+                        )
+                    }
+                },
+                enabled = valid && !saving,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).height(54.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                if (saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                else {
+                    Icon(Icons.Rounded.CheckCircle, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("حفظ العملية وإنشاء الأقساط")
+                }
+            }
+        }
+    }
 }
 
-private fun parseMoneyLocal(value: String): Long = ((value.trim().replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).toLong()
+@Composable
+private fun SummaryMoneyRow(label: String, amount: Long, emphasized: Boolean = false) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Normal)
+        Text(moneyText(amount), fontWeight = FontWeight.Bold,
+            style = if (emphasized) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium)
+    }
+}
+
+private fun parseMoneyLocal(value: String): Long = runCatching {
+    java.math.BigDecimal(value.trim().replace(',', '.')).movePointRight(2)
+        .setScale(0, java.math.RoundingMode.HALF_UP).longValueExact()
+}.getOrDefault(0L)
 
 @Composable
 private fun CustomerDetailPanel(
