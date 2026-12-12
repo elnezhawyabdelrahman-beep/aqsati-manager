@@ -1933,6 +1933,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
         if (xlsxStatus.isNotBlank()) item { Text(xlsxStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
         item {
             OutlinedButton(onClick = {
+                reportPdfLanguage = reportLanguage
                 reportPdfLines = buildList {
                     add("تقرير أقساطي المالي")
                     add("تاريخ إعداد التقرير: ${date(System.currentTimeMillis())}")
