@@ -40,8 +40,37 @@ import java.util.Calendar
 import java.util.Locale
 
 @Composable
-fun CustomerManagementPage(vm: AqsatiViewModel, modifier: Modifier = Modifier.fillMaxSize()) {
+fun CustomerManagementPage(
+    vm: AqsatiViewModel,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    customerFilter: String? = null
+) {
     val customers by vm.customers.collectAsState()
+    val contracts by vm.contracts.collectAsState()
+    val installments by vm.installments.collectAsState()
+    val payments by vm.payments.collectAsState()
+    val now = System.currentTimeMillis()
+    val filteredCustomerIds = remember(customers, contracts, installments, payments, customerFilter) {
+        when (customerFilter) {
+            "overdue" -> {
+                val overdueContractIds = installments.filter {
+                    it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt < now
+                }.map { it.contractId }.toSet()
+                contracts.filter { it.id in overdueContractIds }.map { it.customerId }.toSet()
+            }
+            "regular" -> customers.filter { customer ->
+                val ids = contracts.filter { it.customerId == customer.id }.map { it.id }.toSet()
+                val rows = installments.filter { it.contractId in ids && it.status != "CANCELLED" }
+                val paidOnTime = rows.any { row ->
+                    row.paidPiasters >= row.amountPiasters &&
+                        (payments.filter { it.installmentId == row.id }.maxOfOrNull { it.paidAt } ?: Long.MAX_VALUE) <= row.dueAt
+                }
+                val overdue = rows.any { it.paidPiasters < it.amountPiasters && it.dueAt < now }
+                paidOnTime && !overdue
+            }.map { it.id }.toSet()
+            else -> null
+        }
+    }
     var search by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<Long?>(null) }
     var detailsId by remember { mutableStateOf<Long?>(null) }
@@ -52,9 +81,10 @@ fun CustomerManagementPage(vm: AqsatiViewModel, modifier: Modifier = Modifier.fi
     var message by remember { mutableStateOf("") }
     var newestFirst by remember { mutableStateOf(true) }
 
-    val filtered = remember(customers, search, newestFirst) {
+    val filtered = remember(customers, search, newestFirst, filteredCustomerIds) {
         val q = search.trim().lowercase(Locale.ROOT)
         customers.filter { customer ->
+            (filteredCustomerIds == null || customer.id in filteredCustomerIds) &&
             q.isBlank() || listOfNotNull(customer.fullName, customer.phone, customer.address, customer.nationalId)
                 .any { it.lowercase(Locale.ROOT).contains(q) }
         }.let { list -> if (newestFirst) list.sortedByDescending { it.createdAt } else list.sortedBy { it.fullName.lowercase(Locale.ROOT) } }
@@ -84,8 +114,15 @@ fun CustomerManagementPage(vm: AqsatiViewModel, modifier: Modifier = Modifier.fi
         if (selected == null && detailsCustomer == null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("إدارة العملاء", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("${customers.size} عميل مسجل", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        when (customerFilter) {
+                            "regular" -> "العملاء المنتظمون"
+                            "overdue" -> "العملاء المتأخرون"
+                            else -> "إدارة العملاء"
+                        },
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold
+                    )
+                    Text("${filtered.size} عميل", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Button(onClick = { editing = null; showForm = true }) {
                     Icon(Icons.Rounded.PersonAdd, null)
