@@ -82,6 +82,12 @@ interface AqsatiDao {
     @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'OUT'), 0) + COALESCE((SELECT SUM(amountPiasters) FROM expenses), 0)")
     fun observeCashOutPiasters(): Flow<Long>
 
+    @Query("SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'OPENING_ADJUSTMENT'")
+    fun observeOpeningBalancePiasters(): Flow<Long?>
+
+    @Query("SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'OPENING_ADJUSTMENT'")
+    suspend fun getOpeningBalancePiasters(): Long?
+
     @Query("SELECT * FROM expenses ORDER BY createdAt DESC")
     fun observeExpenses(): Flow<List<ExpenseEntity>>
 
