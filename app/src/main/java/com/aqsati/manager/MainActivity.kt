@@ -180,7 +180,8 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                         customerCount = customers.size, activeContracts = active, completedContracts = completed,
                         collected = collected, balances = balances, cashBalance = cashIn - cashOut,
                         onCustomers = { navigate(Page.CUSTOMERS) }, onContracts = { navigate(Page.CONTRACTS) },
-                        onInstallments = { navigate(Page.INSTALLMENTS) }, onCash = { navigate(Page.CASH) }
+                        onInstallments = { navigate(Page.INSTALLMENTS) }, onCash = { navigate(Page.CASH) },
+                        modifier = Modifier.fillMaxSize().padding(innerPadding)
                     )
                     Page.MORE -> MoreSectionsPage(modifier = Modifier.fillMaxSize().padding(innerPadding), onSelect = { navigate(it) })
                     Page.CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize().padding(innerPadding))
@@ -227,10 +228,11 @@ private fun HomeDashboardPage(
     customerCount: Int, activeContracts: Int, completedContracts: Int,
     collected: Long, balances: Long, cashBalance: Long,
     onCustomers: () -> Unit, onContracts: () -> Unit,
-    onInstallments: () -> Unit, onCash: () -> Unit
+    onInstallments: () -> Unit, onCash: () -> Unit,
+    modifier: Modifier = Modifier.fillMaxSize()
 ) {
     LazyColumn(
-        Modifier.fillMaxSize(),
+        modifier,
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
