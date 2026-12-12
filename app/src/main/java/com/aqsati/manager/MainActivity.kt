@@ -1576,6 +1576,20 @@ private fun ReportsPage(vm: AqsatiViewModel) {
     val completed by vm.completedContracts.collectAsState()
     var exportStatus by remember { mutableStateOf("") }
     var pendingCsv by remember { mutableStateOf("") }
+    var reportPdfLines by remember { mutableStateOf<List<String>>(emptyList()) }
+    var reportPdfStatus by remember { mutableStateOf("") }
+    val reportPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri != null) scope.launch {
+            val result = runCatching {
+                val bytes = withContext(Dispatchers.IO) { createArabicPdf(reportPdfLines) }
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: error("تعذر فتح ملف PDF.")
+                }
+            }
+            reportPdfStatus = if (result.isSuccess) "تم حفظ التقرير PDF." else "فشل حفظ PDF: ${result.exceptionOrNull()?.message ?: "خطأ"}"
+        }
+    }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) scope.launch {
             val result = runCatching {
@@ -1717,6 +1731,27 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                 Icon(Icons.Rounded.FileDownload, null); Spacer(Modifier.width(8.dp)); Text("تصدير تقرير Excel-compatible (CSV)")
             }
         }
+        item {
+            OutlinedButton(onClick = {
+                reportPdfLines = buildList {
+                    add("تقرير أقساطي المالي")
+                    add("تاريخ إعداد التقرير: ${date(System.currentTimeMillis())}")
+                    add("إجمالي قيمة عمليات التقسيط: ${money(sales)}")
+                    add("إجمالي التحصيلات: ${money(collected)}")
+                    add("الأرصدة المتبقية: ${money(balances)}")
+                    add("إجمالي الداخل النقدي: ${money(cashInTotal)}")
+                    add("إجمالي الخارج النقدي: ${money(cashOutTotal)}")
+                    add("العقود النشطة: $active")
+                    add("العقود المكتملة: $completed")
+                    add("حركة الصندوق الشهرية:")
+                    months.forEach { add("${it.first}: داخل ${money(it.second)} — خارج ${money(it.third)} — صافي ${money(it.second - it.third)}") }
+                }
+                reportPdfLauncher.launch("aqsati-financial-report.pdf")
+            }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); Text("حفظ التقرير PDF")
+            }
+        }
+        if (reportPdfStatus.isNotBlank()) item { Text(reportPdfStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
         if (exportStatus.isNotBlank()) item { Text(exportStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
         item { Text("عدد العملاء والمنتجات والتفاصيل يظهر من الأقسام المختصة، ولا تُستخدم بيانات تجريبية في هذا التقرير.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
