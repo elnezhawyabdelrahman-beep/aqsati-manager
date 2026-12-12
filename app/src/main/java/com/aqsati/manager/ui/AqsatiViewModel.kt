@@ -312,6 +312,13 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
             ))
         }
     }
+    fun markExpensePaidFromCash(expenseId: Long, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val updated = runCatching { dao.markExpensePaidFromCash(expenseId) == 1 }.getOrDefault(false)
+            onResult(updated)
+        }
+    }
+
     suspend fun exportBackupJson(): String = BackupManager(dao).exportJson()
 
     suspend fun restoreBackupJson(json: String) {
