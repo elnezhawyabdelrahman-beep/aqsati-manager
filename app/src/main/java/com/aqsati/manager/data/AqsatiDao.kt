@@ -109,6 +109,9 @@ interface AqsatiDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun addExpense(expense: ExpenseEntity): Long
 
+    @Query("UPDATE expenses SET paidFromCash = 1 WHERE id = :expenseId AND paidFromCash = 0")
+    suspend fun markExpensePaidFromCash(expenseId: Long): Int
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun addCashEntry(entry: CashEntryEntity): Long
 
