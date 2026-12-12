@@ -833,6 +833,7 @@ private fun InstallmentsPage(
     val contract = contracts.firstOrNull { it.id == contractId }
     val rows = activeRows.filter { it.contractId == contractId }.sortedBy { it.dueAt }
     val now = System.currentTimeMillis()
+    val context = LocalContext.current
 
     if (contract == null) {
         val grouped = activeRows.groupBy { it.contractId }
@@ -967,7 +968,23 @@ private fun InstallmentsPage(
                 }
             },
             confirmButton = {
-                if (row.paidPiasters < row.amountPiasters) Button(onClick = { detailRow = null; payingRow = row }) { Text("تسجيل تحصيل") }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = {
+                        val calendar = Calendar.getInstance().apply { timeInMillis = row.dueAt }
+                        DatePickerDialog(context, { _, year, month, day ->
+                            val newDate = Calendar.getInstance().apply {
+                                set(year, month, day, 9, 0, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                            vm.rescheduleInstallment(row.id, newDate)
+                            detailRow = null
+                            feedback = "تم تحديث موعد استحقاق القسط."
+                        }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).show()
+                    }) { Text("تعديل الموعد") }
+                    if (row.paidPiasters < row.amountPiasters) {
+                        Button(onClick = { detailRow = null; payingRow = row }) { Text("تسجيل تحصيل") }
+                    }
+                }
             },
             dismissButton = { TextButton(onClick = { detailRow = null }) { Text("إغلاق") } }
         )
