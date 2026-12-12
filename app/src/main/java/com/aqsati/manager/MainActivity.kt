@@ -33,6 +33,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -148,6 +152,8 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
     var showGlobalSearch by remember { mutableStateOf(false) }
     var globalSearchQuery by remember { mutableStateOf("") }
     var selectedSearchCustomerId by remember { mutableStateOf<Long?>(null) }
+    var selectedSearchContractId by remember { mutableStateOf<Long?>(null) }
+    var selectedSearchPaymentId by remember { mutableStateOf<Long?>(null) }
     var language by remember { mutableStateOf(settingsPrefs.getString("language", "ar") ?: "ar") }
     var notificationsEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("installment_reminders", true)) }
     val customers by vm.customers.collectAsState()
@@ -200,7 +206,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
         page = pageHistory.removeAt(pageHistory.lastIndex)
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides if (language == "en") LayoutDirection.Ltr else LayoutDirection.Rtl) {
         val drawerState = rememberDrawerState(DrawerValue.Closed)
         LaunchedEffect(drawerOpen) {
             if (drawerOpen) drawerState.open() else drawerState.close()
@@ -255,7 +261,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
                         modifier = Modifier.fillMaxSize()
                     )
                     Page.MORE -> MoreSectionsPage(modifier = Modifier.fillMaxSize(), onSelect = { navigate(it) })
-                    Page.CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), openCustomerId = selectedSearchCustomerId)
+                    Page.CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), openCustomerId = selectedSearchCustomerId, openContractId = selectedSearchContractId, openPaymentId = selectedSearchPaymentId)
                     Page.REGULAR_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "regular")
                     Page.OVERDUE_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "overdue")
                     Page.CONTRACTS -> ContractsPage(vm)
@@ -346,7 +352,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
                         Text("المنتجات وعمليات التقسيط (" + contractMatches.size + ")", fontWeight = FontWeight.Bold)
                         contractMatches.forEach { contract ->
                             TextButton(
-                                onClick = { selectedSearchCustomerId = contract.customerId; showGlobalSearch = false; navigate(Page.CUSTOMERS) },
+                                onClick = { selectedSearchCustomerId = contract.customerId; selectedSearchContractId = contract.id; selectedSearchPaymentId = null; showGlobalSearch = false; navigate(Page.CUSTOMERS) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(Modifier.fillMaxWidth()) {
@@ -363,6 +369,8 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
                                 onClick = {
                                     val installment = installments.firstOrNull { row -> payments.any { it.id == payment.id && it.installmentId == row.id } }
                                     selectedSearchCustomerId = contracts.firstOrNull { it.id == installment?.contractId }?.customerId
+                                    selectedSearchContractId = installment?.contractId
+                                    selectedSearchPaymentId = payment.id
                                     showGlobalSearch = false
                                     navigate(Page.CUSTOMERS)
                                 },
@@ -1701,6 +1709,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
         if (uri != null) scope.launch {
             val result = runCatching {
                 val bytes = withContext(Dispatchers.IO) { createAqsatiXlsx(xlsxRows) }
+                check(validateAqsatiXlsx(bytes)) { "ملف XLSX الناتج غير مكتمل أو غير صالح بنيوياً." }
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                         ?: error("تعذر فتح ملف Excel.")
@@ -1739,6 +1748,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
         }
     }
     var reportPeriod by remember { mutableStateOf("شهري") }
+    var selectedMonthIndex by remember(reportPeriod) { mutableIntStateOf(-1) }
     val months = remember(payments, cashEntries, expenses, contracts, reportPeriod) {
         val now = Calendar.getInstance()
         val count = when (reportPeriod) { "يومي" -> 7; "أسبوعي" -> 8; "سنوي" -> 5; else -> 6 }
@@ -1832,7 +1842,16 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                         }
                     }
                     val maxValue = (months.maxOfOrNull { maxOf(it.second, it.third) } ?: 0L).coerceAtLeast(1L).toFloat()
-                    Canvas(Modifier.fillMaxWidth().height(190.dp)) {
+                    Canvas(Modifier.fillMaxWidth().height(190.dp).pointerInput(months) {
+                        detectTapGestures { tap ->
+                            val left = 12.dp.toPx()
+                            val right = size.width - 12.dp.toPx()
+                            if (months.isNotEmpty()) {
+                                val fraction = ((tap.x - left) / (right - left).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                selectedMonthIndex = (fraction * (months.size - 1)).toInt().coerceIn(0, months.lastIndex)
+                            }
+                        }
+                    }) {
                         val left = 12.dp.toPx()
                         val right = size.width - 12.dp.toPx()
                         val top = 12.dp.toPx()
@@ -1854,7 +1873,18 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         months.forEach { Text(it.first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
-                    Text("الرسم مبني على التحصيلات وحركات الصندوق والمصروفات المدفوعة فعلياً المسجلة بالتواريخ المحفوظة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (selectedMonthIndex in months.indices) {
+                        val selected = months[selectedMonthIndex]
+                        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("تفاصيل الفترة المحددة: ${selected.first}", fontWeight = FontWeight.Bold)
+                                MoneyLine("الداخل", selected.second)
+                                MoneyLine("الخارج", selected.third)
+                                MoneyLine("صافي الحركة", selected.second - selected.third, true)
+                            }
+                        }
+                    }
+                    Text("اضغط على أي نقطة في الرسم لعرض تفاصيل الفترة. البيانات مبنية على التحصيلات وحركات الصندوق والمصروفات المدفوعة فعلياً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -2118,6 +2148,22 @@ private fun ReceiptsPage(
         }
         if (pdfStatus.isNotBlank()) item { Text(pdfStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
     }
+}
+
+private fun validateAqsatiXlsx(bytes: ByteArray): Boolean {
+    val parts = mutableMapOf<String, String>()
+    ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            if (!entry.isDirectory) parts[entry.name] = zip.readBytes().toString(Charsets.UTF_8)
+            zip.closeEntry()
+        }
+    }
+    val required = listOf("[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/worksheets/sheet1.xml")
+    if (!parts.keys.containsAll(required)) return false
+    return parts["xl/workbook.xml"].orEmpty().contains("<workbook") &&
+        parts["xl/worksheets/sheet1.xml"].orEmpty().contains("<worksheet") &&
+        parts["xl/worksheets/sheet1.xml"].orEmpty().contains("<sheetData")
 }
 
 private fun createAqsatiXlsx(rows: List<List<String>>): ByteArray {

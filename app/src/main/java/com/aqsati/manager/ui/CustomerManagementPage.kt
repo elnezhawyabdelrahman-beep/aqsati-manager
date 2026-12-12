@@ -44,7 +44,9 @@ fun CustomerManagementPage(
     vm: AqsatiViewModel,
     modifier: Modifier = Modifier.fillMaxSize(),
     customerFilter: String? = null,
-    openCustomerId: Long? = null
+    openCustomerId: Long? = null,
+    openContractId: Long? = null,
+    openPaymentId: Long? = null
 ) {
     val customers by vm.customers.collectAsState()
     val contracts by vm.contracts.collectAsState()
@@ -174,7 +176,8 @@ fun CustomerManagementPage(
                 onEdit = { editing = detailsCustomer; showForm = true }, onDelete = { deleting = detailsCustomer })
         } else if (selected != null) {
             CustomerProductsPanel(customer = selected, vm = vm, onBack = { selectedId = null },
-                onShowDetails = { detailsId = selected.id }, onAddProduct = { addProductFor = selected })
+                onShowDetails = { detailsId = selected.id }, onAddProduct = { addProductFor = selected },
+                openContractId = openContractId, openPaymentId = openPaymentId)
         }
     }
 
@@ -245,11 +248,20 @@ private fun CustomerListCard(customer: CustomerEntity, onClick: () -> Unit, onDe
 
 
 @Composable
-private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel, onBack: () -> Unit, onShowDetails: () -> Unit, onAddProduct: () -> Unit) {
+private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel, onBack: () -> Unit, onShowDetails: () -> Unit, onAddProduct: () -> Unit, openContractId: Long? = null, openPaymentId: Long? = null) {
     val contracts by vm.observeCustomerContracts(customer.id).collectAsState(initial = emptyList())
     val payments by vm.payments.collectAsState()
-    var expandedId by remember { mutableStateOf<Long?>(null) }
+    var expandedId by remember(openContractId) { mutableStateOf(openContractId) }
     var paying by remember { mutableStateOf<com.aqsati.manager.data.InstallmentEntity?>(null) }
+    LaunchedEffect(openPaymentId, openContractId, payments) {
+        if (openPaymentId != null && openContractId != null) {
+            val targetPayment = payments.firstOrNull { it.id == openPaymentId }
+            val targetInstallment = targetPayment?.let { payment -> vm.installments.value.firstOrNull { it.id == payment.installmentId } }
+            if (targetInstallment?.contractId == openContractId) {
+                expandedId = openContractId
+            }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowForward, "رجوع") }
@@ -295,8 +307,14 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                         if (installment.paidPiasters < installment.amountPiasters) OutlinedButton(onClick = { paying = installment }) { Text("تحصيل") }
                                     }
                                     payments.filter { it.installmentId == installment.id }.forEach { payment ->
-                                        Text("دفعة " + moneyText(payment.amountPiasters) + " — " + SimpleDateFormat("yyyy/MM/dd • hh:mm a", Locale.getDefault()).format(Date(payment.paidAt)),
-                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                        Surface(
+                                            color = if (payment.id == openPaymentId) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text("دفعة " + moneyText(payment.amountPiasters) + " — " + SimpleDateFormat("yyyy/MM/dd • hh:mm a", Locale.getDefault()).format(Date(payment.paidAt)) + if (payment.id == openPaymentId) " • الإيصال المحدد" else "",
+                                                Modifier.fillMaxWidth().padding(6.dp), style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary, fontWeight = if (payment.id == openPaymentId) FontWeight.Bold else FontWeight.Normal)
+                                        }
                                     }
                                 }
                                 if (index < schedule.lastIndex) HorizontalDivider()
