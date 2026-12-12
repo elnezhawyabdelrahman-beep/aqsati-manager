@@ -150,6 +150,12 @@ private enum class Page(val title: String) {
 @Composable
 private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: Boolean, accentColor: Int, onAccentColor: (Int) -> Unit, onDarkMode: (Boolean) -> Unit) {
     val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
     val settingsPrefs = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
     var page by remember { mutableStateOf(Page.HOME) }
     val pageHistory = remember { mutableStateListOf<Page>() }

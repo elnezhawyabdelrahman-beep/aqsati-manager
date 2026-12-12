@@ -41,7 +41,7 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
  val monthStart=remember{Calendar.getInstance().apply{set(Calendar.DAY_OF_MONTH,1);set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}.timeInMillis}
  val monthEnd=remember(monthStart){Calendar.getInstance().apply{timeInMillis=monthStart;add(Calendar.MONTH,1)}.timeInMillis}
  val monthRows=installments.filter{it.dueAt>=monthStart&&it.dueAt<monthEnd}
- val monthTotal=monthRows.sumOf{it.amountPiasters}
+ val monthTotal=monthRows.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}
  val allRemain=installments.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}
  val allPaid=purchases.sumOf{it.downPaymentPiasters}+payments.sumOf{it.amountPiasters}
  val sellerProducts=purchases.filter{it.sellerId==sid};val productRows=installments.filter{it.purchaseId==pid}.sortedBy{it.dueAt}
@@ -80,7 +80,7 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
    }
    seller!=null->{
     Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick={sid=null}){Icon(Icons.Rounded.ArrowBack,null)};Column(Modifier.weight(1f)){Text(seller.name,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("مشترياتك من هذا البائع",style=MaterialTheme.typography.bodySmall)};IconButton(onClick={sellerInfo=true}){Icon(Icons.Rounded.Info,null)}}
-    val monthly=sellerProducts.sumOf{p->monthRows.filter{it.purchaseId==p.id}.sumOf{it.amountPiasters}}
+    val monthly=sellerProducts.sumOf{p->monthRows.filter{it.purchaseId==p.id}.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}}
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("قسط الشهر",pMoney(monthly),Modifier.weight(1f));PCard("عدد المنتجات",sellerProducts.size.toString(),Modifier.weight(1f))}
     Button(onClick={addProduct=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.Add,null);Text("إضافة منتج")}
     LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)){items(sellerProducts,key={it.id}){p->
@@ -105,7 +105,7 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
      if(filtered.isEmpty())item{PEmpty()}
      items(filtered,key={it.id}){s->
       val ps=purchases.filter{it.sellerId==s.id};val ids=ps.map{it.id}.toSet();val rows=installments.filter{it.purchaseId in ids}
-      val paid=ps.sumOf{it.downPaymentPiasters}+payments.filter{pay->rows.any{it.id==pay.installmentId}}.sumOf{it.amountPiasters};val left=(ps.sumOf{it.totalPiasters}-paid).coerceAtLeast(0);val due=monthRows.filter{it.purchaseId in ids}.sumOf{it.amountPiasters}
+      val paid=ps.sumOf{it.downPaymentPiasters}+payments.filter{pay->rows.any{it.id==pay.installmentId}}.sumOf{it.amountPiasters};val left=(ps.sumOf{it.totalPiasters}-paid).coerceAtLeast(0);val due=monthRows.filter{it.purchaseId in ids}.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}
       Card(Modifier.fillMaxWidth().clickable{sid=s.id},shape=RoundedCornerShape(17.dp)){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
        Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Rounded.Storefront,null,tint=MaterialTheme.colorScheme.primary);Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)){Text(s.name,fontWeight=FontWeight.Bold);Text(s.phone?:"رقم الهاتف غير مسجل",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};TextButton(onClick={sid=s.id;sellerInfo=true}){Text("عرض التفاصيل")}}
        HorizontalDivider();Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){PValue("المنتجات",ps.size.toString(),Modifier.weight(1f));PValue("المتبقي",pMoney(left),Modifier.weight(1f));PValue("قسط الشهر",pMoney(due),Modifier.weight(1f))}
@@ -118,7 +118,7 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
  if(addSeller)PSellerDialog({addSeller=false},::saveSeller)
  if(addProduct)PProductDialog({addProduct=false},::saveProduct)
  if(sellerInfo&&seller!=null)AlertDialog(onDismissRequest={sellerInfo=false},title={Text("تفاصيل البائع")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){Text("الاسم: ${seller.name}");Text("الهاتف: ${seller.phone?:"غير مسجل"}");Text("العنوان: ${seller.address?:"غير مسجل"}");Text("ملاحظات: ${seller.notes?:"لا توجد"}")}},confirmButton={TextButton(onClick={sellerInfo=false}){Text("إغلاق")}})
- if(monthInfo)AlertDialog(onDismissRequest={monthInfo=false},title={Text("أقساط جميع البائعين هذا الشهر")},text={Column(Modifier.heightIn(max=430.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){sellers.forEach{s->val ids=purchases.filter{it.sellerId==s.id}.map{it.id}.toSet();val rows=monthRows.filter{it.purchaseId in ids};if(rows.isNotEmpty()){Text(s.name,fontWeight=FontWeight.Bold);rows.groupBy{it.purchaseId}.forEach{(id,rs)->Text("• ${purchases.firstOrNull{it.id==id}?.productName}: ${pMoney(rs.sumOf{it.amountPiasters})}")};Text("إجمالي البائع: ${pMoney(rows.sumOf{it.amountPiasters})}",color=MaterialTheme.colorScheme.primary);HorizontalDivider()}}}},confirmButton={TextButton(onClick={monthInfo=false}){Text("إغلاق")}})
+ if(monthInfo)AlertDialog(onDismissRequest={monthInfo=false},title={Text("أقساط جميع البائعين هذا الشهر")},text={Column(Modifier.heightIn(max=430.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){sellers.forEach{s->val ids=purchases.filter{it.sellerId==s.id}.map{it.id}.toSet();val rows=monthRows.filter{it.purchaseId in ids && it.paidPiasters<it.amountPiasters};if(rows.isNotEmpty()){Text(s.name,fontWeight=FontWeight.Bold);rows.groupBy{it.purchaseId}.forEach{(id,rs)->Text("• ${purchases.firstOrNull{it.id==id}?.productName}: ${pMoney(rs.sumOf{it.amountPiasters})}")};Text("إجمالي البائع: ${pMoney(rows.sumOf{it.amountPiasters})}",color=MaterialTheme.colorScheme.primary);HorizontalDivider()}}}},confirmButton={TextButton(onClick={monthInfo=false}){Text("إغلاق")}})
  if(payId!=null){val row=installments.firstOrNull{it.id==payId};if(row!=null)PPaymentDialog(row.amountPiasters-row.paidPiasters,{payId=null}){amount,note->
   val id=payId?:return@PPaymentDialog
   scope.launch{runCatching{dao.recordPersonalPayment(id,amount,note)}.onSuccess{val r=dao.getInstallment(id);val p=r?.let{dao.getPurchase(it.purchaseId)};if(p!=null){val next=dao.nextUnpaidInstallment(p.id);if(next!=null)PersonalReminderScheduler.schedule(context,p.id,next.id,next.dueAt,p.reminderDaysBefore,p.reminderHour,p.reminderMinute)};payId=null;msg="تم تسجيل السداد."}.onFailure{msg="تعذر تسجيل السداد: ${it.message}"}}
