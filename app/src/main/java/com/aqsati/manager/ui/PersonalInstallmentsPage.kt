@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -73,13 +74,13 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
  fun saveSeller(n:String,ph:String?,ad:String?,notes:String?,photo:String?){scope.launch{runCatching{dao.addSeller(PersonalSellerEntity(name=n.trim(),phone=ph,address=ad,notes=notes,photoUri=photo))}.onSuccess{addSeller=false;msg="تمت إضافة البائع."}.onFailure{msg="تعذرت الإضافة: ${it.message}"}}}
  fun saveProduct(n:String,tv:String,dv:String,nv:String,first:Long,days:String,hour:String,minute:String){
   val t=pParse(tv);val d=pParse(dv);val count=nv.toIntOrNull();val lead=days.toIntOrNull()?:1;val h=hour.toIntOrNull()?:9;val m=minute.toIntOrNull()?:0
-  if(n.isBlank()||t==null||t<=0||d==null||d>t||count==null||count !in 1..120||first<=0||lead !in 0..30||h !in 0..23||m !in 0..59){msg="راجع اسم المنتج والسعر والمقدم وعدد الأقساط والتاريخ وموعد الإشعار.";return}
+  if(n.isBlank()||t==null||t<=0||d==null||d>t||count==null||count !in 1..120||first<=0||lead !in 0..1||h !in 0..23||m !in 0..59){msg="راجع اسم المنتج والسعر والمقدم وعدد الأقساط والتاريخ وموعد الإشعار.";return}
   val rem=t-d;if(rem<count){msg="المتبقي لا يكفي لعدد الأقساط.";return}
   scope.launch{runCatching{
    val id=dao.addPurchase(PersonalPurchaseEntity(sellerId=sid?:error("البائع غير محدد"),productName=n.trim(),totalPiasters=t,downPaymentPiasters=d,installmentCount=count,firstDueAt=first,reminderDaysBefore=lead,reminderHour=h,reminderMinute=m))
    val cal=Calendar.getInstance().apply{timeInMillis=first};var extra=rem%count;val base=rem/count
    val rows=(0 until count).map{idx->if(idx>0)cal.add(Calendar.MONTH,1);PersonalInstallmentEntity(purchaseId=id,amountPiasters=base+(if(extra>0){extra--;1L}else 0L),dueAt=cal.timeInMillis)}
-   dao.addInstallments(rows);rows.forEach{PersonalReminderScheduler.schedule(context,id,it.id,it.dueAt,lead,h,m)}
+   dao.addInstallments(rows);rows.firstOrNull()?.let{PersonalReminderScheduler.schedule(context,id,it.id,it.dueAt,lead,h,m)}
   }.onSuccess{addProduct=false;msg="تم حفظ المنتج وإنشاء الأقساط وجدولة الإشعارات."}.onFailure{msg="تعذرت إضافة المنتج: ${it.message}"}}
  }
  Column(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -104,10 +105,12 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
      item{Text("جدول الأقساط",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)}
      items(productRows,key={it.id}){row->
       val left=row.amountPiasters-row.paidPiasters;val late=row.dueAt<System.currentTimeMillis()&&left>0
-      val bg=when{left==0L->MaterialTheme.colorScheme.tertiaryContainer;late->MaterialTheme.colorScheme.errorContainer;row.paidPiasters>0->MaterialTheme.colorScheme.secondaryContainer;row.dueAt<System.currentTimeMillis()+86400000L->MaterialTheme.colorScheme.primaryContainer;else->MaterialTheme.colorScheme.surfaceVariant}
-      Card(colors=CardDefaults.cardColors(containerColor=bg),shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-       Row{Text("القسط ${productRows.indexOf(row)+1}",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Text(when{left==0L->"مدفوع";late->"متأخر";row.paidPiasters>0->"مدفوع جزئيًا";row.dueAt<System.currentTimeMillis()+86400000L->"مستحق قريبًا";else->"لم يحن موعده"})}
-       Text("موعده: ${pDate(row.dueAt)}");Text("القيمة: ${pMoney(row.amountPiasters)} • المدفوع: ${pMoney(row.paidPiasters)}");Text("المتبقي: ${pMoney(left)}",fontWeight=FontWeight.SemiBold)
+      val bg=when{left==0L->Color(0xFFE3F5E8);late->Color(0xFFFFE5E5);row.paidPiasters>0->Color(0xFFFFF2CC);else->MaterialTheme.colorScheme.surfaceVariant}
+      Card(colors=CardDefaults.cardColors(containerColor=bg),shape=RoundedCornerShape(18.dp),border=androidx.compose.foundation.BorderStroke(1.dp,when{left==0L->Color(0xFF9DD9AC);late->Color(0xFFF2A0A0);row.paidPiasters>0->Color(0xFFE8C45D);else->MaterialTheme.colorScheme.outlineVariant})){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+       Row(verticalAlignment=Alignment.CenterVertically){Text("القسط ${productRows.indexOf(row)+1}",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Surface(color=when{left==0L->Color(0xFFBFE8C9);late->Color(0xFFFFCACA);row.paidPiasters>0->Color(0xFFFFDF8A);else->MaterialTheme.colorScheme.surfaceVariant},shape=RoundedCornerShape(30.dp)){Text(when{left==0L->"مدفوع";late->"متأخر";row.paidPiasters>0->"مدفوع جزئيًا";row.dueAt<System.currentTimeMillis()+86400000L->"مستحق قريبًا";else->"قادم"},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium,color=Color(0xFF28332D))}}
+       Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Rounded.CalendarMonth,null,tint=MaterialTheme.colorScheme.primary);Text("موعد الاستحقاق: ${pDate(row.dueAt)}",fontWeight=FontWeight.Medium)}
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("قيمة القسط",pMoney(row.amountPiasters),Modifier.weight(1f));PCard("المتبقي",pMoney(left),Modifier.weight(1f))}
+        if(row.paidPiasters>0)PCard("تم سداده",pMoney(row.paidPiasters))
        val paymentHistory=payments.filter{it.installmentId==row.id}.sortedByDescending{it.paidAt}
        if(paymentHistory.isNotEmpty()){
         HorizontalDivider()
@@ -141,16 +144,16 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
     LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)){items(sellerProducts,key={it.id}){p->
      val rows=installments.filter{it.purchaseId==p.id};val pPaid=p.downPaymentPiasters+payments.filter{pay->rows.any{it.id==pay.installmentId}}.sumOf{it.amountPiasters};val left=(p.totalPiasters-pPaid).coerceAtLeast(0)
      val due=rows.filter{it.dueAt>=monthStart&&it.dueAt<monthEnd}.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}
-     Card(Modifier.fillMaxWidth().clickable{pid=p.id},shape=RoundedCornerShape(17.dp)){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+     Card(Modifier.fillMaxWidth().clickable{pid=p.id},shape=RoundedCornerShape(18.dp),border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
       Row(verticalAlignment=Alignment.CenterVertically){Text(p.productName,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TextButton(onClick={pid=p.id}){Text("تفاصيل المنتج")}}
       Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){PValue("الإجمالي",pMoney(p.totalPiasters),Modifier.weight(1f));PValue("المقدم",pMoney(p.downPaymentPiasters),Modifier.weight(1f))}
       Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){PValue("المدفوع",pMoney(pPaid),Modifier.weight(1f));PValue("المتبقي",pMoney(left),Modifier.weight(1f))}
-      Text("قيمة القسط: ${pMoney(rows.firstOrNull()?.amountPiasters?:0)} • قسط الشهر: ${pMoney(due)}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary)
+      HorizontalDivider();Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){PValue("قيمة القسط",pMoney(rows.firstOrNull()?.amountPiasters?:0),Modifier.weight(1f));PValue("المستحق هذا الشهر",pMoney(due),Modifier.weight(1f))}
      }}
     }}
    }
    else->{
-    Text("مشترياتك بالتقسيط من البائعين، مستقلة عن نشاطك التجاري.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant)){Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Icon(Icons.Rounded.ShoppingBag,null,tint=MaterialTheme.colorScheme.primary);Column{Text("إدارة مشترياتك الشخصية",fontWeight=FontWeight.Bold);Text("البائعون والمنتجات والأقساط في مكان واحد، بعيدًا عن نشاطك التجاري.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}}
     Card(Modifier.fillMaxWidth().clickable{monthInfo=true},colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer),shape=RoundedCornerShape(18.dp)){Column(Modifier.padding(16.dp)){Text("إجمالي أقساط جميع البائعين هذا الشهر",fontWeight=FontWeight.SemiBold);Text(pMoney(monthTotal),style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.ExtraBold);Text("اضغط لعرض تفاصيل كل بائع ومنتجاته",style=MaterialTheme.typography.bodySmall)}}
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("إجمالي المدفوع",pMoney(allPaid),Modifier.weight(1f));PCard("إجمالي المتبقي",pMoney(allRemain),Modifier.weight(1f))}
     OutlinedTextField(search,{search=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("ابحث عن بائع")},leadingIcon={Icon(Icons.Rounded.Search,null)})
@@ -175,7 +178,7 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
  if(monthInfo)AlertDialog(onDismissRequest={monthInfo=false},title={Text("أقساط جميع البائعين هذا الشهر")},text={Column(Modifier.heightIn(max=430.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){sellers.forEach{s->val ids=purchases.filter{it.sellerId==s.id}.map{it.id}.toSet();val rows=monthRows.filter{it.purchaseId in ids && it.paidPiasters<it.amountPiasters};if(rows.isNotEmpty()){Text(s.name,fontWeight=FontWeight.Bold);rows.groupBy{it.purchaseId}.forEach{(id,rs)->Text("• ${purchases.firstOrNull{it.id==id}?.productName}: ${pMoney(rs.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)})}")};Text("إجمالي البائع: ${pMoney(rows.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)})}",color=MaterialTheme.colorScheme.primary);HorizontalDivider()}}}},confirmButton={TextButton(onClick={monthInfo=false}){Text("إغلاق")}})
  if(payId!=null){val row=installments.firstOrNull{it.id==payId};if(row!=null)PPaymentDialog(row.amountPiasters-row.paidPiasters,{payId=null}){amount,note->
   val id=payId?:return@PPaymentDialog
-  scope.launch{runCatching{dao.recordPersonalPayment(id,amount,note)}.onSuccess{val r=dao.getInstallment(id);val p=r?.let{dao.getPurchase(it.purchaseId)};if(p!=null){val next=dao.nextUnpaidInstallment(p.id);if(next!=null)PersonalReminderScheduler.schedule(context,p.id,next.id,next.dueAt,p.reminderDaysBefore,p.reminderHour,p.reminderMinute)};payId=null;msg="تم تسجيل السداد."}.onFailure{msg="تعذر تسجيل السداد: ${it.message}"}}
+  scope.launch{runCatching{dao.recordPersonalPayment(id,amount,note)}.onSuccess{val r=dao.getInstallment(id);val p=r?.let{dao.getPurchase(it.purchaseId)};if(p!=null){if(r!=null&&r.paidPiasters>=r.amountPiasters){val next=dao.nextUnpaidInstallment(p.id);if(next!=null)PersonalReminderScheduler.schedule(context,p.id,next.id,next.dueAt,p.reminderDaysBefore,p.reminderHour,p.reminderMinute)}};payId=null;msg="تم تسجيل السداد."}.onFailure{msg="تعذر تسجيل السداد: ${it.message}"}}
  }}
  if(showPersonalSettings) AlertDialog(
   onDismissRequest={showPersonalSettings=false},
@@ -186,7 +189,7 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
     Column(Modifier.weight(1f)){Text("تذكيرات الأقساط الشخصية",fontWeight=FontWeight.SemiBold);Text("تنبيهات قبل الاستحقاق وعند التأخر",style=MaterialTheme.typography.bodySmall)}
     Switch(checked=personalReminders,onCheckedChange={enabled->
      personalReminders=enabled;personalPrefs.edit().putBoolean("reminders_enabled",enabled).apply()
-     if(enabled) purchases.forEach{purchase->installments.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}.forEach{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}}
+     if(enabled) purchases.forEach{purchase->installments.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}.minByOrNull{it.dueAt}?.let{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}}
     })
    }
    HorizontalDivider()
@@ -211,7 +214,7 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
     withContext(Dispatchers.IO){PersonalBackupManager(dao).restoreJson(json)}
     val currentPurchases=withContext(Dispatchers.IO){dao.backupPurchases()}
     val currentRows=withContext(Dispatchers.IO){dao.backupInstallments()}
-    currentPurchases.forEach{purchase->currentRows.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}.forEach{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}}
+    currentPurchases.forEach{purchase->currentRows.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}.minByOrNull{it.dueAt}?.let{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}}
     seenPersonalIds=emptySet();personalPrefs.edit().remove("seen_installment_ids").apply()
    }.onSuccess{msg="تمت استعادة النسخة الشخصية بنجاح وإعادة جدولة التذكيرات."}.onFailure{msg="فشلت استعادة النسخة الشخصية: ${it.message}"}}
   }){Text("استعادة واستبدال")}},
@@ -252,7 +255,7 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
  AlertDialog(onDismissRequest=close,title={Text("إضافة منتج بالتقسيط")},text={Column(Modifier.heightIn(max=550.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
   OutlinedTextField(name,{name=it},label={Text("اسم المنتج *")});OutlinedTextField(total,{total=it},label={Text("السعر الإجمالي بالتقسيط *")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(down,{down=it},label={Text("المقدم")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(count,{count=it},label={Text("عدد الأقساط")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
   OutlinedButton(onClick={val c=Calendar.getInstance().apply{timeInMillis=due};DatePickerDialog(ctx,{_,y,m,d->c.set(y,m,d);due=c.timeInMillis},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show()},modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.CalendarMonth,null);Text("تاريخ أول قسط: ${pDate(due)}")}
-  Text("موعد الإشعار",fontWeight=FontWeight.SemiBold);OutlinedTextField(days,{days=it},label={Text("قبل الاستحقاق بعدد أيام (0 = نفس اليوم)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number));Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){OutlinedTextField(hour,{hour=it},modifier=Modifier.weight(1f),label={Text("الساعة 0-23")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number));OutlinedTextField(minute,{minute=it},modifier=Modifier.weight(1f),label={Text("الدقيقة 0-59")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))}
+  Text("موعد الإشعار",fontWeight=FontWeight.SemiBold);Text("اختار قبل موعد القسط بيوم أو في نفس يوم الاستحقاق.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);OutlinedTextField(days,{days=it},label={Text("0 = نفس اليوم، 1 = قبل الموعد بيوم")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number));Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){OutlinedTextField(hour,{hour=it},modifier=Modifier.weight(1f),label={Text("الساعة 0-23")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number));OutlinedTextField(minute,{minute=it},modifier=Modifier.weight(1f),label={Text("الدقيقة 0-59")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))}
   val t=pParse(total);val d=pParse(down);val n=count.toIntOrNull();if(t!=null&&d!=null&&n!=null&&n>0&&d<=t)Text("المتبقي: ${pMoney(t-d)} • القسط التقريبي: ${pMoney((t-d)/n)}",color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.bodySmall)
  }},confirmButton={TextButton(onClick={save(name,total,down,count,due,days,hour,minute)}){Text("حفظ وإنشاء الأقساط")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
 }

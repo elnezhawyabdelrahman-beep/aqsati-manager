@@ -734,6 +734,9 @@ private fun SidebarContent(selected: Page, compact: Boolean, onSelect: (Page) ->
             }
             Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = Color(0xFFEFF2F1))
+            SidebarItem(Page.PERSONAL_INSTALLMENTS, selected == Page.PERSONAL_INSTALLMENTS) { onSelect(Page.PERSONAL_INSTALLMENTS) }
+            Spacer(Modifier.height(4.dp))
+            HorizontalDivider(color = Color(0xFFEFF2F1))
             SidebarItem(Page.MORE, selected == Page.MORE) { onSelect(Page.MORE) }
         }
         HorizontalDivider(color = Color(0xFFEFF2F1))
@@ -778,7 +781,7 @@ private fun SidebarItem(page: Page, selected: Boolean, modifier: Modifier = Modi
 @Composable
 private fun MoreSectionsPage(modifier: Modifier = Modifier, onSelect: (Page) -> Unit) {
     val extraPages = listOf(
-        Page.PERSONAL_INSTALLMENTS, Page.COLLECTIONS, Page.REPORTS,
+        Page.COLLECTIONS, Page.REPORTS,
         Page.RECEIPTS, Page.BACKUP, Page.NOTIFICATIONS
     )
     Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

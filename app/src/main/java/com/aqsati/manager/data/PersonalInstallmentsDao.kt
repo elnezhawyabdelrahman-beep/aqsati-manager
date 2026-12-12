@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
  @Query("SELECT * FROM personal_payments ORDER BY paidAt DESC") fun observePayments():Flow<List<PersonalPaymentEntity>>
  @Query("SELECT * FROM personal_installments WHERE id=:id LIMIT 1") suspend fun getInstallment(id:Long):PersonalInstallmentEntity?
  @Query("SELECT * FROM personal_installments WHERE id=:id LIMIT 1") suspend fun getInstallmentOnce(id:Long):PersonalInstallmentEntity?
+ @Query("SELECT * FROM personal_installments WHERE purchaseId=:purchaseId ORDER BY dueAt,id") suspend fun installmentsForPurchase(purchaseId:Long):List<PersonalInstallmentEntity>
  @Query("SELECT * FROM personal_purchases WHERE id=:id LIMIT 1") suspend fun getPurchase(id:Long):PersonalPurchaseEntity?
  @Query("SELECT * FROM personal_sellers WHERE id=:id LIMIT 1") suspend fun sellerForPurchase(id:Long):PersonalSellerEntity?
  @Query("SELECT * FROM personal_sellers ORDER BY createdAt") suspend fun backupSellers():List<PersonalSellerEntity>
