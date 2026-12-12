@@ -25,7 +25,7 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
         ) return Result.success()
 
         val database = Room.databaseBuilder(applicationContext, AqsatiDatabase::class.java, "aqsati.db")
-            .addMigrations(AqsatiDatabase.MIGRATION_1_2).build()
+            .addMigrations(AqsatiDatabase.MIGRATION_1_2,AqsatiDatabase.MIGRATION_2_3,AqsatiDatabase.MIGRATION_3_4,AqsatiDatabase.MIGRATION_4_5).build()
         return try {
             val now = System.currentTimeMillis()
             val upcoming = database.aqsatiDao().getUpcomingInstallments(now, now + TimeUnit.DAYS.toMillis(1))

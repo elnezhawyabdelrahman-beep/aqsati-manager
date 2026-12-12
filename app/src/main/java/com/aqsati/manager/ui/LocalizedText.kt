@@ -115,6 +115,7 @@ private val englishUi = mapOf(
     "بيانات تكلفة الشراء الحساسة محفوظة بصورة مشفرة على الجهاز." to "Sensitive purchase-cost data is stored encrypted on this device.",
     "تفضيلات اللغة والمظهر والتنبيهات محفوظة محلياً." to "Language, appearance and notification preferences are stored locally.",
     "تأكيد استعادة البيانات" to "Confirm data restore", "استعادة واستبدال البيانات" to "Restore and replace data",
+    "أقساطي الشخصية" to "Personal installments",
     "إضافة عميل" to "Add customer", "الاسم بالكامل *" to "Full name *", "رقم الهاتف (اختياري)" to "Phone number (optional)",
     "العنوان (اختياري)" to "Address (optional)", "الرقم القومي (اختياري)" to "National ID (optional)", "حفظ" to "Save",
     "طريقة توزيع المبلغ" to "Payment allocation method", "تلقائي: أقدم قسط غير مكتمل أولاً" to "Automatic: oldest unpaid installment first",

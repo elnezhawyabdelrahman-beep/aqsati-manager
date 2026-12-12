@@ -60,6 +60,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
 import com.aqsati.manager.data.AqsatiDatabase
+import com.aqsati.manager.ui.PersonalInstallmentsPage
 import com.aqsati.manager.data.CustomerEntity
 import com.aqsati.manager.data.InstallmentEntity
 import com.aqsati.manager.data.ContractEntity
@@ -87,7 +88,7 @@ class MainActivity : ComponentActivity() {
         val reminderPrefs = getSharedPreferences("aqsati_settings", MODE_PRIVATE)
         ReminderScheduler.schedule(applicationContext, reminderPrefs.getBoolean("installment_reminders", true))
         val database = Room.databaseBuilder(applicationContext, AqsatiDatabase::class.java, "aqsati.db")
-            .addMigrations(AqsatiDatabase.MIGRATION_1_2, AqsatiDatabase.MIGRATION_2_3, AqsatiDatabase.MIGRATION_3_4).build()
+            .addMigrations(AqsatiDatabase.MIGRATION_1_2, AqsatiDatabase.MIGRATION_2_3, AqsatiDatabase.MIGRATION_3_4, AqsatiDatabase.MIGRATION_4_5).build()
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -98,7 +99,7 @@ class MainActivity : ComponentActivity() {
             var darkMode by remember { mutableStateOf(reminderPrefs.getBoolean("dark_mode", false)) }
             var accentColor by remember { mutableIntStateOf(reminderPrefs.getInt("accent_color", 0xFF176B5B.toInt())) }
             AqsatiTheme(darkMode, accentColor) {
-                AqsatiApp(vm, darkMode, accentColor, onAccentColor = { color ->
+                AqsatiApp(vm, database, darkMode, accentColor, onAccentColor = { color ->
                     accentColor = color
                     reminderPrefs.edit().putInt("accent_color", color).apply()
                 }) { enabled ->
@@ -141,12 +142,13 @@ private enum class Page(val title: String) {
     RECEIPTS("العقود والإيصالات"),
     BACKUP("النسخ الاحتياطي"),
     NOTIFICATIONS("الإشعارات"),
+    PERSONAL_INSTALLMENTS("أقساطي الشخصية"),
     SETTINGS("الإعدادات")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, onAccentColor: (Int) -> Unit, onDarkMode: (Boolean) -> Unit) {
+private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: Boolean, accentColor: Int, onAccentColor: (Int) -> Unit, onDarkMode: (Boolean) -> Unit) {
     val context = LocalContext.current
     val settingsPrefs = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
     var page by remember { mutableStateOf(Page.HOME) }
@@ -300,6 +302,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
                     Page.OVERDUE_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "overdue")
                     Page.CONTRACTS -> ContractsPage(vm)
                     Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm)
+                    Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), Modifier.fillMaxSize())
                     Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance,
                         customers, contracts, installments, payments, expenseItems, cashEntries, vm)
                     Page.EXPENSES -> ExpensesPage(vm)
@@ -676,6 +679,7 @@ private fun SidebarItem(page: Page, selected: Boolean, modifier: Modifier = Modi
         Page.INSTALLMENTS -> Icons.Rounded.CalendarMonth
         Page.CASH -> Icons.Rounded.AccountBalance
         Page.MORE -> Icons.Rounded.GridView
+        Page.PERSONAL_INSTALLMENTS -> Icons.Rounded.ShoppingBag
         Page.SETTINGS -> Icons.Rounded.Settings
         else -> Icons.Rounded.Circle
     }
@@ -699,7 +703,7 @@ private fun SidebarItem(page: Page, selected: Boolean, modifier: Modifier = Modi
 @Composable
 private fun MoreSectionsPage(modifier: Modifier = Modifier, onSelect: (Page) -> Unit) {
     val extraPages = listOf(
-        Page.EXPENSES, Page.COLLECTIONS, Page.REPORTS,
+        Page.PERSONAL_INSTALLMENTS, Page.EXPENSES, Page.COLLECTIONS, Page.REPORTS,
         Page.PROFITS, Page.RECEIPTS, Page.BACKUP, Page.NOTIFICATIONS
     )
     Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -721,6 +725,7 @@ private fun MoreSectionsPage(modifier: Modifier = Modifier, onSelect: (Page) -> 
                         ) {
                             Icon(
                                 when (item) {
+                                    Page.PERSONAL_INSTALLMENTS -> Icons.Rounded.ShoppingBag
                                     Page.EXPENSES -> Icons.Rounded.Payments
                                     Page.COLLECTIONS -> Icons.Rounded.PriceCheck
                                     Page.REPORTS -> Icons.Rounded.BarChart

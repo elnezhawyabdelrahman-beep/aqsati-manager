@@ -8,15 +8,33 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         CustomerEntity::class, ContractEntity::class, InstallmentEntity::class,
-        PaymentEntity::class, ExpenseEntity::class, CashEntryEntity::class
+        PaymentEntity::class, ExpenseEntity::class, CashEntryEntity::class, PersonalSellerEntity::class, PersonalPurchaseEntity::class, PersonalInstallmentEntity::class, PersonalPaymentEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AqsatiDatabase : RoomDatabase() {
     abstract fun aqsatiDao(): AqsatiDao
+    abstract fun personalInstallmentsDao(): PersonalInstallmentsDao
 
     companion object {
+        val MIGRATION_4_5 = object : Migration(4,5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS personal_sellers (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,name TEXT NOT NULL,phone TEXT,address TEXT,notes TEXT,photoUri TEXT,createdAt INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_personal_sellers_name ON personal_sellers(name)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_personal_sellers_createdAt ON personal_sellers(createdAt)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS personal_purchases (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,sellerId INTEGER NOT NULL,productName TEXT NOT NULL,totalPiasters INTEGER NOT NULL,downPaymentPiasters INTEGER NOT NULL,installmentCount INTEGER NOT NULL,firstDueAt INTEGER NOT NULL,reminderDaysBefore INTEGER NOT NULL DEFAULT 1,reminderHour INTEGER NOT NULL DEFAULT 9,reminderMinute INTEGER NOT NULL DEFAULT 0,createdAt INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'ACTIVE')")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_personal_purchases_sellerId ON personal_purchases(sellerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_personal_purchases_createdAt ON personal_purchases(createdAt)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS personal_installments (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,purchaseId INTEGER NOT NULL,amountPiasters INTEGER NOT NULL,dueAt INTEGER NOT NULL,paidPiasters INTEGER NOT NULL DEFAULT 0,status TEXT NOT NULL DEFAULT 'UPCOMING')")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_personal_installments_purchaseId ON personal_installments(purchaseId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_personal_installments_dueAt ON personal_installments(dueAt)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS personal_payments (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,installmentId INTEGER NOT NULL,amountPiasters INTEGER NOT NULL,paidAt INTEGER NOT NULL,note TEXT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_personal_payments_installmentId ON personal_payments(installmentId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_personal_payments_paidAt ON personal_payments(paidAt)")
+            }
+        }
+
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE contracts ADD COLUMN purchaseCostPaidFromCash INTEGER NOT NULL DEFAULT 0")
