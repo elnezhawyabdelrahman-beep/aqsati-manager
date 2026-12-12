@@ -1946,13 +1946,14 @@ private fun ReceiptsPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pendingPdf by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+    var documentLanguage by remember { mutableStateOf("ar") }
+    var pendingPdf by remember { mutableStateOf<Triple<String, List<String>, String>?>(null) }
     var pdfStatus by remember { mutableStateOf("") }
     val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         val content = pendingPdf
         if (uri != null && content != null) scope.launch {
             val result = runCatching {
-                val bytes = withContext(Dispatchers.IO) { createArabicPdf(content.second) }
+                val bytes = withContext(Dispatchers.IO) { createArabicPdf(content.second, content.third) }
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                         ?: error("تعذر فتح ملف PDF للحفظ.")
@@ -1963,13 +1964,22 @@ private fun ReceiptsPage(
         pendingPdf = null
     }
     fun exportPdf(fileName: String, lines: List<String>) {
-        pendingPdf = fileName to lines
+        pendingPdf = Triple(fileName, lines, documentLanguage)
         pdfLauncher.launch(fileName)
     }
     val receiptGroups = payments.groupBy { it.receiptNumber ?: "PAY-" + it.id }
         .values.sortedByDescending { rows -> rows.maxOfOrNull { it.paidAt } ?: 0L }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("العقود", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("لغة المستند", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    FilterChip(selected = documentLanguage == "ar", onClick = { documentLanguage = "ar" }, label = { Text("العربية") })
+                    FilterChip(selected = documentLanguage == "en", onClick = { documentLanguage = "en" }, label = { Text("English") })
+                }
+            }
+        }
+        item { Text(if (documentLanguage == "en") "Contracts" else "العقود", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         if (contracts.isEmpty()) item { EmptyState("لا توجد عقود", "العقود ستظهر هنا بعد تسجيل عمليات التقسيط") }
         items(contracts, key = { "contract-pdf-" + it.id }) { contract ->
             val customer = customers.firstOrNull { it.id == contract.customerId }
@@ -1982,7 +1992,24 @@ private fun ReceiptsPage(
                     MoneyLine("المقدم", contract.downPaymentPiasters)
                     Text("${rows.size} قسط • أول استحقاق: ${date(contract.firstDueAt)}", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = {
-                        val lines = buildList {
+                        val lines = if (documentLanguage == "en") buildList {
+                            add("Installment Contract — Aqsati")
+                            add("Contract number: #${contract.id}")
+                            add("Customer: ${customer?.fullName ?: "Unknown"}")
+                            add("Product: ${contract.productName}")
+                            add("Contract date: ${SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date(contract.createdAt))}")
+                            add("Cash sale price: ${docMoney(contract.cashPricePiasters)}")
+                            add("Increase rate: ${contract.increasePercent}%")
+                            add("Down payment: ${docMoney(contract.downPaymentPiasters)}")
+                            add("Total installment price: ${docMoney(contract.totalInstallmentPiasters)}")
+                            add("Status: ${if (contract.status == "CANCELLED") "Cancelled" else if (contract.status == "COMPLETED") "Completed" else "Active"}")
+                            add("Monthly installment schedule:")
+                            rows.forEachIndexed { index, row ->
+                                add("Installment ${index + 1} — Due: ${SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date(row.dueAt))} — Amount: ${docMoney(row.amountPiasters)} — Paid: ${docMoney(row.paidPiasters)} — Remaining: ${docMoney(row.amountPiasters - row.paidPiasters)}")
+                            }
+                            contract.notes?.takeIf { it.isNotBlank() }?.let { add("Notes: $it") }
+                            add("Document issue date: ${SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date(System.currentTimeMillis()))}")
+                        } else buildList {
                             add("عقد تقسيط — أقساطي")
                             add("رقم العقد: #${contract.id}")
                             add("العميل: ${customer?.fullName ?: "غير معروف"}")
@@ -2029,7 +2056,18 @@ private fun ReceiptsPage(
                         Text("القسط #${installment.id}: ${money(payment.amountPiasters)}", style = MaterialTheme.typography.bodySmall)
                     }
                     OutlinedButton(onClick = {
-                        val lines = buildList {
+                        val lines = if (documentLanguage == "en") buildList {
+                            add("Payment Receipt — Aqsati")
+                            add("Receipt number: $receiptNo")
+                            add("Customer: ${customer?.fullName ?: "Unknown"}")
+                            add("Product: ${contract?.productName ?: "Unknown"}")
+                            add("Payment date and time: ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.US).format(Date(group.maxOf { it.paidAt }))}")
+                            add("Total received: ${docMoney(total)}")
+                            linked.forEach { (payment, installment, _) ->
+                                add("Installment #${installment.id} — Paid: ${docMoney(payment.amountPiasters)} — Remaining after payment: ${docMoney(installment.amountPiasters - installment.paidPiasters)}")
+                            }
+                            add("Notes: ${group.mapNotNull { it.note }.distinct().joinToString(" • ")}")
+                        } else buildList {
                             add("إيصال تحصيل — أقساطي")
                             add("رقم الإيصال: $receiptNo")
                             add("العميل: ${customer?.fullName ?: "غير معروف"}")
@@ -2099,7 +2137,7 @@ private fun createAqsatiXlsx(rows: List<List<String>>): ByteArray {
     return output.toByteArray()
 }
 
-private fun createArabicPdf(lines: List<String>): ByteArray {
+private fun createArabicPdf(lines: List<String>, language: String = "ar"): ByteArray {
     val document = PdfDocument()
     val textPaint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.BLACK
@@ -2111,8 +2149,8 @@ private fun createArabicPdf(lines: List<String>): ByteArray {
         val page = document.startPage(pageInfo)
         val text = chunk.joinToString("\n")
         val layout = StaticLayout.Builder.obtain(text, 0, text.length, textPaint, 515)
-            .setAlignment(Layout.Alignment.ALIGN_OPPOSITE)
-            .setTextDirection(TextDirectionHeuristics.RTL)
+            .setAlignment(if (language == "en") Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE)
+            .setTextDirection(if (language == "en") TextDirectionHeuristics.LTR else TextDirectionHeuristics.RTL)
             .setLineSpacing(5f, 1f)
             .build()
         page.canvas.save()
@@ -2331,6 +2369,7 @@ private fun parseMoney(value: String): Long {
     return ((normalized.toDoubleOrNull() ?: 0.0) * 100.0).toLong()
 }
 private fun money(piasters: Long): String = "%,.2f ج.م".format(Locale.US, piasters / 100.0)
+private fun docMoney(piasters: Long): String = String.format(Locale.US, "%.2f EGP", piasters / 100.0)
 private fun date(time: Long): String = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(time))
 
 @Composable
