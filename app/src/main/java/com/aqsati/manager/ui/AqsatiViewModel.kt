@@ -300,10 +300,16 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         }
     }
 
-    fun addExpense(title: String, amountPiasters: Long, category: String, note: String = "") {
+    fun addExpense(
+        title: String, amountPiasters: Long, category: String, note: String = "",
+        paidFromCash: Boolean = false
+    ) {
         if (title.isBlank() || amountPiasters <= 0) return
         viewModelScope.launch {
-            dao.addExpense(ExpenseEntity(title = title.trim(), amountPiasters = amountPiasters, category = category, note = note.trim().ifBlank { null }))
+            dao.addExpense(ExpenseEntity(
+                title = title.trim(), amountPiasters = amountPiasters, category = category,
+                note = note.trim().ifBlank { null }, paidFromCash = paidFromCash
+            ))
         }
     }
     suspend fun exportBackupJson(): String = BackupManager(dao).exportJson()
