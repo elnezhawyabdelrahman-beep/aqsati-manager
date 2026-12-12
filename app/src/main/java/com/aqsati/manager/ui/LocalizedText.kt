@@ -135,28 +135,7 @@ private val englishUi = mapOf(
     "القسط الشهري التقريبي" to "Estimated monthly installment", "حفظ العملية وإنشاء الأقساط" to "Save contract and create installments",
     "تفاصيل العميل" to "Customer details", "تعديل بيانات العميل" to "Edit customer details", "عميل منذ " to "Customer since ",
     "إضافة عميل جديد" to "Add new customer", "ملاحظات إضافية" to "Additional notes", "صورة العميل (اختيارية)" to "Customer photo (optional)",
-    "المعرض" to "Gallery", "الكاميرا" to "Camera", "إزالة" to "Remove", "حفظ العميل" to "Save customer", "حفظ التعديلات" to "Save changes"
-)
-
-fun translateAqsatiText(value: String, language: String): String {
-    if (language != "en") return value
-    englishUi[value]?.let { return it }
-    val dynamicPrefixes = listOf("الهاتف: " to "Phone: ", "العنوان: " to "Address: ", "الرقم القومي: " to "National ID: ",
-        "ملاحظات: " to "Notes: ", "إجمالي التقسيط: " to "Total installment price: ", "المتبقي: " to "Remaining: ",
-        "المقدم: " to "Down payment: ", "القسط " to "Installment ", "الاستحقاق: " to "Due: ", "موعد الاستحقاق: " to "Due date: ",
-        "قيمة القسط: " to "Installment amount: ", "المدفوع: " to "Paid: ", "المحصل: " to "Collected: ", "المبلغ بالجنيه" to "Amount (EGP)")
-    dynamicPrefixes.firstOrNull { value.startsWith(it.first) }?.let { return it.second + value.removePrefix(it.first) }
-    return value
-}
-
-@Composable
-fun AqsatiText(
-    text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, fontSize: TextUnit = TextUnit.Unspecified,
-    fontStyle: FontStyle? = null, fontWeight: FontWeight? = null, fontFamily: FontFamily? = null,
-    letterSpacing: TextUnit = TextUnit.Unspecified, textDecoration: TextDecoration? = null, textAlign: TextAlign? = null,
-    lineHeight: TextUnit = TextUnit.Unspecified, overflow: TextOverflow = TextOverflow.Clip, softWrap: Boolean = true,
-    maxLines: Int = Int.MAX_VALUE, minLines: Int = 1, onTextLayout: (TextLayoutResult) -> Unit = {},
-    style: TextStyle = LocalTextStyle.current,
+    "المعرض" to "Gallery", "الكاميرا" to "Camera", "إزالة" to "Remove", "حفظ العميل" to "Save customer", "حفظ التعديلات" to "Save changes",
     "العملاء (" to "Customers (", "المنتجات وعمليات التقسيط (" to "Products and contracts (", "الإيصالات والتحصيلات (" to "Receipts and payments (", "إيصال " to "Receipt ",
     "هذا القسم جاهز للتصميم وسيتم إضافة محتواه في المرحلة التالية" to "This section is planned; its content will be added in a later update.",
     "الأرباح هنا تقديرية من بيانات التكلفة المسجلة؛ يلزم استكمال مراجعة محاسبية قبل اعتمادها كتقرير نهائي." to "These profits are estimates based on recorded costs; a full accounting review is required before treating them as a final report.",
@@ -183,6 +162,28 @@ fun AqsatiText(
     "سيتم توزيع فرق القروش تلقائياً على الأقساط حتى يساوي مجموعها المتبقي بالكامل." to "Any rounding difference will be distributed automatically so the installments add up exactly to the remaining balance.",
     "أكمل الحقول المطلوبة، وتأكد أن المقدم لا يتجاوز إجمالي التقسيط وأن عدد الأشهر من 1 إلى 120." to "Complete the required fields. The down payment must not exceed the total, and the term must be between 1 and 120 months.",
     "* الاسم فقط هو الحقل الإلزامي. باقي البيانات اختيارية ويمكن استكمالها لاحقاً." to "* Only the name is required. All other details are optional and can be added later.",
+)
+
+fun translateAqsatiText(value: String, language: String): String {
+    if (language != "en") return value
+    englishUi[value]?.let { return it }
+    val dynamicPrefixes = listOf("الهاتف: " to "Phone: ", "العنوان: " to "Address: ", "الرقم القومي: " to "National ID: ",
+        "ملاحظات: " to "Notes: ", "إجمالي التقسيط: " to "Total installment price: ", "المتبقي: " to "Remaining: ",
+        "المقدم: " to "Down payment: ", "القسط " to "Installment ", "الاستحقاق: " to "Due: ", "موعد الاستحقاق: " to "Due date: ",
+        "قيمة القسط: " to "Installment amount: ", "المدفوع: " to "Paid: ", "المحصل: " to "Collected: ", "المبلغ بالجنيه" to "Amount (EGP)")
+    dynamicPrefixes.firstOrNull { value.startsWith(it.first) }?.let { return it.second + value.removePrefix(it.first) }
+    return value
+}
+
+@Composable
+fun AqsatiText(
+    text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, fontSize: TextUnit = TextUnit.Unspecified,
+    fontStyle: FontStyle? = null, fontWeight: FontWeight? = null, fontFamily: FontFamily? = null,
+    letterSpacing: TextUnit = TextUnit.Unspecified, textDecoration: TextDecoration? = null, textAlign: TextAlign? = null,
+    lineHeight: TextUnit = TextUnit.Unspecified, overflow: TextOverflow = TextOverflow.Clip, softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE, minLines: Int = 1, onTextLayout: (TextLayoutResult) -> Unit = {},
+    style: TextStyle = LocalTextStyle.current,
+
 ) {
     val language = LocalAppLanguage.current
     MaterialText(text = translateAqsatiText(text, language), modifier = modifier, color = color, fontSize = fontSize,
