@@ -48,6 +48,10 @@ import androidx.room.Room
 import com.aqsati.manager.data.AqsatiDatabase
 import com.aqsati.manager.data.CustomerEntity
 import com.aqsati.manager.data.InstallmentEntity
+import com.aqsati.manager.data.ContractEntity
+import com.aqsati.manager.data.PaymentEntity
+import com.aqsati.manager.data.ExpenseEntity
+import com.aqsati.manager.data.CashEntryEntity
 import com.aqsati.manager.ui.AqsatiViewModel
 import com.aqsati.manager.ui.CustomerManagementPage
 import com.aqsati.manager.security.OwnerVault
@@ -122,6 +126,8 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
     val contracts by vm.contracts.collectAsState()
     val installments by vm.installments.collectAsState()
     val payments by vm.payments.collectAsState()
+    val cashEntries by vm.cashEntries.collectAsState()
+    val expenseItems by vm.expenses.collectAsState()
     val collected by vm.collected.collectAsState()
     val balances by vm.balances.collectAsState()
     val sales by vm.sales.collectAsState()
@@ -219,9 +225,11 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                     Page.OVERDUE_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "overdue")
                     Page.CONTRACTS -> ContractsPage(vm)
                     Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm)
-                    Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance)
+                    Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance,
+                        customers, contracts, installments, payments, expenseItems, cashEntries)
                     Page.EXPENSES -> ExpensesPage(vm)
-                    Page.REPORTS, Page.PROFITS -> ReportsPage(sales, collected, balances, expenses, active, completed)
+                    Page.REPORTS -> ReportsPage(sales, collected, balances, expenses, active, completed)
+                    Page.PROFITS -> ProfitsPage(vm)
                     Page.RECEIPTS -> ReceiptsPage(contracts, customers)
                     Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, onLanguage = { language = it }, onNotifications = { notificationsEnabled = it })
                     else -> EmptySectionPage(title = page.title, modifier = Modifier.fillMaxSize())
@@ -1099,44 +1107,81 @@ private fun InstallmentSummaryChip(label: String, value: String, modifier: Modif
 @Composable
 private fun CashPage(
     inTotal: Long, outTotal: Long, balance: Long, openingBalance: Long?,
-    onSetOpeningBalance: (Long, (Result<Unit>) -> Unit) -> Unit
+    onSetOpeningBalance: (Long, (Result<Unit>) -> Unit) -> Unit,
+    customers: List<CustomerEntity>, contracts: List<ContractEntity>,
+    installments: List<InstallmentEntity>, payments: List<PaymentEntity>,
+    expenses: List<ExpenseEntity>, cashEntries: List<CashEntryEntity>
 ) {
     var showOpeningDialog by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("رصيد رأس المال الافتتاحي", fontWeight = FontWeight.Bold)
-                Text(openingBalance?.let(::money) ?: "لم يتم تحديده — يمكنك استخدام الصندوق بدونه",
-                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                    color = if (openingBalance == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
-                OutlinedButton(onClick = { showOpeningDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (openingBalance == null) "إضافة رصيد افتتاحي (اختياري)" else "تعديل رصيد البداية")
+    fun contractIn(c: ContractEntity): Long {
+        val ids = installments.filter { it.contractId == c.id }.map { it.id }.toSet()
+        return cashEntries.filter { it.contractId == c.id && it.direction == "IN" }.sumOf { it.amountPiasters } +
+            payments.filter { it.installmentId in ids }.sumOf { it.amountPiasters }
+    }
+    fun contractOut(c: ContractEntity): Long =
+        (if (c.purchaseCostPaidFromCash) (c.purchaseCostPiasters ?: 0L) else 0L) +
+        expenses.filter { it.contractId == c.id && it.paidFromCash }.sumOf { it.amountPiasters } +
+        cashEntries.filter { it.contractId == c.id && it.direction == "OUT" }.sumOf { it.amountPiasters }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("إجمالي الصندوق", fontWeight = FontWeight.Bold)
+                    Text(money(balance), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                    Text("الوارد " + money(inTotal) + " • الصادر " + money(outTotal))
+                    OutlinedButton(onClick = { showOpeningDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (openingBalance == null) "إضافة رصيد افتتاحي اختياري" else "تعديل رصيد البداية")
+                    }
                 }
             }
         }
-        MetricCard("إجمالي النقدية الداخلة", money(inTotal), Modifier.fillMaxWidth())
-        MetricCard("إجمالي النقدية الخارجة", money(outTotal), Modifier.fillMaxWidth())
-        MetricCard("الرصيد المحسوب للصندوق", money(balance), Modifier.fillMaxWidth())
-        if (openingBalance == null) {
-            Text("لم يتم تحديد رصيد افتتاحي؛ الرصيد الظاهر محسوب من الحركات المسجلة فقط، ولا يمثل بالضرورة النقد الموجود فعلياً قبل بدء التسجيل.",
+        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricCard("إجمالي الداخل", money(inTotal), Modifier.weight(1f))
+            MetricCard("إجمالي الخارج", money(outTotal), Modifier.weight(1f))
+        } }
+        item {
+            MetricCard("رصيد البداية", openingBalance?.let(::money) ?: "غير محدد", Modifier.fillMaxWidth())
+            if (openingBalance == null) Text("الرصيد محسوب من الحركات المسجلة فقط، ولا يمثل بالضرورة النقد الموجود قبل بدء التسجيل.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        } else {
-            Text("الرصيد الحالي = رصيد البداية + الوارد المسجل − الصادر المسجل.", style = MaterialTheme.typography.bodySmall)
         }
-        status?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
-    }
-    if (showOpeningDialog) OpeningBalanceDialog(
-        initialValue = openingBalance,
-        onDismiss = { showOpeningDialog = false },
-        onSave = { amount ->
-            onSetOpeningBalance(amount) { result ->
-                status = if (result.isSuccess) "تم حفظ رصيد البداية وتسجيل التعديل في سجل الصندوق."
-                    else "تعذر حفظ الرصيد: ${result.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
-                if (result.isSuccess) showOpeningDialog = false
+        item { Text("صندوق المنتجات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        items(contracts.filter { it.status != "CANCELLED" }, key = { "cash-p-" + it.id }) { c ->
+            val customer = customers.firstOrNull { it.id == c.customerId }
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(c.productName, fontWeight = FontWeight.Bold)
+                    Text(customer?.fullName ?: "عميل غير معروف", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MoneyLine("الداخل", contractIn(c))
+                    MoneyLine("الخارج", contractOut(c))
+                    MoneyLine("صافي حركة المنتج", contractIn(c) - contractOut(c), true)
+                }
             }
         }
-    )
+        item { Text("صندوق العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        items(customers, key = { "cash-c-" + it.id }) { customer ->
+            val rows = contracts.filter { it.customerId == customer.id && it.status != "CANCELLED" }
+            val incoming = rows.sumOf { contractIn(it) } + cashEntries.filter { it.customerId == customer.id && it.contractId == null && it.direction == "IN" }.sumOf { it.amountPiasters }
+            val outgoing = rows.sumOf { contractOut(it) } + expenses.filter { it.customerId == customer.id && it.contractId == null && it.paidFromCash }.sumOf { it.amountPiasters } +
+                cashEntries.filter { it.customerId == customer.id && it.contractId == null && it.direction == "OUT" }.sumOf { it.amountPiasters }
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(customer.fullName, fontWeight = FontWeight.Bold)
+                    Text(rows.size.toString() + " منتج / عملية", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MoneyLine("الداخل", incoming)
+                    MoneyLine("الخارج", outgoing)
+                    MoneyLine("صافي حركة العميل", incoming - outgoing, true)
+                }
+            }
+        }
+    }
+    if (showOpeningDialog) OpeningBalanceDialog(initialValue = openingBalance, onDismiss = { showOpeningDialog = false },
+        onSave = { amount -> onSetOpeningBalance(amount) { result ->
+            status = if (result.isSuccess) "تم حفظ رصيد البداية وتسجيل التعديل في سجل الصندوق."
+                else "تعذر حفظ الرصيد: " + (result.exceptionOrNull()?.message ?: "خطأ غير معروف")
+            if (result.isSuccess) showOpeningDialog = false
+        } })
+    status?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
 }
 
 @Composable
@@ -1188,116 +1233,219 @@ private fun AddCashEntryDialog(onDismiss: () -> Unit, onSave: (String, Long, Str
 
 @Composable
 private fun ExpensesPage(vm: AqsatiViewModel) {
-    val items by vm.expenses.collectAsState()
+    val customers by vm.customers.collectAsState()
+    val contracts by vm.contracts.collectAsState()
+    val extraExpenses by vm.expenses.collectAsState()
     var showAdd by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            item {
-                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("إدارة المصروفات", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                        Text("سجّل المصروف مرة واحدة وحدد هل تم دفعه فعلياً من الصندوق أم لا.",
-                            style = MaterialTheme.typography.bodySmall)
-                    }
+    val activeContracts = contracts.filter { it.status != "CANCELLED" }
+    val purchaseTotal = activeContracts.sumOf { it.purchaseCostPiasters ?: 0L }
+    val extraTotal = extraExpenses.sumOf { it.amountPiasters }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        item {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("إجمالي مصروفات النشاط", fontWeight = FontWeight.Bold)
+                    Text(money(purchaseTotal + extraTotal), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                    Text("تكاليف شراء المنتجات + المصروفات الإضافية", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (items.isEmpty()) item { EmptyState("لا توجد مصروفات", "ابدأ بإضافة أول مصروف للنشاط") }
-            items(items, key = { it.id }) { expense ->
-                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(expense.title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                            Text(money(expense.amountPiasters), fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary)
-                        }
-                        Text(expense.category, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(shape = RoundedCornerShape(50),
-                                color = if (expense.paidFromCash) Color(0xFFE5F3EA) else Color(0xFFFFF4D6)) {
-                                Text(if (expense.paidFromCash) "مدفوع من الصندوق" else "غير مدفوع من الصندوق",
-                                    Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (expense.paidFromCash) Color(0xFF247A45) else Color(0xFF8A6100))
-                            }
-                        }
-                        expense.note?.takeIf { it.isNotBlank() }?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (!expense.paidFromCash) {
-                            OutlinedButton(
-                                onClick = { vm.markExpensePaidFromCash(expense.id) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Rounded.Payments, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("تسجيل دفعه من الصندوق")
-                            }
-                        }
+        }
+        item { Text("مصروفات المنتجات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        items(activeContracts, key = { "expense-product-" + it.id }) { c ->
+            val cost = c.purchaseCostPiasters ?: 0L
+            val extras = extraExpenses.filter { it.contractId == c.id }
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(c.productName, fontWeight = FontWeight.Bold)
+                    Text(customers.firstOrNull { it.id == c.customerId }?.fullName ?: "عميل غير معروف",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MoneyLine("تكلفة الشراء", cost)
+                    MoneyLine("مصروفات إضافية", extras.sumOf { it.amountPiasters })
+                    MoneyLine("إجمالي مصروفات المنتج", cost + extras.sumOf { it.amountPiasters }, true)
+                    Text(if (c.purchaseCostPaidFromCash) "تكلفة الشراء مدفوعة من الصندوق" else "تكلفة الشراء غير مسجلة كخروج نقدي",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item { Text("مصروفات العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        items(customers, key = { "expense-customer-" + it.id }) { customer ->
+            val rows = activeContracts.filter { it.customerId == customer.id }
+            val ids = rows.map { it.id }.toSet()
+            val extras = extraExpenses.filter { it.customerId == customer.id || it.contractId in ids }
+            val total = rows.sumOf { it.purchaseCostPiasters ?: 0L } + extras.sumOf { it.amountPiasters }
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(customer.fullName, fontWeight = FontWeight.Bold)
+                    Text(rows.size.toString() + " منتج • " + extras.size + " مصروف إضافي", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(money(total), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+        item { Text("المصروفات الإضافية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        if (extraExpenses.isEmpty()) item { EmptyState("لا توجد مصروفات إضافية", "تكلفة شراء المنتج تُضاف تلقائياً ولا تحتاج لإدخالها مرة أخرى") }
+        items(extraExpenses, key = { "expense-extra-" + it.id }) { expense ->
+            val customer = customers.firstOrNull { it.id == expense.customerId }
+            val product = contracts.firstOrNull { it.id == expense.contractId }
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(expense.title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Text(money(expense.amountPiasters), fontWeight = FontWeight.Bold)
+                    }
+                    Text(listOfNotNull(customer?.fullName, product?.productName, expense.category).joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (expense.paidFromCash) "مدفوع من الصندوق" else "غير مدفوع من الصندوق",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (expense.paidFromCash) Color(0xFF247A45) else Color(0xFF8A6100))
+                    if (!expense.paidFromCash) OutlinedButton(onClick = { vm.markExpensePaidFromCash(expense.id) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("تسجيل دفعه من الصندوق")
                     }
                 }
             }
         }
-        FloatingActionButton(onClick = { showAdd = true },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)) {
+    }
+    Box(Modifier.fillMaxSize()) {
+        FloatingActionButton(onClick = { showAdd = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)) {
             Icon(Icons.Rounded.Add, contentDescription = "إضافة مصروف")
         }
     }
-    if (showAdd) AddExpenseDialog(
-        onDismiss = { showAdd = false },
-        onSave = { title, amount, category, note, paidFromCash ->
-            vm.addExpense(title, amount, category, note, paidFromCash)
+    if (showAdd) AddExpenseDialog(customers, activeContracts, onDismiss = { showAdd = false },
+        onSave = { title, amount, category, note, paidFromCash, customerId, contractId ->
+            vm.addExpense(title, amount, category, note, paidFromCash, customerId, contractId)
             showAdd = false
-        }
-    )
+        })
 }
 
 @Composable
 private fun AddExpenseDialog(
-    onDismiss: () -> Unit,
-    onSave: (String, Long, String, String, Boolean) -> Unit
+    customers: List<CustomerEntity>, contracts: List<ContractEntity>,
+    onDismiss: () -> Unit, onSave: (String, Long, String, String, Boolean, Long?, Long?) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("مصروفات عامة") }
     var note by remember { mutableStateOf("") }
     var paidFromCash by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("إضافة مصروف") },
+    var customerId by remember { mutableStateOf<Long?>(null) }
+    var contractId by remember { mutableStateOf<Long?>(null) }
+    var customerMenu by remember { mutableStateOf(false) }
+    var productMenu by remember { mutableStateOf(false) }
+    val visibleContracts = contracts.filter { customerId == null || it.customerId == customerId }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة مصروف") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("اسم المصروف") }, singleLine = true)
-                OutlinedTextField(amount, { amount = it }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("المبلغ بالجنيه") }, singleLine = true)
-                OutlinedTextField(category, { category = it }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("التصنيف") }, singleLine = true)
-                OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("ملاحظات (اختياري)") }, minLines = 2)
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
+                OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("اسم المصروف") }, singleLine = true)
+                OutlinedTextField(amount, { amount = it }, modifier = Modifier.fillMaxWidth(), label = { Text("المبلغ بالجنيه") }, singleLine = true)
+                OutlinedTextField(category, { category = it }, modifier = Modifier.fillMaxWidth(), label = { Text("التصنيف") }, singleLine = true)
+                Box {
+                    OutlinedButton(onClick = { customerMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(customers.firstOrNull { it.id == customerId }?.fullName ?: "ربط بعميل (اختياري)")
+                    }
+                    DropdownMenu(expanded = customerMenu, onDismissRequest = { customerMenu = false }) {
+                        DropdownMenuItem(text = { Text("مصروف عام للنشاط") }, onClick = { customerId = null; contractId = null; customerMenu = false })
+                        customers.forEach { c -> DropdownMenuItem(text = { Text(c.fullName) }, onClick = { customerId = c.id; contractId = null; customerMenu = false }) }
+                    }
+                }
+                Box {
+                    OutlinedButton(onClick = { productMenu = true }, modifier = Modifier.fillMaxWidth(), enabled = customerId != null) {
+                        Text(contracts.firstOrNull { it.id == contractId }?.productName ?: "ربط بمنتج (اختياري)")
+                    }
+                    DropdownMenu(expanded = productMenu, onDismissRequest = { productMenu = false }) {
+                        DropdownMenuItem(text = { Text("مصروف على العميل فقط") }, onClick = { contractId = null; productMenu = false })
+                        visibleContracts.forEach { c -> DropdownMenuItem(text = { Text(c.productName) }, onClick = { contractId = c.id; customerId = c.customerId; productMenu = false }) }
+                    }
+                }
+                OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("ملاحظات (اختياري)") }, minLines = 2)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = paidFromCash, onCheckedChange = { paidFromCash = it })
                     Column(Modifier.weight(1f)) {
                         Text("تم دفع المصروف من الصندوق")
-                        Text("فعّل الاختيار فقط إذا خرج المبلغ نقداً بالفعل.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("فعّل الاختيار فقط إذا خرج المبلغ نقداً بالفعل.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         },
-        confirmButton = {
-            Button(onClick = { onSave(title.trim(), parseMoney(amount), category.trim().ifBlank { "مصروفات عامة" }, note.trim(), paidFromCash) },
-                enabled = title.isNotBlank() && parseMoney(amount) > 0L) { Text("حفظ المصروف") }
-        },
+        confirmButton = { Button(onClick = { onSave(title.trim(), parseMoney(amount), category.trim().ifBlank { "مصروفات عامة" }, note.trim(), paidFromCash, customerId, contractId) },
+            enabled = title.isNotBlank() && parseMoney(amount) > 0L) { Text("حفظ المصروف") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
     )
+}
+
+@Composable
+private fun ProfitsPage(vm: AqsatiViewModel) {
+    val customers by vm.customers.collectAsState()
+    val contracts by vm.contracts.collectAsState()
+    val installments by vm.installments.collectAsState()
+    val payments by vm.payments.collectAsState()
+    val expenses by vm.expenses.collectAsState()
+    val activeContracts = contracts.filter { it.status != "CANCELLED" }
+    fun cost(c: ContractEntity): Long = vm.purchaseCostPiasters(c) ?: 0L
+    fun collectedFor(c: ContractEntity): Long {
+        val ids = installments.filter { it.contractId == c.id }.map { it.id }.toSet()
+        return c.downPaymentPiasters + payments.filter { it.installmentId in ids }.sumOf { it.amountPiasters }
+    }
+    fun extraFor(c: ContractEntity): Long = expenses.filter { it.contractId == c.id }.sumOf { it.amountPiasters }
+    val expected = activeContracts.sumOf { it.totalInstallmentPiasters - cost(it) }
+    val generalExpense = expenses.filter { it.customerId == null && it.contractId == null }.sumOf { it.amountPiasters }
+    val realized = activeContracts.sumOf { collectedFor(it) - cost(it) - extraFor(it) } - generalExpense
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        item {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("إجمالي أرباح النشاط", fontWeight = FontWeight.Bold)
+                    Text("الربح المتوقع قبل المصروفات", style = MaterialTheme.typography.bodySmall)
+                    Text(money(expected), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text("المحصل فعلياً − تكلفة الشراء − المصروفات", style = MaterialTheme.typography.bodySmall)
+                    Text(money(realized), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        item { Text("أرباح المنتجات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        items(activeContracts, key = { "profit-product-" + it.id }) { c ->
+            val purchase = cost(c)
+            val collectedValue = collectedFor(c)
+            val extras = extraFor(c)
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(c.productName, fontWeight = FontWeight.Bold)
+                    Text(customers.firstOrNull { it.id == c.customerId }?.fullName ?: "عميل غير معروف",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MoneyLine("الربح المتوقع", c.totalInstallmentPiasters - purchase)
+                    MoneyLine("المحصل فعلياً", collectedValue)
+                    MoneyLine("تكلفة الشراء", purchase)
+                    MoneyLine("المصروفات الإضافية", extras)
+                    HorizontalDivider()
+                    MoneyLine("الربح المحقق بعد التكلفة والمصروفات", collectedValue - purchase - extras, true)
+                }
+            }
+        }
+        item { Text("أرباح العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        items(customers, key = { "profit-customer-" + it.id }) { customer ->
+            val rows = activeContracts.filter { it.customerId == customer.id }
+            val customerExtras = expenses.filter { it.customerId == customer.id && it.contractId == null }.sumOf { it.amountPiasters }
+            val customerExpected = rows.sumOf { it.totalInstallmentPiasters - cost(it) }
+            val customerRealized = rows.sumOf { collectedFor(it) - cost(it) - extraFor(it) } - customerExtras
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(customer.fullName, fontWeight = FontWeight.Bold)
+                    Text(rows.size.toString() + " منتج / عملية", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MoneyLine("الربح المتوقع", customerExpected)
+                    MoneyLine("الربح المحقق", customerRealized, true)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoneyLine(label: String, value: Long, emphasized: Boolean = false) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Normal)
+        Text(money(value), fontWeight = FontWeight.Bold,
+            color = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+    }
 }
 
 @Composable
