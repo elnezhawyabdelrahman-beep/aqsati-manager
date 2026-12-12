@@ -1698,12 +1698,14 @@ private fun ReportsPage(vm: AqsatiViewModel) {
             xlsxStatus = if (result.isSuccess) "تم إنشاء ملف Excel بصيغة XLSX." else "تعذر إنشاء Excel: ${result.exceptionOrNull()?.message ?: "خطأ"}"
         }
     }
+    var reportLanguage by remember { mutableStateOf("ar") }
+    var reportPdfLanguage by remember { mutableStateOf("ar") }
     var reportPdfLines by remember { mutableStateOf<List<String>>(emptyList()) }
     var reportPdfStatus by remember { mutableStateOf("") }
     val reportPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) scope.launch {
             val result = runCatching {
-                val bytes = withContext(Dispatchers.IO) { createArabicPdf(reportPdfLines) }
+                val bytes = withContext(Dispatchers.IO) { createArabicPdf(reportPdfLines, reportPdfLanguage) }
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                         ?: error("تعذر فتح ملف PDF.")
@@ -1769,6 +1771,15 @@ private fun ReportsPage(vm: AqsatiViewModel) {
     val incomingColor = MaterialTheme.colorScheme.primary
     val outgoingColor = MaterialTheme.colorScheme.tertiary
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("لغة ملفات التقارير", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    FilterChip(selected = reportLanguage == "ar", onClick = { reportLanguage = "ar" }, label = { Text("العربية") })
+                    FilterChip(selected = reportLanguage == "en", onClick = { reportLanguage = "en" }, label = { Text("English") })
+                }
+            }
+        }
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -1836,7 +1847,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                 }
             }
         }
-        item { Text("تفاصيل الحركة الشهرية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { Text("تفاصيل الحركة " + reportPeriod, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(months) { month ->
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
