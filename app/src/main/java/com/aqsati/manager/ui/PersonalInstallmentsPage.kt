@@ -133,11 +133,14 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      BadgedBox(badge={if(personalUnread>0)Badge{Text(personalUnread.toString())}}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
      IconButton(onClick={showPersonalSettings=true}){Icon(Icons.Rounded.Settings,null)}
     }
-    val paid=product.downPaymentPiasters+payments.filter{p->productRows.any{it.id==p.installmentId}}.sumOf{it.amountPiasters}
+    val paid=(product.downPaymentPiasters+payments.filter{p->productRows.any{it.id==p.installmentId}}.sumOf{it.amountPiasters}).coerceAtMost(product.totalPiasters)
+    val remaining=(product.totalPiasters-paid).coerceAtLeast(0)
+    val overdueCount=productRows.count{it.dueAt<System.currentTimeMillis()&&it.paidPiasters<it.amountPiasters}
     LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)){
-     item{PCard("السعر الإجمالي",pMoney(product.totalPiasters))}
-     item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("المقدم",pMoney(product.downPaymentPiasters),Modifier.weight(1f));PCard("المدفوع",pMoney(paid),Modifier.weight(1f))}}
-     item{PCard("المتبقي",pMoney((product.totalPiasters-paid).coerceAtLeast(0)))}
+     item{PersonalPaymentProgress(paid,product.totalPiasters,overdueCount)}
+     item{Text("تفاصيل المبلغ",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)}
+     item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("السعر الإجمالي",pMoney(product.totalPiasters),Modifier.weight(1f));PCard("المقدم",pMoney(product.downPaymentPiasters),Modifier.weight(1f))}}
+     item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("إجمالي المدفوع",pMoney(paid),Modifier.weight(1f));PCard("المتبقي",pMoney(remaining),Modifier.weight(1f))}}
      item{Text("جدول الأقساط",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)}
      items(visibleProductRows,key={it.id}){row->
       val left=row.amountPiasters-row.paidPiasters;val late=row.dueAt<System.currentTimeMillis()&&left>0
@@ -182,6 +185,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      val due=rows.filter{it.dueAt>=monthStart&&it.dueAt<monthEnd}.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}
      Card(Modifier.fillMaxWidth().clickable{pid=p.id},shape=RoundedCornerShape(18.dp),border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
       Row(verticalAlignment=Alignment.CenterVertically){Text(p.productName,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TextButton(onClick={pid=p.id}){Text("تفاصيل المنتج")}}
+      PersonalPaymentProgress(pPaid.coerceAtMost(p.totalPiasters),p.totalPiasters,rows.count{it.dueAt<System.currentTimeMillis()&&it.paidPiasters<it.amountPiasters})
       Row(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){
        Surface(color=if(left==0L)Color(0xFFE3F5E8) else MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(30.dp)){Text(if(left==0L)"مكتمل" else "قيد السداد",modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)}
        if(showRemainingOnCard)PValue("المتبقي",pMoney(left),Modifier.weight(1f))
@@ -323,6 +327,32 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  if(msg.isNotBlank())AlertDialog(onDismissRequest={msg=""},title={Text("أقساطي الشخصية")},text={Text(msg)},confirmButton={TextButton(onClick={msg=""}){Text("حسنًا")}})
 }
 @Composable private fun SettingSwitch(label:String,checked:Boolean,onChange:(Boolean)->Unit){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f),fontWeight=FontWeight.Medium);Switch(checked=checked,onCheckedChange=onChange)}}
+@Composable private fun PersonalPaymentProgress(paid:Long,total:Long,overdueCount:Int,modifier:Modifier=Modifier){
+ val safeTotal=total.coerceAtLeast(0L)
+ val safePaid=paid.coerceIn(0L,safeTotal)
+ val progress=if(safeTotal==0L)0f else safePaid.toFloat()/safeTotal.toFloat()
+ val remaining=(safeTotal-safePaid).coerceAtLeast(0L)
+ val status=when{remaining==0L&&safeTotal>0L->"تم السداد بالكامل";overdueCount>0->"يوجد أقساط متأخرة";safePaid>0L->"تم السداد جزئيًا";else->"لم يبدأ السداد"}
+ val statusColor=when{remaining==0L&&safeTotal>0L->Color(0xFF247A45);overdueCount>0->Color(0xFFB3261E);safePaid>0L->Color(0xFF9A6A00);else->MaterialTheme.colorScheme.primary}
+ Card(modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer.copy(alpha=.62f))){
+  Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+   Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+    Surface(shape=RoundedCornerShape(13.dp),color=MaterialTheme.colorScheme.surface.copy(alpha=.85f)){Icon(Icons.Rounded.Payments,null,Modifier.padding(9.dp),tint=MaterialTheme.colorScheme.primary)}
+    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+     Text("حالة السداد",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+     Text(status,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall,color=statusColor)
+    }
+    Text("${(progress*100).toInt()}٪",fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium,color=statusColor)
+   }
+   Text("تم دفع ${pMoney(safePaid)} من أصل ${pMoney(safeTotal)}",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.bodyMedium)
+   LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth(),color=statusColor,trackColor=MaterialTheme.colorScheme.surface.copy(alpha=.75f))
+   Row(verticalAlignment=Alignment.CenterVertically){
+    Text("المتبقي ${pMoney(remaining)}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.weight(1f))
+    if(overdueCount>0)Text("$overdueCount متأخر",style=MaterialTheme.typography.labelSmall,color=Color(0xFFB3261E),fontWeight=FontWeight.Bold)
+   }
+  }
+ }
+}
 @Composable private fun PCard(label:String,value:String,modifier:Modifier=Modifier.fillMaxWidth()){Card(modifier,shape=RoundedCornerShape(15.dp)){Column(Modifier.padding(12.dp)){Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)}}}
 @Composable private fun PValue(label:String,value:String,modifier:Modifier){Column(modifier.padding(6.dp)){Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold)}}
 @Composable private fun PEmpty(){Card{Column(Modifier.fillMaxWidth().padding(22.dp),horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Rounded.Storefront,null);Text("لا يوجد بائعون حتى الآن",fontWeight=FontWeight.Bold);Text("أضف اسم البائع ثم المنتجات التي اشتريتها منه.",style=MaterialTheme.typography.bodySmall)}}}
