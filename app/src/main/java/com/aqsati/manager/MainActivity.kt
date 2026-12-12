@@ -9,6 +9,12 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.aqsati.manager.notifications.ReminderScheduler
 import android.graphics.Bitmap
+import android.graphics.pdf.PdfDocument
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
+import android.text.TextPaint
+import java.io.ByteArrayOutputStream
 import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
@@ -242,7 +248,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
                     Page.EXPENSES -> ExpensesPage(vm)
                     Page.REPORTS -> ReportsPage(vm)
                     Page.PROFITS -> ProfitsPage(vm)
-                    Page.RECEIPTS -> ReceiptsPage(contracts, customers)
+                    Page.RECEIPTS -> ReceiptsPage(contracts, customers, installments, payments)
                     Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, darkMode, onLanguage = { language = it; settingsPrefs.edit().putString("language", it).apply() }, onNotifications = { enabled -> notificationsEnabled = enabled; settingsPrefs.edit().putBoolean("installment_reminders", enabled).apply(); ReminderScheduler.schedule(context.applicationContext, enabled) }, onDarkMode = onDarkMode)
                     else -> EmptySectionPage(title = page.title, modifier = Modifier.fillMaxSize())
                 }
@@ -1717,42 +1723,149 @@ private fun ReportsPage(vm: AqsatiViewModel) {
 }
 
 @Composable
-private fun ReceiptsPage(contracts: List<com.aqsati.manager.data.ContractEntity>, customers: List<CustomerEntity>) {
+private fun ReceiptsPage(
+    contracts: List<ContractEntity>, customers: List<CustomerEntity>,
+    installments: List<InstallmentEntity>, payments: List<PaymentEntity>
+) {
     val context = LocalContext.current
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val scope = rememberCoroutineScope()
+    var pendingPdf by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+    var pdfStatus by remember { mutableStateOf("") }
+    val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val content = pendingPdf
+        if (uri != null && content != null) scope.launch {
+            val result = runCatching {
+                val bytes = withContext(Dispatchers.IO) { createArabicPdf(content.second) }
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: error("تعذر فتح ملف PDF للحفظ.")
+                }
+            }
+            pdfStatus = if (result.isSuccess) "تم حفظ ملف PDF بنجاح." else "تعذر إنشاء PDF: ${result.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
+        }
+        pendingPdf = null
+    }
+    fun exportPdf(fileName: String, lines: List<String>) {
+        pendingPdf = fileName to lines
+        pdfLauncher.launch(fileName)
+    }
+    val receiptGroups = payments.groupBy { it.receiptNumber ?: "PAY-" + it.id }
+        .values.sortedByDescending { rows -> rows.maxOfOrNull { it.paidAt } ?: 0L }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("العقود", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         if (contracts.isEmpty()) item { EmptyState("لا توجد عقود", "العقود ستظهر هنا بعد تسجيل عمليات التقسيط") }
-        items(contracts, key = { it.id }) { contract ->
+        items(contracts, key = { "contract-pdf-" + it.id }) { contract ->
             val customer = customers.firstOrNull { it.id == contract.customerId }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                InfoCard("عقد #${contract.id} • ${contract.productName}", customer?.fullName ?: "عميل", "تاريخ الإنشاء: ${date(contract.createdAt)}")
-                OutlinedButton(onClick = {
-                    val receipt = buildString {
-                        appendLine("إيصال / ملخص عملية تقسيط")
-                        appendLine("رقم العقد: #${contract.id}")
-                        appendLine("العميل: ${customer?.fullName ?: "غير معروف"}")
-                        appendLine("المنتج: ${contract.productName}")
-                        appendLine("سعر البيع النقدي: ${money(contract.cashPricePiasters)}")
-                        appendLine("نسبة الزيادة: ${contract.increasePercent}%")
-                        appendLine("المقدم: ${money(contract.downPaymentPiasters)}")
-                        appendLine("إجمالي التقسيط: ${money(contract.totalInstallmentPiasters)}")
-                        appendLine("عدد الأقساط: ${contract.installmentCount}")
-                        appendLine("نوع الجدول: شهري")
-                        appendLine("أول استحقاق: ${date(contract.firstDueAt)}")
-                        appendLine("الحالة: ${if (contract.status == "COMPLETED") "مكتمل" else "نشط"}")
-                        appendLine("تاريخ الإصدار: ${date(System.currentTimeMillis())}")
+            val rows = installments.filter { it.contractId == contract.id }.sortedBy { it.dueAt }
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("عقد #${contract.id} • ${contract.productName}", fontWeight = FontWeight.Bold)
+                    Text(customer?.fullName ?: "عميل غير معروف", style = MaterialTheme.typography.bodySmall)
+                    MoneyLine("إجمالي التقسيط", contract.totalInstallmentPiasters, true)
+                    MoneyLine("المقدم", contract.downPaymentPiasters)
+                    Text("${rows.size} قسط • أول استحقاق: ${date(contract.firstDueAt)}", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = {
+                        val lines = buildList {
+                            add("عقد تقسيط — أقساطي")
+                            add("رقم العقد: #${contract.id}")
+                            add("العميل: ${customer?.fullName ?: "غير معروف"}")
+                            add("المنتج: ${contract.productName}")
+                            add("تاريخ العقد: ${date(contract.createdAt)}")
+                            add("سعر البيع النقدي: ${money(contract.cashPricePiasters)}")
+                            add("نسبة الزيادة: ${contract.increasePercent}%")
+                            add("المقدم: ${money(contract.downPaymentPiasters)}")
+                            add("إجمالي التقسيط: ${money(contract.totalInstallmentPiasters)}")
+                            add("الحالة: ${if (contract.status == "CANCELLED") "ملغي" else if (contract.status == "COMPLETED") "مكتمل" else "نشط"}")
+                            add("جدول الأقساط الشهري:")
+                            rows.forEachIndexed { index, row ->
+                                add("القسط ${index + 1} — الاستحقاق: ${date(row.dueAt)} — القيمة: ${money(row.amountPiasters)} — المسدد: ${money(row.paidPiasters)} — المتبقي: ${money(row.amountPiasters - row.paidPiasters)}")
+                            }
+                            contract.notes?.takeIf { it.isNotBlank() }?.let { add("ملاحظات: $it") }
+                            add("تاريخ إصدار المستند: ${date(System.currentTimeMillis())}")
+                        }
+                        exportPdf("aqsati-contract-${contract.id}.pdf", lines)
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); Text("حفظ العقد PDF")
                     }
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "ملخص عقد أقساط #${contract.id}")
-                        putExtra(Intent.EXTRA_TEXT, receipt)
-                    }
-                    context.startActivity(Intent.createChooser(intent, "مشاركة ملخص العقد"))
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(8.dp)); Text("مشاركة ملخص العقد")
                 }
             }
         }
+        item { Text("إيصالات التحصيل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        if (receiptGroups.isEmpty()) item { EmptyState("لا توجد إيصالات تحصيل", "سيظهر هنا إيصال مستقل بعد تسجيل كل عملية تحصيل.") }
+        items(receiptGroups, key = { "receipt-" + (it.firstOrNull()?.receiptNumber ?: it.first().id.toString()) }) { group ->
+            val linked = group.mapNotNull { payment ->
+                val installment = installments.firstOrNull { it.id == payment.installmentId }
+                val contract = contracts.firstOrNull { it.id == installment?.contractId }
+                if (installment == null || contract == null) null else Triple(payment, installment, contract)
+            }
+            val contract = linked.firstOrNull()?.third
+            val customer = customers.firstOrNull { it.id == contract?.customerId }
+            val receiptNo = group.firstOrNull()?.receiptNumber ?: "PAY-" + group.first().id
+            val total = group.sumOf { it.amountPiasters }
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("إيصال $receiptNo", fontWeight = FontWeight.Bold)
+                    Text((customer?.fullName ?: "عميل") + " • " + (contract?.productName ?: "عملية"), style = MaterialTheme.typography.bodySmall)
+                    MoneyLine("المبلغ المستلم", total, true)
+                    Text("التاريخ: ${date(group.maxOf { it.paidAt })}", style = MaterialTheme.typography.bodySmall)
+                    linked.forEach { (payment, installment, _) ->
+                        Text("القسط #${installment.id}: ${money(payment.amountPiasters)}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    OutlinedButton(onClick = {
+                        val lines = buildList {
+                            add("إيصال تحصيل — أقساطي")
+                            add("رقم الإيصال: $receiptNo")
+                            add("العميل: ${customer?.fullName ?: "غير معروف"}")
+                            add("المنتج: ${contract?.productName ?: "غير معروف"}")
+                            add("تاريخ ووقت التحصيل: ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(group.maxOf { it.paidAt }))}")
+                            add("إجمالي المبلغ المستلم: ${money(total)}")
+                            linked.forEach { (payment, installment, _) ->
+                                add("القسط #${installment.id} — المبلغ: ${money(payment.amountPiasters)} — المتبقي بعد التحصيل: ${money(installment.amountPiasters - installment.paidPiasters)}")
+                            }
+                            add("ملاحظات: ${group.mapNotNull { it.note }.distinct().joinToString(" • ")}")
+                        }
+                        exportPdf("aqsati-receipt-$receiptNo.pdf", lines)
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); Text("حفظ إيصال PDF")
+                    }
+                }
+            }
+        }
+        if (pdfStatus.isNotBlank()) item { Text(pdfStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
     }
+}
+
+private fun createArabicPdf(lines: List<String>): ByteArray {
+    val document = PdfDocument()
+    val textPaint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.BLACK
+        textSize = 14f
+    }
+    val chunks = lines.chunked(34).ifEmpty { listOf(listOf("أقساطي")) }
+    chunks.forEachIndexed { index, chunk ->
+        val pageInfo = PdfDocument.PageInfo.Builder(595, 842, index + 1).create()
+        val page = document.startPage(pageInfo)
+        val text = chunk.joinToString("\n")
+        val layout = StaticLayout.Builder.obtain(text, 0, text.length, textPaint, 515)
+            .setAlignment(Layout.Alignment.ALIGN_OPPOSITE)
+            .setTextDirection(TextDirectionHeuristics.RTL)
+            .setLineSpacing(5f, 1f)
+            .build()
+        page.canvas.save()
+        page.canvas.translate(40f, 48f)
+        layout.draw(page.canvas)
+        page.canvas.restore()
+        val footer = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.DKGRAY
+            textSize = 10f
+        }
+        page.canvas.drawText("Aqsati • ${index + 1}/${chunks.size}", 40f, 815f, footer)
+        document.finishPage(page)
+    }
+    val output = ByteArrayOutputStream()
+    document.writeTo(output)
+    document.close()
+    return output.toByteArray()
 }
 
 @Composable
