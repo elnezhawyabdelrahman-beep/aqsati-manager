@@ -1387,8 +1387,7 @@ private fun ProfitsPage(vm: AqsatiViewModel) {
     }
     fun extraFor(c: ContractEntity): Long = expenses.filter { it.contractId == c.id }.sumOf { it.amountPiasters }
     val expected = activeContracts.sumOf { it.totalInstallmentPiasters - cost(it) }
-    val generalExpense = expenses.filter { it.customerId == null && it.contractId == null }.sumOf { it.amountPiasters }
-    val realized = activeContracts.sumOf { collectedFor(it) - cost(it) - extraFor(it) } - generalExpense
+    val realized = activeContracts.sumOf { collectedFor(it) - cost(it) } - expenses.sumOf { it.amountPiasters }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
