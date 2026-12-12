@@ -485,6 +485,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
 }
 
 @Composable
+@Composable
 private fun ActivityLogPage(events: List<com.aqsati.manager.data.ActivityLogEntity>) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         AqsatiText("سجل نشاط التطبيق", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
