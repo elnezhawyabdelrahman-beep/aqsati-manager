@@ -60,7 +60,7 @@ data class PaymentEntity(
     val receiptNumber: String? = null
 )
 
-@Entity(tableName = "expenses", indices = [Index("createdAt")])
+@Entity(tableName = "expenses", indices = [Index("createdAt"), Index("customerId"), Index("contractId")])
 data class ExpenseEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
@@ -73,7 +73,7 @@ data class ExpenseEntity(
     val contractId: Long? = null
 )
 
-@Entity(tableName = "cash_entries", indices = [Index("createdAt")])
+@Entity(tableName = "cash_entries", indices = [Index("createdAt"), Index("customerId"), Index("contractId")])
 data class CashEntryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
