@@ -66,7 +66,8 @@ data class ExpenseEntity(
     val amountPiasters: Long,
     val category: String = "OTHER",
     val note: String? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "1") val paidFromCash: Boolean = true
 )
 
 @Entity(tableName = "cash_entries", indices = [Index("createdAt")])
