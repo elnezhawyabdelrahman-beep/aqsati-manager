@@ -21,6 +21,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -109,6 +110,7 @@ private enum class Page(val title: String) {
 @Composable
 private fun AqsatiApp(vm: AqsatiViewModel) {
     var page by remember { mutableStateOf(Page.HOME) }
+    val pageHistory = remember { mutableStateListOf<Page>() }
     var drawerOpen by remember { mutableStateOf(false) }
     var language by remember { mutableStateOf("ar") }
     var notificationsEnabled by remember { mutableStateOf(true) }
@@ -124,6 +126,16 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
     val cashIn by vm.cashIn.collectAsState()
     val cashOut by vm.cashOut.collectAsState()
     val isCompact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+
+    fun navigate(target: Page) {
+        if (page != target) {
+            pageHistory.add(page)
+            page = target
+        }
+    }
+    BackHandler(enabled = pageHistory.isNotEmpty()) {
+        page = pageHistory.removeAt(pageHistory.lastIndex)
+    }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -151,10 +163,10 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                             }
                         },
                         actions = {
-                            IconButton(onClick = { page = Page.NOTIFICATIONS }) {
+                            IconButton(onClick = { navigate(Page.NOTIFICATIONS) }) {
                                 Icon(Icons.Rounded.NotificationsNone, contentDescription = "الإشعارات")
                             }
-                            IconButton(onClick = { page = Page.SETTINGS }) {
+                            IconButton(onClick = { navigate(Page.SETTINGS) }) {
                                 Icon(Icons.Rounded.Settings, contentDescription = "الإعدادات")
                             }
                             Spacer(Modifier.width(6.dp))
@@ -164,8 +176,13 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                 }
             ) { innerPadding ->
                 when (page) {
-                    Page.HOME -> HomeDashboardPage(customerCount = customers.size, activeContracts = active, completedContracts = completed, collected = collected, balances = balances, cashBalance = cashIn - cashOut, onCustomers = { page = Page.CUSTOMERS }, onContracts = { page = Page.CONTRACTS }, onInstallments = { page = Page.INSTALLMENTS }, onCash = { page = Page.CASH })
-                    Page.MORE -> MoreSectionsPage(modifier = Modifier.fillMaxSize().padding(innerPadding), onSelect = { page = it })
+                    Page.HOME -> HomeDashboardPage(
+                        customerCount = customers.size, activeContracts = active, completedContracts = completed,
+                        collected = collected, balances = balances, cashBalance = cashIn - cashOut,
+                        onCustomers = { navigate(Page.CUSTOMERS) }, onContracts = { navigate(Page.CONTRACTS) },
+                        onInstallments = { navigate(Page.INSTALLMENTS) }, onCash = { navigate(Page.CASH) }
+                    )
+                    Page.MORE -> MoreSectionsPage(modifier = Modifier.fillMaxSize().padding(innerPadding), onSelect = { navigate(it) })
                     Page.CUSTOMERS -> CustomerManagementPage(vm)
                     Page.CONTRACTS -> ContractsPage(vm)
                     Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm)
@@ -191,45 +208,128 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                         SidebarContent(
                             selected = page,
                             compact = true,
-                            onSelect = { page = it; drawerOpen = false }
+                            onSelect = { navigate(it); drawerOpen = false }
                         )
                     }
                 }
-            ) {
-                content(Modifier)
-            }
+            ) { content(Modifier) }
         } else {
             Row(Modifier.fillMaxSize()) {
-                PermanentSidebar(
-                    selected = page,
-                    onSelect = { page = it }
-                )
+                PermanentSidebar(selected = page, onSelect = { navigate(it) })
                 content(Modifier.weight(1f))
             }
         }
     }
+}
 
-    if (page == Page.MORE) {
-        // The More destination is rendered by the main shell in a later UI pass.
+@Composable
+private fun HomeDashboardPage(
+    customerCount: Int, activeContracts: Int, completedContracts: Int,
+    collected: Long, balances: Long, cashBalance: Long,
+    onCustomers: () -> Unit, onContracts: () -> Unit,
+    onInstallments: () -> Unit, onCash: () -> Unit
+) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(26.dp),
+                color = Color(0xFF176B5B),
+                shadowElevation = 3.dp
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("مرحباً بك في أقساطي", color = Color.White,
+                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                            Text("ملخص نشاطك المالي في مكان واحد", color = Color(0xFFD6EAE4),
+                                style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Surface(shape = RoundedCornerShape(18.dp), color = Color(0x33FFFFFF)) {
+                            Icon(Icons.Rounded.AccountBalanceWallet, null,
+                                Modifier.padding(13.dp).size(30.dp), tint = Color.White)
+                        }
+                    }
+                    HorizontalDivider(color = Color(0x55FFFFFF))
+                    Text("الرصيد الحالي في الصندوق", color = Color(0xFFD6EAE4), style = MaterialTheme.typography.labelMedium)
+                    Text(money(cashBalance), color = Color.White, style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        item {
+            Text("نظرة عامة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardMetric("العملاء", customerCount.toString(), Icons.Rounded.PeopleAlt, Modifier.weight(1f))
+                DashboardMetric("العمليات النشطة", activeContracts.toString(), Icons.Rounded.Description, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardMetric("عمليات مكتملة", completedContracts.toString(), Icons.Rounded.TaskAlt, Modifier.weight(1f))
+                DashboardMetric("إجمالي التحصيلات", money(collected), Icons.Rounded.Payments, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            DashboardMetric("المتبقي على العملاء", money(balances), Icons.Rounded.AccountBalance, Modifier.fillMaxWidth())
+        }
+        item {
+            Text("الوصول السريع", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardAction("العملاء", Icons.Rounded.PeopleAlt, onCustomers, Modifier.weight(1f))
+                DashboardAction("عمليات التقسيط", Icons.Rounded.Description, onContracts, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardAction("متابعة الأقساط", Icons.Rounded.CalendarMonth, onInstallments, Modifier.weight(1f))
+                DashboardAction("الصندوق", Icons.Rounded.AccountBalanceWallet, onCash, Modifier.weight(1f))
+            }
+        }
+        item {
+            Text("كل الأرقام المعروضة مرتبطة بالبيانات المسجلة داخل التطبيق.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
 @Composable
-private fun HomeDashboardPage(customerCount: Int, activeContracts: Int, completedContracts: Int, collected: Long, balances: Long, cashBalance: Long, onCustomers: () -> Unit, onContracts: () -> Unit, onInstallments: () -> Unit, onCash: () -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(22.dp)) { Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) { Text("أهلاً بك في أقساطي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold); Text("نظرة سريعة على نشاط التقسيط المسجل على هذا الجهاز.") } } }
-        item { MetricCard("العملاء", customerCount.toString(), Modifier.fillMaxWidth()) }
-        item { MetricCard("العمليات النشطة / المكتملة", "$activeContracts / $completedContracts", Modifier.fillMaxWidth()) }
-        item { MetricCard("إجمالي التحصيلات", money(collected), Modifier.fillMaxWidth()) }
-        item { MetricCard("المتبقي على العملاء", money(balances), Modifier.fillMaxWidth()) }
-        item { MetricCard("رصيد الصندوق المحسوب", money(cashBalance), Modifier.fillMaxWidth()) }
-        item { Text("الوصول السريع", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-        item { OutlinedButton(onClick = onCustomers, modifier = Modifier.fillMaxWidth()) { Text("إدارة العملاء") } }
-        item { OutlinedButton(onClick = onContracts, modifier = Modifier.fillMaxWidth()) { Text("عمليات التقسيط") } }
-        item { OutlinedButton(onClick = onInstallments, modifier = Modifier.fillMaxWidth()) { Text("متابعة الأقساط") } }
-        item { OutlinedButton(onClick = onCash, modifier = Modifier.fillMaxWidth()) { Text("الصندوق") } }
+private fun DashboardMetric(
+    label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier
+) {
+    Surface(modifier, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Icon(icon, null, Modifier.padding(9.dp).size(21.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
+
+@Composable
+private fun DashboardAction(
+    label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier
+) {
+    Surface(modifier.clickable(onClick = onClick), shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+        Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Text(label, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 @Composable
 private fun PermanentSidebar(selected: Page, onSelect: (Page) -> Unit) {
     Surface(
@@ -536,7 +636,7 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                                         val due = Calendar.getInstance().apply {
                                             set(year, month, day, 9, 0, 0); set(Calendar.MILLISECOND, 0)
                                         }.timeInMillis
-                                        vm.rescheduleRemainingInstallments(contract.id, due, contract.scheduleType) { result ->
+                                        vm.rescheduleRemainingInstallments(contract.id, due, "MONTHLY") { result ->
                                             feedback = result.fold(
                                                 { "تم تحديث مواعيد ${it} قسط متبقٍ." },
                                                 { "تعذرت إعادة الجدولة: ${it.message ?: "خطأ"}" }
@@ -573,7 +673,6 @@ private fun ContractsPage(vm: AqsatiViewModel) {
         var down by remember(contract.id) { mutableStateOf(String.format(Locale.US, "%.2f", contract.downPaymentPiasters / 100.0)) }
         var count by remember(contract.id) { mutableStateOf(contract.installmentCount.toString()) }
         var manualAmount by remember(contract.id) { mutableStateOf("") }
-        var weekly by remember(contract.id) { mutableStateOf(contract.scheduleType == "WEEKLY") }
         var firstDueAt by remember(contract.id) { mutableLongStateOf(firstOpenDue ?: contract.firstDueAt) }
         var saving by remember(contract.id) { mutableStateOf(false) }
         var validation by remember(contract.id) { mutableStateOf("") }
@@ -602,7 +701,7 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                     OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات العملية") }, minLines = 2)
                     OutlinedTextField(cashPrice, { cashPrice = it; validation = "" }, label = { Text("سعر الكاش بالجنيه") }, singleLine = true)
                     OutlinedTextField(percent, { percent = it; validation = "" }, label = { Text("نسبة الزيادة %") }, singleLine = true)
-                    OutlinedTextField(down, { down = it; validation = "" }, label = { Text("المقدم بالجنيه") }, singleLine = true)
+                    OutlinedTextField(down, { down = it; validation = "" }, label = { Text("المقدم بالجنيه (ثابت)") }, supportingText = { Text("لتجنب تسجيل حركة نقدية غير مستلمة، لا يمكن تغيير المقدم من هذه الشاشة.") }, enabled = false, singleLine = true)
                     OutlinedTextField(count, { count = it; validation = "" }, label = { Text("إجمالي عدد الأقساط") }, singleLine = true)
                     OutlinedTextField(
                         manualAmount,
@@ -611,13 +710,6 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                         supportingText = { Text("اتركه فارغاً للتوزيع التلقائي، وآخر قسط يستوعب فرق التقريب.") },
                         singleLine = true
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = !weekly, onClick = { weekly = false })
-                        Text("شهري")
-                        Spacer(Modifier.width(18.dp))
-                        RadioButton(selected = weekly, onClick = { weekly = true })
-                        Text("أسبوعي")
-                    }
                     OutlinedButton(onClick = {
                         val cal = Calendar.getInstance().apply { timeInMillis = firstDueAt }
                         DatePickerDialog(contextForEdit, { _, year, month, day ->
@@ -636,7 +728,7 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                         Text("المتبقي بعد التحصيلات السابقة: ${money(previewRemaining.coerceAtLeast(0L))}")
                         Text("عدد الأقساط التي سيعاد توزيعها: ${(countValue - fullyPaidCount).coerceAtLeast(0)}")
                     }
-                    Text("سيظل سجل كل دفعة سابقة كما هو. إذا تغير المقدم، ستُسجل حركة تسوية بالفرق في الصندوق.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("سيظل سجل كل دفعة سابقة كما هو، وسيتم إعادة توزيع المتبقي على أقساط شهرية فقط.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (validation.isNotBlank()) Text(validation, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
             },
@@ -656,7 +748,7 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                             downPaymentPiasters = downPiasters,
                             installmentCount = countValue!!,
                             firstDueAt = firstDueAt,
-                            scheduleType = if (weekly) "WEEKLY" else "MONTHLY",
+                            scheduleType = "MONTHLY",
                             manualInstallmentPiasters = manualPiasters
                         ) { result ->
                             saving = false
