@@ -1229,11 +1229,10 @@ private fun ReceiptsPage(contracts: List<com.aqsati.manager.data.ContractEntity>
                         appendLine("المقدم: ${money(contract.downPaymentPiasters)}")
                         appendLine("إجمالي التقسيط: ${money(contract.totalInstallmentPiasters)}")
                         appendLine("عدد الأقساط: ${contract.installmentCount}")
-                        appendLine("نوع الجدول: ${if (contract.scheduleType == "WEEKLY") "أسبوعي" else "شهري"}")
+                        appendLine("نوع الجدول: شهري")
                         appendLine("أول استحقاق: ${date(contract.firstDueAt)}")
                         appendLine("الحالة: ${if (contract.status == "COMPLETED") "مكتمل" else "نشط"}")
                         appendLine("تاريخ الإصدار: ${date(System.currentTimeMillis())}")
-                        appendLine("هذا الملخص لا يتضمن بيانات تكلفة الشراء.")
                     }
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
