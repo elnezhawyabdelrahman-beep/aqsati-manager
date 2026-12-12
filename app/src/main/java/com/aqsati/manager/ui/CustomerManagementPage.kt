@@ -40,7 +40,7 @@ import java.util.Calendar
 import java.util.Locale
 
 @Composable
-fun CustomerManagementPage(vm: AqsatiViewModel) {
+fun CustomerManagementPage(vm: AqsatiViewModel, modifier: Modifier = Modifier.fillMaxSize()) {
     val customers by vm.customers.collectAsState()
     var search by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<Long?>(null) }
@@ -65,8 +65,8 @@ fun CustomerManagementPage(vm: AqsatiViewModel) {
     BackHandler(enabled = addProductFor != null || selectedId != null || detailsId != null) {
         when {
             addProductFor != null -> addProductFor = null
-            selectedId != null -> selectedId = null
             detailsId != null -> detailsId = null
+            selectedId != null -> selectedId = null
         }
     }
 
@@ -78,7 +78,7 @@ fun CustomerManagementPage(vm: AqsatiViewModel) {
             message = "تمت إضافة العملية وإنشاء جدول الأقساط بنجاح."
         })
     } else {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         if (selected == null && detailsCustomer == null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
