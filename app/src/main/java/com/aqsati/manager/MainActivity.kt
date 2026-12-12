@@ -356,7 +356,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
                         paymentMatches.forEach { payment ->
                             TextButton(
                                 onClick = {
-                                    val installment = installments.firstOrNull { row -> row.id == payment.id || payments.any { it.id == payment.id && it.installmentId == row.id } }
+                                    val installment = installments.firstOrNull { row -> payments.any { it.id == payment.id && it.installmentId == row.id } }
                                     selectedSearchCustomerId = contracts.firstOrNull { it.id == installment?.contractId }?.customerId
                                     showGlobalSearch = false
                                     navigate(Page.CUSTOMERS)
