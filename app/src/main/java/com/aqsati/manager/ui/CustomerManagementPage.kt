@@ -72,11 +72,13 @@ fun CustomerManagementPage(vm: AqsatiViewModel, modifier: Modifier = Modifier.fi
 
     if (addProductFor != null) {
         val customer = addProductFor!!
+        Box(modifier.fillMaxSize()) {
         AddCustomerProductScreen(customer, vm, onBack = { addProductFor = null }, onSaved = {
             addProductFor = null
             selectedId = customer.id
             message = "تمت إضافة العملية وإنشاء جدول الأقساط بنجاح."
         })
+        }
     } else {
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         if (selected == null && detailsCustomer == null) {
