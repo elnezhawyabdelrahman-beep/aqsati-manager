@@ -1230,6 +1230,16 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
                         expense.note?.takeIf { it.isNotBlank() }?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall)
                         }
+                        if (!expense.paidFromCash) {
+                            OutlinedButton(
+                                onClick = { vm.markExpensePaidFromCash(expense.id) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Rounded.Payments, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("تسجيل دفعه من الصندوق")
+                            }
+                        }
                     }
                 }
             }
