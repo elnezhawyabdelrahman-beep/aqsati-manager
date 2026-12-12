@@ -24,6 +24,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -238,7 +240,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
                     Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance,
                         customers, contracts, installments, payments, expenseItems, cashEntries, vm)
                     Page.EXPENSES -> ExpensesPage(vm)
-                    Page.REPORTS -> ReportsPage(sales, collected, balances, expenses, active, completed)
+                    Page.REPORTS -> ReportsPage(vm)
                     Page.PROFITS -> ProfitsPage(vm)
                     Page.RECEIPTS -> ReceiptsPage(contracts, customers)
                     Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, darkMode, onLanguage = { language = it; settingsPrefs.edit().putString("language", it).apply() }, onNotifications = { enabled -> notificationsEnabled = enabled; settingsPrefs.edit().putBoolean("installment_reminders", enabled).apply(); ReminderScheduler.schedule(context.applicationContext, enabled) }, onDarkMode = onDarkMode)
@@ -1468,14 +1470,166 @@ private fun MoneyLine(label: String, value: Long, emphasized: Boolean = false) {
 }
 
 @Composable
-private fun ReportsPage(sales: Long, collected: Long, balances: Long, expenses: Long, active: Int, completed: Int) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { MetricCard("إجمالي قيمة التقسيط", money(sales), Modifier.fillMaxWidth()) }
-        item { MetricCard("إجمالي التحصيلات", money(collected), Modifier.fillMaxWidth()) }
-        item { MetricCard("الأرصدة المتبقية", money(balances), Modifier.fillMaxWidth()) }
-        item { MetricCard("المصروفات المسجلة", money(expenses), Modifier.fillMaxWidth()) }
-        item { MetricCard("العقود النشطة / المكتملة", "$active / $completed", Modifier.fillMaxWidth()) }
-        item { Text("التصدير PDF وExcel والتصفية الزمنية والرسوم البيانية التفصيلية ما زالت ضمن مراحل التنفيذ التالية.", style = MaterialTheme.typography.bodySmall) }
+private fun ReportsPage(vm: AqsatiViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val customers by vm.customers.collectAsState()
+    val contracts by vm.contracts.collectAsState()
+    val payments by vm.payments.collectAsState()
+    val expenses by vm.expenses.collectAsState()
+    val cashEntries by vm.cashEntries.collectAsState()
+    val cashInTotal by vm.cashIn.collectAsState()
+    val cashOutTotal by vm.cashOut.collectAsState()
+    val sales by vm.sales.collectAsState()
+    val collected by vm.collected.collectAsState()
+    val balances by vm.balances.collectAsState()
+    val active by vm.activeContracts.collectAsState()
+    val completed by vm.completedContracts.collectAsState()
+    var exportStatus by remember { mutableStateOf("") }
+    var pendingCsv by remember { mutableStateOf("") }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                        it.write("\uFEFF")
+                        it.write(pendingCsv)
+                    } ?: error("تعذر فتح ملف التصدير.")
+                }
+            }
+            exportStatus = if (result.isSuccess) "تم تصدير التقرير بصيغة CSV المتوافقة مع Excel." else "تعذر التصدير: ${result.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
+        }
+    }
+    val months = remember(payments, cashEntries, expenses, contracts) {
+        val cal = Calendar.getInstance()
+        cal.set(Calendar.DAY_OF_MONTH, 1)
+        cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
+        (5 downTo 0).map { offset ->
+            val month = (cal.clone() as Calendar).apply { add(Calendar.MONTH, -offset) }
+            val start = month.timeInMillis
+            val end = (month.clone() as Calendar).apply { add(Calendar.MONTH, 1) }.timeInMillis
+            val incoming = payments.filter { it.paidAt >= start && it.paidAt < end }.sumOf { it.amountPiasters } +
+                cashEntries.filter { it.direction == "IN" && it.createdAt >= start && it.createdAt < end }.sumOf { it.amountPiasters }
+            val outgoing = cashEntries.filter { it.direction == "OUT" && it.createdAt >= start && it.createdAt < end }.sumOf { it.amountPiasters } +
+                expenses.filter { it.paidFromCash && it.createdAt >= start && it.createdAt < end }.sumOf { it.amountPiasters } +
+                contracts.filter { it.purchaseCostPaidFromCash && it.createdAt >= start && it.createdAt < end }
+                    .sumOf { vm.purchaseCostPiasters(it) ?: 0L }
+            Triple(SimpleDateFormat("MM/yy", Locale.getDefault()).format(month.time), incoming, outgoing)
+        }
+    }
+    val incomingColor = MaterialTheme.colorScheme.primary
+    val outgoingColor = MaterialTheme.colorScheme.tertiary
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("ملخص النشاط المالي", fontWeight = FontWeight.Bold)
+                    Text("قيمة عمليات التقسيط", style = MaterialTheme.typography.bodySmall)
+                    Text(money(sales), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                    MoneyLine("إجمالي ما تم تحصيله", collected)
+                    MoneyLine("المتبقي على العملاء", balances)
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricCard("إجمالي الداخل", money(cashInTotal), Modifier.weight(1f))
+                MetricCard("إجمالي الخارج", money(cashOutTotal), Modifier.weight(1f))
+            }
+        }
+        item {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("حركة الصندوق خلال آخر 6 أشهر", fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Surface(Modifier.size(9.dp), shape = CircleShape, color = incomingColor) {}
+                            Text("الداخل", style = MaterialTheme.typography.labelSmall)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Surface(Modifier.size(9.dp), shape = CircleShape, color = outgoingColor) {}
+                            Text("الخارج", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    val maxValue = (months.maxOfOrNull { maxOf(it.second, it.third) } ?: 0L).coerceAtLeast(1L).toFloat()
+                    Canvas(Modifier.fillMaxWidth().height(190.dp)) {
+                        val left = 12.dp.toPx()
+                        val right = size.width - 12.dp
+                        val top = 12.dp.toPx()
+                        val bottom = size.height - 12.dp
+                        fun point(index: Int, value: Long): Offset {
+                            val x = if (months.size <= 1) left else left + (right - left) * index / (months.size - 1)
+                            val y = bottom - (bottom - top) * (value.toFloat() / maxValue)
+                            return Offset(x, y)
+                        }
+                        for (i in 0 until months.size - 1) {
+                            drawLine(incomingColor, point(i, months[i].second), point(i + 1, months[i + 1].second), strokeWidth = 4.dp.toPx())
+                            drawLine(outgoingColor, point(i, months[i].third), point(i + 1, months[i + 1].third), strokeWidth = 4.dp.toPx())
+                        }
+                        months.forEachIndexed { index, month ->
+                            drawCircle(incomingColor, radius = 4.dp.toPx(), center = point(index, month.second))
+                            drawCircle(outgoingColor, radius = 4.dp.toPx(), center = point(index, month.third))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        months.forEach { Text(it.first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                    Text("الرسم مبني على التحصيلات وحركات الصندوق والمصروفات المدفوعة فعلياً المسجلة بالتواريخ المحفوظة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item { Text("تفاصيل الحركة الشهرية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        items(months) { month ->
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(month.first, fontWeight = FontWeight.Bold)
+                    MoneyLine("الداخل", month.second)
+                    MoneyLine("الخارج", month.third)
+                    MoneyLine("صافي الحركة", month.second - month.third, true)
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricCard("العقود النشطة", active.toString(), Modifier.weight(1f))
+                MetricCard("العقود المكتملة", completed.toString(), Modifier.weight(1f))
+            }
+        }
+        item {
+            OutlinedButton(onClick = {
+                fun csv(value: String) = "\"" + value.replace("\"", "\"\"") + "\""
+                val rows = mutableListOf("التاريخ,النوع,العميل,المنتج أو البيان,المبلغ بالجنيه,الحالة")
+                contracts.forEach { c ->
+                    val customer = customers.firstOrNull { it.id == c.customerId }?.fullName.orEmpty()
+                    rows += listOf(date(c.createdAt), "عملية", customer, c.productName, money(c.totalInstallmentPiasters), c.status).joinToString(",") { csv(it) }
+                    vm.purchaseCostPiasters(c)?.let { cost ->
+                        rows += listOf(date(c.createdAt), "تكلفة شراء", customer, c.productName, money(cost), if (c.purchaseCostPaidFromCash) "مدفوعة من الصندوق" else "غير مدفوعة من الصندوق").joinToString(",") { csv(it) }
+                    }
+                }
+                expenses.forEach { e ->
+                    val customer = customers.firstOrNull { it.id == e.customerId }?.fullName.orEmpty()
+                    val product = contracts.firstOrNull { it.id == e.contractId }?.productName.orEmpty()
+                    rows += listOf(date(e.createdAt), "مصروف", customer, e.title + " " + product, money(e.amountPiasters), if (e.paidFromCash) "مدفوع من الصندوق" else "غير مدفوع من الصندوق").joinToString(",") { csv(it) }
+                }
+                cashEntries.forEach { e ->
+                    val customer = customers.firstOrNull { it.id == e.customerId }?.fullName.orEmpty()
+                    val product = contracts.firstOrNull { it.id == e.contractId }?.productName.orEmpty()
+                    rows += listOf(date(e.createdAt), e.direction, customer, e.title + " " + product, money(e.amountPiasters), e.note.orEmpty()).joinToString(",") { csv(it) }
+                }
+                payments.forEach { p ->
+                    val installment = vm.installments.value.firstOrNull { it.id == p.installmentId }
+                    val contract = contracts.firstOrNull { it.id == installment?.contractId }
+                    val customer = customers.firstOrNull { it.id == contract?.customerId }?.fullName.orEmpty()
+                    rows += listOf(date(p.paidAt), "تحصيل", customer, contract?.productName.orEmpty(), money(p.amountPiasters), p.receiptNumber.orEmpty()).joinToString(",") { csv(it) }
+                }
+                pendingCsv = rows.joinToString("\n")
+                exportLauncher.launch("aqsati-financial-report.csv")
+            }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.FileDownload, null); Spacer(Modifier.width(8.dp)); Text("تصدير تقرير Excel-compatible (CSV)")
+            }
+        }
+        if (exportStatus.isNotBlank()) item { Text(exportStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+        item { Text("عدد العملاء والمنتجات والتفاصيل يظهر من الأقسام المختصة، ولا تُستخدم بيانات تجريبية في هذا التقرير.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
