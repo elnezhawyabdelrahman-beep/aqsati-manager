@@ -395,9 +395,15 @@ interface AqsatiDao {
     }
 
     @Transaction
-    suspend fun addContractWithSchedule(contract: ContractEntity, schedule: List<InstallmentEntity>, downPaymentEntry: CashEntryEntity?): Long {
+    suspend fun addContractWithSchedule(
+        contract: ContractEntity,
+        schedule: List<InstallmentEntity>,
+        downPaymentEntry: CashEntryEntity?,
+        purchaseCostEntry: CashEntryEntity?
+    ): Long {
         val contractId = addContract(contract)
         if (downPaymentEntry != null) addCashEntry(downPaymentEntry.copy(customerId = contract.customerId, contractId = contractId))
+        if (purchaseCostEntry != null) addCashEntry(purchaseCostEntry.copy(customerId = contract.customerId, contractId = contractId))
         addInstallments(schedule.map { it.copy(contractId = contractId) })
         return contractId
     }

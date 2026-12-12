@@ -1290,14 +1290,21 @@ private fun CashPage(
                 "OUT", customers.firstOrNull { it.id == expense.customerId }?.fullName.orEmpty(),
                 contracts.firstOrNull { it.id == expense.contractId }?.productName.orEmpty(), expense.note.orEmpty()))
         }
-        contracts.filter { it.purchaseCostPaidFromCash }.forEach { contract ->
+        contracts.filter { contract ->
+            contract.purchaseCostPaidFromCash && cashEntries.none {
+                it.contractId == contract.id && it.direction == "OUT" && it.title == "تكلفة شراء المنتج"
+            }
+        }.forEach { contract ->
+            // Compatibility display for contracts created before purchase costs became ledger entries.
             val cost = vm.purchaseCostPiasters(contract) ?: 0L
             if (cost > 0L) add(CashMovementUi("purchase-${contract.id}", contract.createdAt, "تكلفة شراء المنتج", cost,
                 "OUT", customers.firstOrNull { it.id == contract.customerId }?.fullName.orEmpty(), contract.productName, ""))
         }
     }.sortedByDescending { it.at }
     fun contractOut(c: ContractEntity): Long =
-        (if (c.purchaseCostPaidFromCash) (vm.purchaseCostPiasters(c) ?: 0L) else 0L) +
+        (if (c.purchaseCostPaidFromCash && cashEntries.none {
+            it.contractId == c.id && it.direction == "OUT" && it.title == "تكلفة شراء المنتج"
+        }) (vm.purchaseCostPiasters(c) ?: 0L) else 0L) +
         expenses.filter { it.contractId == c.id && it.paidFromCash }.sumOf { it.amountPiasters } +
         cashEntries.filter { it.contractId == c.id && it.direction == "OUT" }.sumOf { it.amountPiasters }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1783,8 +1790,10 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                 cashEntries.filter { it.direction == "IN" && it.createdAt >= start && it.createdAt < end }.sumOf { it.amountPiasters }
             val outgoing = cashEntries.filter { it.direction == "OUT" && it.createdAt >= start && it.createdAt < end }.sumOf { it.amountPiasters } +
                 expenses.filter { it.paidFromCash && it.createdAt >= start && it.createdAt < end }.sumOf { it.amountPiasters } +
-                contracts.filter { it.purchaseCostPaidFromCash && it.createdAt >= start && it.createdAt < end }
-                    .sumOf { vm.purchaseCostPiasters(it) ?: 0L }
+                contracts.filter { contract ->
+                contract.purchaseCostPaidFromCash && contract.createdAt >= start && contract.createdAt < end &&
+                    cashEntries.none { it.contractId == contract.id && it.direction == "OUT" && it.title == "تكلفة شراء المنتج" }
+            }.sumOf { vm.purchaseCostPiasters(it) ?: 0L }
             val label = when (reportPeriod) {
                 "يومي" -> SimpleDateFormat("dd/MM", Locale.getDefault()).format(startCal.time)
                 "أسبوعي" -> "أسبوع " + SimpleDateFormat("dd/MM", Locale.getDefault()).format(startCal.time)

@@ -40,10 +40,8 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         additional + rows.sumOf { purchaseCostPiasters(it) ?: 0L }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val cashIn = dao.observeCashInPiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
-    val cashOut = combine(dao.observeCashOutPiasters(), contracts) { recorded, rows ->
-        recorded + rows.filter { it.purchaseCostPaidFromCash }
-            .sumOf { purchaseCostPiasters(it) ?: 0L }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+    val cashOut = dao.observeCashOutPiasters()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val openingBalance = dao.observeOpeningBalancePiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun observeCustomer(id: Long) = dao.observeCustomer(id)
@@ -163,7 +161,12 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                     amountPiasters = downPaymentPiasters,
                     direction = "IN"
                 ) else null
-                dao.addContractWithSchedule(contract, schedule, downEntry)
+                val purchaseCostEntry = if (purchaseCostPaidFromCash) CashEntryEntity(
+                    title = "تكلفة شراء المنتج",
+                    amountPiasters = purchaseCostPiasters,
+                    direction = "OUT"
+                ) else null
+                dao.addContractWithSchedule(contract, schedule, downEntry, purchaseCostEntry)
             }.onSuccess { onResult(Result.success(it)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
