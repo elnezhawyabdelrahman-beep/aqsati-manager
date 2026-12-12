@@ -1928,6 +1928,10 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                             Surface(Modifier.size(9.dp), shape = CircleShape, color = outgoingColor) {}
                             AqsatiText("الخارج", style = MaterialTheme.typography.labelSmall)
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Surface(Modifier.size(9.dp), shape = CircleShape, color = profitColor) {}
+                            AqsatiText("الربح", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                     val minValue = minOf(0L, months.minOfOrNull { it.profit } ?: 0L).toFloat()
                     val maxValue = maxOf(1L, months.maxOfOrNull { maxOf(it.incoming, it.outgoing, it.profit) } ?: 0L).toFloat()
