@@ -1122,12 +1122,12 @@ private fun InstallmentSummaryChip(label: String, value: String, modifier: Modif
     }
 }
 
-@Composable
 private data class CashMovementUi(
     val id: String, val at: Long, val title: String, val amount: Long,
     val direction: String, val customer: String, val product: String, val note: String
 )
 
+@Composable
 private fun CashPage(
     inTotal: Long, outTotal: Long, balance: Long, openingBalance: Long?,
     onSetOpeningBalance: (Long, (Result<Unit>) -> Unit) -> Unit,
@@ -1643,9 +1643,9 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                     val maxValue = (months.maxOfOrNull { maxOf(it.second, it.third) } ?: 0L).coerceAtLeast(1L).toFloat()
                     Canvas(Modifier.fillMaxWidth().height(190.dp)) {
                         val left = 12.dp.toPx()
-                        val right = size.width - 12.dp
+                        val right = size.width - 12.dp.toPx()
                         val top = 12.dp.toPx()
-                        val bottom = size.height - 12.dp
+                        val bottom = size.height - 12.dp.toPx()
                         fun point(index: Int, value: Long): Offset {
                             val x = if (months.size <= 1) left else left + (right - left) * index / (months.size - 1)
                             val y = bottom - (bottom - top) * (value.toFloat() / maxValue)
