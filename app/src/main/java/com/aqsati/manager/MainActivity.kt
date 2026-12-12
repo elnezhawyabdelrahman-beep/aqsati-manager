@@ -130,6 +130,8 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
     val completed by vm.completedContracts.collectAsState()
     val cashIn by vm.cashIn.collectAsState()
     val cashOut by vm.cashOut.collectAsState()
+    val openingBalance by vm.openingBalance.collectAsState()
+    val cashBalance = (openingBalance ?: 0L) + cashIn - cashOut
     val isCompact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
     val dashboardNow = System.currentTimeMillis()
     val regularCustomerIds = remember(customers, contracts, installments, payments) {
@@ -203,7 +205,7 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                 when (page) {
                     Page.HOME -> HomeDashboardPage(
                         customerCount = customers.size, activeContracts = active, completedContracts = completed,
-                        collected = collected, balances = balances, cashBalance = cashIn - cashOut,
+                        collected = collected, balances = balances, cashBalance = cashBalance,
                         regularCustomers = regularCustomerIds.size, overdueCustomers = overdueCustomerIds.size,
                         onRegularCustomers = { navigate(Page.REGULAR_CUSTOMERS) },
                         onOverdueCustomers = { navigate(Page.OVERDUE_CUSTOMERS) },
@@ -217,7 +219,7 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                     Page.OVERDUE_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "overdue")
                     Page.CONTRACTS -> ContractsPage(vm)
                     Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm)
-                    Page.CASH -> CashPage(cashIn, cashOut, cashIn - cashOut)
+                    Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance)
                     Page.EXPENSES -> ExpensesPage(vm)
                     Page.REPORTS, Page.PROFITS -> ReportsPage(sales, collected, balances, expenses, active, completed)
                     Page.RECEIPTS -> ReceiptsPage(contracts, customers)
@@ -1095,13 +1097,67 @@ private fun InstallmentSummaryChip(label: String, value: String, modifier: Modif
 }
 
 @Composable
-private fun CashPage(inTotal: Long, outTotal: Long, balance: Long) {
+private fun CashPage(
+    inTotal: Long, outTotal: Long, balance: Long, openingBalance: Long?,
+    onSetOpeningBalance: (Long, (Result<Unit>) -> Unit) -> Unit
+) {
+    var showOpeningDialog by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("رصيد رأس المال الافتتاحي", fontWeight = FontWeight.Bold)
+                Text(openingBalance?.let(::money) ?: "لم يتم تحديده — يمكنك استخدام الصندوق بدونه",
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    color = if (openingBalance == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+                OutlinedButton(onClick = { showOpeningDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (openingBalance == null) "إضافة رصيد افتتاحي (اختياري)" else "تعديل رصيد البداية")
+                }
+            }
+        }
         MetricCard("إجمالي النقدية الداخلة", money(inTotal), Modifier.fillMaxWidth())
         MetricCard("إجمالي النقدية الخارجة", money(outTotal), Modifier.fillMaxWidth())
-        MetricCard("رصيد الصندوق المحسوب", money(balance), Modifier.fillMaxWidth())
-        Text("الرصيد محسوب من المقدمات والتحصيلات والمصروفات والحركات النقدية المسجلة.", style = MaterialTheme.typography.bodySmall)
+        MetricCard("الرصيد المحسوب للصندوق", money(balance), Modifier.fillMaxWidth())
+        if (openingBalance == null) {
+            Text("لم يتم تحديد رصيد افتتاحي؛ الرصيد الظاهر محسوب من الحركات المسجلة فقط، ولا يمثل بالضرورة النقد الموجود فعلياً قبل بدء التسجيل.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        } else {
+            Text("الرصيد الحالي = رصيد البداية + الوارد المسجل − الصادر المسجل.", style = MaterialTheme.typography.bodySmall)
+        }
+        status?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
     }
+    if (showOpeningDialog) OpeningBalanceDialog(
+        initialValue = openingBalance,
+        onDismiss = { showOpeningDialog = false },
+        onSave = { amount ->
+            onSetOpeningBalance(amount) { result ->
+                status = if (result.isSuccess) "تم حفظ رصيد البداية وتسجيل التعديل في سجل الصندوق."
+                    else "تعذر حفظ الرصيد: ${result.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
+                if (result.isSuccess) showOpeningDialog = false
+            }
+        }
+    )
+}
+
+@Composable
+private fun OpeningBalanceDialog(initialValue: Long?, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
+    var amount by remember(initialValue) {
+        mutableStateOf(initialValue?.let { String.format(Locale.US, "%.2f", it / 100.0) } ?: "")
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initialValue == null) "تحديد رصيد افتتاحي اختياري" else "تعديل رصيد البداية") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("يمكنك ترك رصيد البداية غير محدد ومتابعة استخدام الصندوق. وعند إدخاله أو تعديله سيُحفظ كتسوية مستقلة دون حذف التعديلات السابقة.")
+                OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ بالجنيه") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(parseMoney(amount)) }, enabled = amount.isNotBlank() && parseMoney(amount) >= 0L) { Text("حفظ الرصيد") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+    )
 }
 
 @Composable
