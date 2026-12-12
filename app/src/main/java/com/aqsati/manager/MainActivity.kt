@@ -33,6 +33,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -64,6 +68,8 @@ import com.aqsati.manager.data.ExpenseEntity
 import com.aqsati.manager.data.CashEntryEntity
 import com.aqsati.manager.ui.AqsatiViewModel
 import com.aqsati.manager.ui.CustomerManagementPage
+import com.aqsati.manager.ui.AqsatiText
+import com.aqsati.manager.ui.LocalAppLanguage
 import com.aqsati.manager.security.OwnerVault
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -148,6 +154,8 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
     var showGlobalSearch by remember { mutableStateOf(false) }
     var globalSearchQuery by remember { mutableStateOf("") }
     var selectedSearchCustomerId by remember { mutableStateOf<Long?>(null) }
+    var selectedSearchContractId by remember { mutableStateOf<Long?>(null) }
+    var selectedSearchPaymentId by remember { mutableStateOf<Long?>(null) }
     var language by remember { mutableStateOf(settingsPrefs.getString("language", "ar") ?: "ar") }
     var notificationsEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("installment_reminders", true)) }
     val customers by vm.customers.collectAsState()
@@ -200,7 +208,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
         page = pageHistory.removeAt(pageHistory.lastIndex)
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalAppLanguage provides language, LocalLayoutDirection provides if (language == "en") LayoutDirection.Ltr else LayoutDirection.Rtl) {
         val drawerState = rememberDrawerState(DrawerValue.Closed)
         LaunchedEffect(drawerOpen) {
             if (drawerOpen) drawerState.open() else drawerState.close()
@@ -213,8 +221,8 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
                     TopAppBar(
                         title = {
                             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(page.title, fontWeight = FontWeight.Bold)
-                                Text("إدارة أعمالك بسهولة", style = MaterialTheme.typography.labelSmall,
+                                AqsatiText(page.title, fontWeight = FontWeight.Bold)
+                                AqsatiText("إدارة أعمالك بسهولة", style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         },
@@ -255,7 +263,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
                         modifier = Modifier.fillMaxSize()
                     )
                     Page.MORE -> MoreSectionsPage(modifier = Modifier.fillMaxSize(), onSelect = { navigate(it) })
-                    Page.CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), openCustomerId = selectedSearchCustomerId)
+                    Page.CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), openCustomerId = selectedSearchCustomerId, openContractId = selectedSearchContractId, openPaymentId = selectedSearchPaymentId)
                     Page.REGULAR_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "regular")
                     Page.OVERDUE_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "overdue")
                     Page.CONTRACTS -> ContractsPage(vm)
@@ -313,9 +321,10 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
             (it.receiptNumber?.contains(query, ignoreCase = true) == true) ||
                 (it.note?.contains(query, ignoreCase = true) == true)
         }.take(8)
+        CompositionLocalProvider(LocalAppLanguage provides language, LocalLayoutDirection provides if (language == "en") LayoutDirection.Ltr else LayoutDirection.Rtl) {
         AlertDialog(
             onDismissRequest = { showGlobalSearch = false },
-            title = { Text("البحث الشامل") },
+            title = { AqsatiText("البحث الشامل") },
             text = {
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
@@ -326,63 +335,66 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
                         onValueChange = { globalSearchQuery = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text("اسم عميل أو هاتف أو منتج أو رقم إيصال") },
+                        label = { AqsatiText("اسم عميل أو هاتف أو منتج أو رقم إيصال") },
                         trailingIcon = { Icon(Icons.Rounded.Search, null) }
                     )
                     if (query.isNotBlank()) {
-                        Text("العملاء (" + customerMatches.size + ")", fontWeight = FontWeight.Bold)
+                        AqsatiText("العملاء (" + customerMatches.size + ")", fontWeight = FontWeight.Bold)
                         customerMatches.forEach { customer ->
                             TextButton(
                                 onClick = { selectedSearchCustomerId = customer.id; showGlobalSearch = false; navigate(Page.CUSTOMERS) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(Modifier.fillMaxWidth()) {
-                                    Text(customer.fullName)
-                                    Text(customer.phone.orEmpty(), style = MaterialTheme.typography.labelSmall,
+                                    AqsatiText(customer.fullName)
+                                    AqsatiText(customer.phone.orEmpty(), style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
-                        Text("المنتجات وعمليات التقسيط (" + contractMatches.size + ")", fontWeight = FontWeight.Bold)
+                        AqsatiText("المنتجات وعمليات التقسيط (" + contractMatches.size + ")", fontWeight = FontWeight.Bold)
                         contractMatches.forEach { contract ->
                             TextButton(
-                                onClick = { selectedSearchCustomerId = contract.customerId; showGlobalSearch = false; navigate(Page.CUSTOMERS) },
+                                onClick = { selectedSearchCustomerId = contract.customerId; selectedSearchContractId = contract.id; selectedSearchPaymentId = null; showGlobalSearch = false; navigate(Page.CUSTOMERS) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(Modifier.fillMaxWidth()) {
-                                    Text(contract.productName)
-                                    Text(customers.firstOrNull { it.id == contract.customerId }?.fullName.orEmpty(),
+                                    AqsatiText(contract.productName)
+                                    AqsatiText(customers.firstOrNull { it.id == contract.customerId }?.fullName.orEmpty(),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
-                        Text("الإيصالات والتحصيلات (" + paymentMatches.size + ")", fontWeight = FontWeight.Bold)
+                        AqsatiText("الإيصالات والتحصيلات (" + paymentMatches.size + ")", fontWeight = FontWeight.Bold)
                         paymentMatches.forEach { payment ->
                             TextButton(
                                 onClick = {
                                     val installment = installments.firstOrNull { row -> payments.any { it.id == payment.id && it.installmentId == row.id } }
                                     selectedSearchCustomerId = contracts.firstOrNull { it.id == installment?.contractId }?.customerId
+                                    selectedSearchContractId = installment?.contractId
+                                    selectedSearchPaymentId = payment.id
                                     showGlobalSearch = false
                                     navigate(Page.CUSTOMERS)
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("إيصال " + (payment.receiptNumber ?: "PAY-" + payment.id) + " • " + money(payment.amountPiasters))
+                                AqsatiText("إيصال " + (payment.receiptNumber ?: "PAY-" + payment.id) + " • " + money(payment.amountPiasters))
                             }
                         }
                         if (customerMatches.isEmpty() && contractMatches.isEmpty() && paymentMatches.isEmpty()) {
                             EmptyState("لا توجد نتائج مطابقة", "جرّب اسم العميل أو رقم الهاتف أو اسم المنتج أو رقم الإيصال.")
                         }
                     } else {
-                        Text("ابحث في العملاء والمنتجات وعمليات التقسيط وأرقام الإيصالات والتحصيلات.",
+                        AqsatiText("ابحث في العملاء والمنتجات وعمليات التقسيط وأرقام الإيصالات والتحصيلات.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showGlobalSearch = false }) { Text("إغلاق") } }
+            confirmButton = { TextButton(onClick = { showGlobalSearch = false }) { AqsatiText("إغلاق") } }
         )
+        }
     }
 }
 
@@ -412,9 +424,9 @@ private fun HomeDashboardPage(
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("مرحباً بك في أقساطي", color = Color.White,
+                            AqsatiText("مرحباً بك في أقساطي", color = Color.White,
                                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                            Text("ملخص نشاطك المالي في مكان واحد", color = Color(0xFFD6EAE4),
+                            AqsatiText("ملخص نشاطك المالي في مكان واحد", color = Color(0xFFD6EAE4),
                                 style = MaterialTheme.typography.bodyMedium)
                         }
                         Surface(shape = RoundedCornerShape(18.dp), color = Color(0x33FFFFFF)) {
@@ -423,14 +435,14 @@ private fun HomeDashboardPage(
                         }
                     }
                     HorizontalDivider(color = Color(0x55FFFFFF))
-                    Text("الرصيد الحالي في الصندوق", color = Color(0xFFD6EAE4), style = MaterialTheme.typography.labelMedium)
-                    Text(money(cashBalance), color = Color.White, style = MaterialTheme.typography.headlineMedium,
+                    AqsatiText("الرصيد الحالي في الصندوق", color = Color(0xFFD6EAE4), style = MaterialTheme.typography.labelMedium)
+                    AqsatiText(money(cashBalance), color = Color.White, style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold)
                 }
             }
         }
         item {
-            Text("نظرة عامة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            AqsatiText("نظرة عامة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DashboardMetric("العملاء", customerCount.toString(), Icons.Rounded.PeopleAlt, Modifier.weight(1f))
@@ -452,7 +464,7 @@ private fun HomeDashboardPage(
             DashboardMetric("أقساط مستحقة اليوم", dueTodayCount.toString(), Icons.Rounded.Today, Modifier.fillMaxWidth())
         }
         item {
-            Text("متابعة العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            AqsatiText("متابعة العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DashboardStatusAction("عملاء منتظمون", regularCustomers, "ملتزمون بمواعيد السداد",
@@ -462,7 +474,7 @@ private fun HomeDashboardPage(
             }
         }
         item {
-            Text("الوصول السريع", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            AqsatiText("الوصول السريع", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DashboardAction("العملاء", Icons.Rounded.PeopleAlt, onCustomers, Modifier.weight(1f))
@@ -475,7 +487,7 @@ private fun HomeDashboardPage(
             }
         }
         item {
-            Text("كل الأرقام المعروضة مرتبطة بالبيانات المسجلة داخل التطبيق.", style = MaterialTheme.typography.bodySmall,
+            AqsatiText("كل الأرقام المعروضة مرتبطة بالبيانات المسجلة داخل التطبيق.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -492,8 +504,8 @@ private fun DashboardMetric(
                 Icon(icon, null, Modifier.padding(9.dp).size(21.dp), tint = MaterialTheme.colorScheme.primary)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                AqsatiText(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AqsatiText(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -511,13 +523,13 @@ private fun DashboardStatusAction(
         tonalElevation = 1.dp
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(title, color = foreground, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-            Text(count.toString(), color = foreground, fontWeight = FontWeight.ExtraBold,
+            AqsatiText(title, color = foreground, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+            AqsatiText(count.toString(), color = foreground, fontWeight = FontWeight.ExtraBold,
                 style = MaterialTheme.typography.headlineMedium)
-            Text(subtitle, color = foreground, style = MaterialTheme.typography.labelSmall)
+            AqsatiText(subtitle, color = foreground, style = MaterialTheme.typography.labelSmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
-                Text("عرض العملاء", color = foreground, fontWeight = FontWeight.SemiBold,
+                AqsatiText("عرض العملاء", color = foreground, fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.labelMedium)
                 Icon(Icons.Rounded.ChevronLeft, null, tint = foreground)
             }
@@ -534,7 +546,7 @@ private fun DashboardAction(
         Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            Text(label, fontWeight = FontWeight.SemiBold)
+            AqsatiText(label, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
             Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -565,9 +577,9 @@ private fun SidebarContent(selected: Page, compact: Boolean, onSelect: (Page) ->
                     Modifier.padding(12.dp).size(27.dp), tint = Color(0xFF176B5B))
             }
             Column {
-                Text("أقساطي", style = MaterialTheme.typography.titleLarge,
+                AqsatiText("أقساطي", style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold, color = Color(0xFF176B5B))
-                Text("AQSATI MANAGER", style = MaterialTheme.typography.labelSmall,
+                AqsatiText("AQSATI MANAGER", style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF8A9692))
             }
         }
@@ -577,7 +589,7 @@ private fun SidebarContent(selected: Page, compact: Boolean, onSelect: (Page) ->
                 .padding(horizontal = 10.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Text("القائمة الرئيسية", Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp),
+            AqsatiText("القائمة الرئيسية", Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp),
                 style = MaterialTheme.typography.labelMedium, color = Color(0xFF89938F))
             val mainItems = listOf(
                 Page.HOME, Page.CUSTOMERS, Page.CONTRACTS,
@@ -612,7 +624,7 @@ private fun SidebarItem(page: Page, selected: Boolean, modifier: Modifier = Modi
     NavigationDrawerItem(
         modifier = modifier.fillMaxWidth(),
         icon = { Icon(icon, contentDescription = null) },
-        label = { Text(page.title, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
+        label = { AqsatiText(page.title, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
         selected = selected,
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
@@ -633,8 +645,8 @@ private fun MoreSectionsPage(modifier: Modifier = Modifier, onSelect: (Page) -> 
         Page.PROFITS, Page.RECEIPTS, Page.BACKUP, Page.NOTIFICATIONS
     )
     Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("أقسام إضافية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("كل الأدوات الإضافية مجمعة هنا للوصول إليها بسهولة.",
+        AqsatiText("أقسام إضافية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        AqsatiText("كل الأدوات الإضافية مجمعة هنا للوصول إليها بسهولة.",
             style = MaterialTheme.typography.bodyMedium, color = Color(0xFF89938F))
         extraPages.chunked(2).forEach { rowPages ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -662,7 +674,7 @@ private fun MoreSectionsPage(modifier: Modifier = Modifier, onSelect: (Page) -> 
                                 contentDescription = null,
                                 tint = Color(0xFF176B5B)
                             )
-                            Text(item.title, fontWeight = FontWeight.SemiBold)
+                            AqsatiText(item.title, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -683,8 +695,8 @@ private fun EmptySectionPage(title: String, modifier: Modifier = Modifier) {
                 Icon(Icons.Rounded.Construction, null, Modifier.padding(24.dp).size(42.dp),
                     tint = Color(0xFF176B5B))
             }
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("هذا القسم جاهز للتصميم وسيتم إضافة محتواه في المرحلة التالية",
+            AqsatiText(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            AqsatiText("هذا القسم جاهز للتصميم وسيتم إضافة محتواه في المرحلة التالية",
                 style = MaterialTheme.typography.bodyMedium, color = Color(0xFF89938F))
         }
     }
@@ -697,7 +709,7 @@ private fun Dashboard(
     completedInstallments: Int, remainingInstallments: Int, expenses: Long
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("ملخص نشاطك المالي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        item { AqsatiText("ملخص نشاطك المالي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricCard("إجمالي عمليات التقسيط", money(sales), Modifier.weight(1f))
@@ -716,7 +728,7 @@ private fun Dashboard(
                 MetricCard("المصروفات", money(expenses), Modifier.weight(1f))
             }
         }
-        item { Text("مؤشرات العملاء والعقود", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { AqsatiText("مؤشرات العملاء والعقود", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricCard("إجمالي العملاء", customers.toString(), Modifier.weight(1f))
@@ -736,7 +748,7 @@ private fun Dashboard(
                 MetricCard("أقساط متبقية", remainingInstallments.toString(), Modifier.weight(1f))
             }
         }
-        item { Text("الأرباح هنا تقديرية من بيانات التكلفة المسجلة؛ يلزم استكمال مراجعة محاسبية قبل اعتمادها كتقرير نهائي.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { AqsatiText("الأرباح هنا تقديرية من بيانات التكلفة المسجلة؛ يلزم استكمال مراجعة محاسبية قبل اعتمادها كتقرير نهائي.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -744,8 +756,8 @@ private fun Dashboard(
 private fun MetricCard(title: String, value: String, modifier: Modifier = Modifier) {
     Surface(modifier, color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp), shadowElevation = 1.dp) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            AqsatiText(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AqsatiText(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -762,8 +774,8 @@ private fun CustomersPage(customers: List<CustomerEntity>, onOpen: (CustomerEnti
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(customer.fullName, fontWeight = FontWeight.Bold)
-                        Text(customer.phone ?: "لا يوجد رقم هاتف", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        AqsatiText(customer.fullName, fontWeight = FontWeight.Bold)
+                        AqsatiText(customer.phone ?: "لا يوجد رقم هاتف", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(Icons.Rounded.ChevronLeft, null)
                 }
@@ -779,16 +791,16 @@ private fun CustomerDetails(customer: CustomerEntity, vm: AqsatiViewModel, onAdd
         item {
             Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(customer.fullName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("الهاتف: ${customer.phone ?: "غير مسجل"}")
-                    Text("العنوان: ${customer.address ?: "غير مسجل"}")
-                    Text("الرقم القومي: ${customer.nationalId ?: "غير مسجل"}")
-                    if (!customer.notes.isNullOrBlank()) Text("ملاحظات: ${customer.notes}")
+                    AqsatiText(customer.fullName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    AqsatiText("الهاتف: ${customer.phone ?: "غير مسجل"}")
+                    AqsatiText("العنوان: ${customer.address ?: "غير مسجل"}")
+                    AqsatiText("الرقم القومي: ${customer.nationalId ?: "غير مسجل"}")
+                    if (!customer.notes.isNullOrBlank()) AqsatiText("ملاحظات: ${customer.notes}")
                 }
             }
         }
-        item { Button(onClick = onAddContract, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text("إضافة منتج / عملية تقسيط") } }
-        item { Text("عمليات العميل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { Button(onClick = onAddContract, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); AqsatiText("إضافة منتج / عملية تقسيط") } }
+        item { AqsatiText("عمليات العميل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         if (contracts.isEmpty()) item { EmptyState("لا توجد عمليات", "يمكنك إضافة أكثر من منتج لهذا العميل") }
         items(contracts, key = { it.id }) { contract ->
             InfoCard(contract.productName, "سعر التقسيط: ${money(contract.totalInstallmentPiasters)}", "المقدم: ${money(contract.downPaymentPiasters)}")
@@ -809,7 +821,7 @@ private fun ContractsPage(vm: AqsatiViewModel) {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (feedback.isNotBlank()) item {
-            Text(feedback, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+            AqsatiText(feedback, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         }
         if (contracts.isEmpty()) item { EmptyState("لا توجد عمليات تقسيط", "أضف عميلاً ثم سجل منتجاً جديداً") }
         items(contracts, key = { it.id }) { contract ->
@@ -823,20 +835,20 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                 Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(contract.productName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                            Text(customer, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            AqsatiText(contract.productName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                            AqsatiText(customer, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(when { isCancelled -> "ملغاة"; isCompleted -> "مكتملة"; else -> "نشطة" },
+                        AqsatiText(when { isCancelled -> "ملغاة"; isCompleted -> "مكتملة"; else -> "نشطة" },
                             color = when { isCancelled -> MaterialTheme.colorScheme.error; isCompleted -> MaterialTheme.colorScheme.primary; else -> MaterialTheme.colorScheme.tertiary },
                             style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
-                    Text("إجمالي التقسيط: ${money(contract.totalInstallmentPiasters)}")
-                    Text("المقدم: ${money(contract.downPaymentPiasters)} • المحصل من الأقساط: ${money(paid)}")
-                    Text("المتبقي: ${money(remaining)}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    AqsatiText("إجمالي التقسيط: ${money(contract.totalInstallmentPiasters)}")
+                    AqsatiText("المقدم: ${money(contract.downPaymentPiasters)} • المحصل من الأقساط: ${money(paid)}")
+                    AqsatiText("المتبقي: ${money(remaining)}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     if (!isCancelled && !isCompleted) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(onClick = { editing = contract }) {
-                                Icon(Icons.Rounded.Edit, null); Spacer(Modifier.width(4.dp)); Text("تعديل")
+                                Icon(Icons.Rounded.Edit, null); Spacer(Modifier.width(4.dp)); AqsatiText("تعديل")
                             }
                             OutlinedButton(onClick = {
                                 val first = rows.filter { it.paidPiasters < it.amountPiasters }.minByOrNull { it.dueAt }
@@ -856,15 +868,15 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                                     }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
                                 }
                             }) {
-                                Icon(Icons.Rounded.Event, null); Spacer(Modifier.width(4.dp)); Text("إعادة جدولة")
+                                Icon(Icons.Rounded.Event, null); Spacer(Modifier.width(4.dp)); AqsatiText("إعادة جدولة")
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Button(onClick = { settling = contract }, enabled = remaining > 0) {
-                                Icon(Icons.Rounded.Payments, null); Spacer(Modifier.width(4.dp)); Text("سداد مبكر")
+                                Icon(Icons.Rounded.Payments, null); Spacer(Modifier.width(4.dp)); AqsatiText("سداد مبكر")
                             }
                             TextButton(onClick = { cancelling = contract }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                                Icon(Icons.Rounded.Cancel, null); Spacer(Modifier.width(4.dp)); Text("إلغاء العملية")
+                                Icon(Icons.Rounded.Cancel, null); Spacer(Modifier.width(4.dp)); AqsatiText("إلغاء العملية")
                             }
                         }
                     }
@@ -902,23 +914,23 @@ private fun ContractsPage(vm: AqsatiViewModel) {
         val contextForEdit = LocalContext.current
         AlertDialog(
             onDismissRequest = { if (!saving) editing = null },
-            title = { Text("تعديل الشروط المالية للعملية") },
+            title = { AqsatiText("تعديل الشروط المالية للعملية") },
             text = {
                 Column(
                     Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    OutlinedTextField(productName, { productName = it; validation = "" }, label = { Text("اسم المنتج") }, singleLine = true)
-                    OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات العملية") }, minLines = 2)
-                    OutlinedTextField(cashPrice, { cashPrice = it; validation = "" }, label = { Text("سعر الكاش بالجنيه") }, singleLine = true)
-                    OutlinedTextField(percent, { percent = it; validation = "" }, label = { Text("نسبة الزيادة %") }, singleLine = true)
-                    OutlinedTextField(down, { down = it; validation = "" }, label = { Text("المقدم بالجنيه (ثابت)") }, supportingText = { Text("لتجنب تسجيل حركة نقدية غير مستلمة، لا يمكن تغيير المقدم من هذه الشاشة.") }, enabled = false, singleLine = true)
-                    OutlinedTextField(count, { count = it; validation = "" }, label = { Text("إجمالي عدد الأقساط") }, singleLine = true)
+                    OutlinedTextField(productName, { productName = it; validation = "" }, label = { AqsatiText("اسم المنتج") }, singleLine = true)
+                    OutlinedTextField(notes, { notes = it }, label = { AqsatiText("ملاحظات العملية") }, minLines = 2)
+                    OutlinedTextField(cashPrice, { cashPrice = it; validation = "" }, label = { AqsatiText("سعر الكاش بالجنيه") }, singleLine = true)
+                    OutlinedTextField(percent, { percent = it; validation = "" }, label = { AqsatiText("نسبة الزيادة %") }, singleLine = true)
+                    OutlinedTextField(down, { down = it; validation = "" }, label = { AqsatiText("المقدم بالجنيه (ثابت)") }, supportingText = { AqsatiText("لتجنب تسجيل حركة نقدية غير مستلمة، لا يمكن تغيير المقدم من هذه الشاشة.") }, enabled = false, singleLine = true)
+                    OutlinedTextField(count, { count = it; validation = "" }, label = { AqsatiText("إجمالي عدد الأقساط") }, singleLine = true)
                     OutlinedTextField(
                         manualAmount,
                         { manualAmount = it; validation = "" },
-                        label = { Text("قيمة القسط بالجنيه (اختياري)") },
-                        supportingText = { Text("اتركه فارغاً للتوزيع التلقائي، وآخر قسط يستوعب فرق التقريب.") },
+                        label = { AqsatiText("قيمة القسط بالجنيه (اختياري)") },
+                        supportingText = { AqsatiText("اتركه فارغاً للتوزيع التلقائي، وآخر قسط يستوعب فرق التقريب.") },
                         singleLine = true
                     )
                     OutlinedButton(onClick = {
@@ -929,18 +941,18 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                             }.timeInMillis
                         }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
                     }, modifier = Modifier.fillMaxWidth()) {
-                        Text("موعد أول قسط متبقٍ: ${date(firstDueAt)}")
+                        AqsatiText("موعد أول قسط متبقٍ: ${date(firstDueAt)}")
                     }
                     if (previewTotal != null && countValue != null && countValue > fullyPaidCount && downPiasters <= previewTotal) {
                         val previewRemaining = previewTotal - downPiasters -
                             contractRows.sumOf { it.paidPiasters }
-                        Text("إجمالي التقسيط الجديد: ${money(previewTotal)}")
-                        Text("عدد الأقساط المكتملة سابقاً: $fullyPaidCount")
-                        Text("المتبقي بعد التحصيلات السابقة: ${money(previewRemaining.coerceAtLeast(0L))}")
-                        Text("عدد الأقساط التي سيعاد توزيعها: ${(countValue - fullyPaidCount).coerceAtLeast(0)}")
+                        AqsatiText("إجمالي التقسيط الجديد: ${money(previewTotal)}")
+                        AqsatiText("عدد الأقساط المكتملة سابقاً: $fullyPaidCount")
+                        AqsatiText("المتبقي بعد التحصيلات السابقة: ${money(previewRemaining.coerceAtLeast(0L))}")
+                        AqsatiText("عدد الأقساط التي سيعاد توزيعها: ${(countValue - fullyPaidCount).coerceAtLeast(0)}")
                     }
-                    Text("سيظل سجل كل دفعة سابقة كما هو، وسيتم إعادة توزيع المتبقي على أقساط شهرية فقط.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (validation.isNotBlank()) Text(validation, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    AqsatiText("سيظل سجل كل دفعة سابقة كما هو، وسيتم إعادة توزيع المتبقي على أقساط شهرية فقط.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (validation.isNotBlank()) AqsatiText(validation, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
@@ -972,10 +984,10 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                             )
                         }
                     }
-                ) { Text(if (saving) "جارٍ الحفظ..." else "حفظ التعديلات") }
+                ) { AqsatiText(if (saving) "جارٍ الحفظ..." else "حفظ التعديلات") }
             },
             dismissButton = {
-                TextButton(onClick = { editing = null }, enabled = !saving) { Text("إلغاء") }
+                TextButton(onClick = { editing = null }, enabled = !saving) { AqsatiText("إلغاء") }
             }
         )
     }
@@ -983,8 +995,8 @@ private fun ContractsPage(vm: AqsatiViewModel) {
     cancelling?.let { contract ->
         AlertDialog(
             onDismissRequest = { cancelling = null },
-            title = { Text("إلغاء عملية التقسيط") },
-            text = { Text("سيتم إلغاء الأقساط غير المدفوعة مع الاحتفاظ بالعملية والتحصيلات السابقة في السجل. هل تريد المتابعة؟") },
+            title = { AqsatiText("إلغاء عملية التقسيط") },
+            text = { AqsatiText("سيتم إلغاء الأقساط غير المدفوعة مع الاحتفاظ بالعملية والتحصيلات السابقة في السجل. هل تريد المتابعة؟") },
             confirmButton = {
                 Button(onClick = {
                     vm.cancelContract(contract.id) { result ->
@@ -994,9 +1006,9 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                         )
                     }
                     cancelling = null
-                }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("تأكيد الإلغاء") }
+                }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("تأكيد الإلغاء") }
             },
-            dismissButton = { TextButton(onClick = { cancelling = null }) { Text("رجوع") } }
+            dismissButton = { TextButton(onClick = { cancelling = null }) { AqsatiText("رجوع") } }
         )
     }
 
@@ -1004,8 +1016,8 @@ private fun ContractsPage(vm: AqsatiViewModel) {
         val remaining = installments.filter { it.contractId == contract.id }.sumOf { (it.amountPiasters - it.paidPiasters).coerceAtLeast(0L) }
         AlertDialog(
             onDismissRequest = { settling = null },
-            title = { Text("السداد المبكر") },
-            text = { Text("سيتم تسجيل سداد كامل المبلغ المتبقي ${money(remaining)} وتحديث جميع الأقساط غير المكتملة إلى مدفوعة، مع الاحتفاظ بسجل التحصيلات السابقة.") },
+            title = { AqsatiText("السداد المبكر") },
+            text = { AqsatiText("سيتم تسجيل سداد كامل المبلغ المتبقي ${money(remaining)} وتحديث جميع الأقساط غير المكتملة إلى مدفوعة، مع الاحتفاظ بسجل التحصيلات السابقة.") },
             confirmButton = {
                 Button(onClick = {
                     vm.settleContractEarly(contract.id) { result ->
@@ -1015,9 +1027,9 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                         )
                     }
                     settling = null
-                }) { Text("تأكيد السداد") }
+                }) { AqsatiText("تأكيد السداد") }
             },
-            dismissButton = { TextButton(onClick = { settling = null }) { Text("إلغاء") } }
+            dismissButton = { TextButton(onClick = { settling = null }) { AqsatiText("إلغاء") } }
         )
     }
 }
@@ -1045,8 +1057,8 @@ private fun InstallmentsPage(
         val grouped = activeRows.groupBy { it.contractId }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Text("الأقساط", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("كل عملية في بطاقة مستقلة. افتح العملية لمراجعة أقساطها واحداً واحداً.",
+                AqsatiText("الأقساط", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                AqsatiText("كل عملية في بطاقة مستقلة. افتح العملية لمراجعة أقساطها واحداً واحداً.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (grouped.isEmpty()) item { EmptyState("لا توجد أقساط", "ستظهر العمليات هنا بعد إضافة منتجات بالتقسيط للعملاء.") }
@@ -1063,8 +1075,8 @@ private fun InstallmentsPage(
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(item.productName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                                Text(customerName, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                AqsatiText(item.productName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                AqsatiText(customerName, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                             }
                             Icon(Icons.Rounded.ChevronLeft, contentDescription = "عرض التفاصيل", tint = MaterialTheme.colorScheme.primary)
                         }
@@ -1076,10 +1088,10 @@ private fun InstallmentsPage(
                         LinearProgressIndicator(progress = { if (total == 0L) 0f else (paid.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("المتبقي", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(money(left), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                AqsatiText("المتبقي", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                AqsatiText(money(left), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             }
-                            Text("فتح جدول الأقساط", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                            AqsatiText("فتح جدول الأقساط", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -1090,8 +1102,8 @@ private fun InstallmentsPage(
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { contractId = null; detailRow = null }) { Icon(Icons.Rounded.ArrowForward, contentDescription = "رجوع") }
                 Column(Modifier.weight(1f)) {
-                    Text("جدول الأقساط", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(contract.productName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AqsatiText("جدول الأقساط", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    AqsatiText(contract.productName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             val customerName = customers.firstOrNull { it.id == contract.customerId }?.fullName ?: "عميل غير معروف"
@@ -1102,15 +1114,15 @@ private fun InstallmentsPage(
                 InstallmentSummaryChip("العميل", customerName, Modifier.weight(1f))
                 InstallmentSummaryChip("المتبقي", money(left), Modifier.weight(1f))
             }
-            if (feedback.isNotBlank()) Text(feedback, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.primary)
+            if (feedback.isNotBlank()) AqsatiText(feedback, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.primary)
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
                     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                         Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("ملخص العملية", fontWeight = FontWeight.Bold)
-                            Text("إجمالي الأقساط: " + money(total))
-                            Text("المحصل: " + money(paid))
-                            Text("المتبقي: " + money(left), fontWeight = FontWeight.Bold)
+                            AqsatiText("ملخص العملية", fontWeight = FontWeight.Bold)
+                            AqsatiText("إجمالي الأقساط: " + money(total))
+                            AqsatiText("المحصل: " + money(paid))
+                            AqsatiText("المتبقي: " + money(left), fontWeight = FontWeight.Bold)
                             LinearProgressIndicator(progress = { if (total == 0L) 0f else (paid.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                         }
                     }
@@ -1136,15 +1148,15 @@ private fun InstallmentsPage(
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-                                    Text((index + 1).toString(), Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    AqsatiText((index + 1).toString(), Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                         fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 }
                                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                    Text("القسط " + (index + 1), fontWeight = FontWeight.Bold)
-                                    Text("الاستحقاق: " + date(row.dueAt), style = MaterialTheme.typography.bodySmall,
+                                    AqsatiText("القسط " + (index + 1), fontWeight = FontWeight.Bold)
+                                    AqsatiText("الاستحقاق: " + date(row.dueAt), style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Text(
+                                AqsatiText(
                                     if (isPaid) "مدفوع" else if (partial) "مدفوع جزئياً" else "غير مدفوع",
                                     color = statusColor,
                                     fontWeight = FontWeight.Bold,
@@ -1158,8 +1170,8 @@ private fun InstallmentsPage(
                             }
                             if (!isPaid) Button(onClick = { payingRow = row }, modifier = Modifier.fillMaxWidth(),
                                 colors = ButtonDefaults.buttonColors(containerColor = statusColor)) {
-                                Icon(Icons.Rounded.Payments, null); Spacer(Modifier.width(6.dp)); Text("تسجيل تحصيل لهذا القسط")
-                            } else Text("اضغط لعرض تفاصيل القسط والتحصيلات", style = MaterialTheme.typography.labelSmall,
+                                Icon(Icons.Rounded.Payments, null); Spacer(Modifier.width(6.dp)); AqsatiText("تسجيل تحصيل لهذا القسط")
+                            } else AqsatiText("اضغط لعرض تفاصيل القسط والتحصيلات", style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -1172,19 +1184,19 @@ private fun InstallmentsPage(
         val history = payments.filter { it.installmentId == row.id }.sortedByDescending { it.paidAt }
         AlertDialog(
             onDismissRequest = { detailRow = null },
-            title = { Text("تفاصيل القسط " + (rows.indexOfFirst { it.id == row.id } + 1)) },
+            title = { AqsatiText("تفاصيل القسط " + (rows.indexOfFirst { it.id == row.id } + 1)) },
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("موعد الاستحقاق: " + date(row.dueAt))
-                    Text("قيمة القسط: " + money(row.amountPiasters))
-                    Text("المدفوع: " + money(row.paidPiasters))
-                    Text("المتبقي: " + money((row.amountPiasters - row.paidPiasters).coerceAtLeast(0L)), fontWeight = FontWeight.Bold)
+                    AqsatiText("موعد الاستحقاق: " + date(row.dueAt))
+                    AqsatiText("قيمة القسط: " + money(row.amountPiasters))
+                    AqsatiText("المدفوع: " + money(row.paidPiasters))
+                    AqsatiText("المتبقي: " + money((row.amountPiasters - row.paidPiasters).coerceAtLeast(0L)), fontWeight = FontWeight.Bold)
                     HorizontalDivider()
-                    Text("سجل التحصيلات", fontWeight = FontWeight.Bold)
-                    if (history.isEmpty()) Text("لا توجد تحصيلات مسجلة لهذا القسط.")
+                    AqsatiText("سجل التحصيلات", fontWeight = FontWeight.Bold)
+                    if (history.isEmpty()) AqsatiText("لا توجد تحصيلات مسجلة لهذا القسط.")
                     history.forEach { payment ->
-                        Text(money(payment.amountPiasters) + " — " + SimpleDateFormat("yyyy/MM/dd - hh:mm a", Locale.getDefault()).format(Date(payment.paidAt)))
-                        payment.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        AqsatiText(money(payment.amountPiasters) + " — " + SimpleDateFormat("yyyy/MM/dd - hh:mm a", Locale.getDefault()).format(Date(payment.paidAt)))
+                        payment.note?.takeIf { it.isNotBlank() }?.let { AqsatiText(it, style = MaterialTheme.typography.bodySmall) }
                     }
                 }
             },
@@ -1201,13 +1213,13 @@ private fun InstallmentsPage(
                             detailRow = null
                             feedback = "تم تحديث موعد استحقاق القسط."
                         }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).show()
-                    }) { Text("تعديل الموعد") }
+                    }) { AqsatiText("تعديل الموعد") }
                     if (row.paidPiasters < row.amountPiasters) {
-                        Button(onClick = { detailRow = null; payingRow = row }) { Text("تسجيل تحصيل") }
+                        Button(onClick = { detailRow = null; payingRow = row }) { AqsatiText("تسجيل تحصيل") }
                     }
                 }
             },
-            dismissButton = { TextButton(onClick = { detailRow = null }) { Text("إغلاق") } }
+            dismissButton = { TextButton(onClick = { detailRow = null }) { AqsatiText("إغلاق") } }
         )
     }
     payingRow?.let { row ->
@@ -1225,10 +1237,10 @@ private fun InstallmentSummaryChip(label: String, value: String, modifier: Modif
     Surface(modifier, shape = RoundedCornerShape(14.dp),
         color = if (isAlert) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall,
+            AqsatiText(label, style = MaterialTheme.typography.labelSmall,
                 color = if (isAlert) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1)
-            Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1,
+            AqsatiText(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1,
                 color = if (isAlert) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface)
         }
     }
@@ -1291,11 +1303,11 @@ private fun CashPage(
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("إجمالي الصندوق", fontWeight = FontWeight.Bold)
-                    Text(money(balance), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-                    Text("الوارد " + money(inTotal) + " • الصادر " + money(outTotal))
+                    AqsatiText("إجمالي الصندوق", fontWeight = FontWeight.Bold)
+                    AqsatiText(money(balance), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                    AqsatiText("الوارد " + money(inTotal) + " • الصادر " + money(outTotal))
                     OutlinedButton(onClick = { showOpeningDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (openingBalance == null) "إضافة رصيد افتتاحي اختياري" else "تعديل رصيد البداية")
+                        AqsatiText(if (openingBalance == null) "إضافة رصيد افتتاحي اختياري" else "تعديل رصيد البداية")
                     }
                 }
             }
@@ -1306,29 +1318,29 @@ private fun CashPage(
         } }
         item {
             MetricCard("رصيد البداية", openingBalance?.let(::money) ?: "غير محدد", Modifier.fillMaxWidth())
-            if (openingBalance == null) Text("الرصيد محسوب من الحركات المسجلة فقط، ولا يمثل بالضرورة النقد الموجود قبل بدء التسجيل.",
+            if (openingBalance == null) AqsatiText("الرصيد محسوب من الحركات المسجلة فقط، ولا يمثل بالضرورة النقد الموجود قبل بدء التسجيل.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         item {
             OutlinedButton(onClick = { showCashDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text("تسجيل حركة نقدية")
+                Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); AqsatiText("تسجيل حركة نقدية")
             }
         }
-        item { Text("صندوق المنتجات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { AqsatiText("صندوق المنتجات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(orderedContracts, key = { "cash-p-" + it.id }) { c ->
             val customer = customers.firstOrNull { it.id == c.customerId }
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(c.productName, fontWeight = FontWeight.Bold)
-                    if (c.status == "CANCELLED") Text("عملية ملغاة — الحركات النقدية السابقة محفوظة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                    Text(customer?.fullName ?: "عميل غير معروف", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AqsatiText(c.productName, fontWeight = FontWeight.Bold)
+                    if (c.status == "CANCELLED") AqsatiText("عملية ملغاة — الحركات النقدية السابقة محفوظة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    AqsatiText(customer?.fullName ?: "عميل غير معروف", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     MoneyLine("الداخل", contractIn(c))
                     MoneyLine("الخارج", contractOut(c))
                     MoneyLine("صافي حركة المنتج", contractIn(c) - contractOut(c), true)
                 }
             }
         }
-        item { Text("صندوق العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { AqsatiText("صندوق العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(customers, key = { "cash-c-" + it.id }) { customer ->
             val rows = contracts.filter { it.customerId == customer.id }
             val incoming = rows.sumOf { contractIn(it) } + cashEntries.filter { it.customerId == customer.id && it.contractId == null && it.direction == "IN" }.sumOf { it.amountPiasters }
@@ -1336,29 +1348,29 @@ private fun CashPage(
                 cashEntries.filter { it.customerId == customer.id && it.contractId == null && it.direction == "OUT" }.sumOf { it.amountPiasters }
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(customer.fullName, fontWeight = FontWeight.Bold)
-                    Text(rows.size.toString() + " منتج / عملية", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AqsatiText(customer.fullName, fontWeight = FontWeight.Bold)
+                    AqsatiText(rows.size.toString() + " منتج / عملية", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     MoneyLine("الداخل", incoming)
                     MoneyLine("الخارج", outgoing)
                     MoneyLine("صافي حركة العميل", incoming - outgoing, true)
                 }
             }
         }
-        item { Text("سجل الحركات النقدية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { AqsatiText("سجل الحركات النقدية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         if (history.isEmpty()) item { EmptyState("لا توجد حركات مسجلة", "ستظهر هنا التحصيلات والمصروفات والحركات النقدية بالتاريخ والوقت.") }
         items(history, key = { it.id }) { movement ->
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(movement.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                        Text((if (movement.direction == "IN") "+" else if (movement.direction == "OUT") "−" else "↔ ") + money(movement.amount),
+                        AqsatiText(movement.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        AqsatiText((if (movement.direction == "IN") "+" else if (movement.direction == "OUT") "−" else "↔ ") + money(movement.amount),
                             fontWeight = FontWeight.Bold, color = if (movement.direction == "IN") Color(0xFF247A45) else MaterialTheme.colorScheme.error)
                     }
-                    Text(date(movement.at) + " • " + SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(movement.at)),
+                    AqsatiText(date(movement.at) + " • " + SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(movement.at)),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val link = listOf(movement.customer, movement.product).filter { it.isNotBlank() }.joinToString(" • ")
-                    if (link.isNotBlank()) Text(link, style = MaterialTheme.typography.bodySmall)
-                    if (movement.note.isNotBlank()) Text(movement.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (link.isNotBlank()) AqsatiText(link, style = MaterialTheme.typography.bodySmall)
+                    if (movement.note.isNotBlank()) AqsatiText(movement.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -1374,7 +1386,7 @@ private fun CashPage(
                 else "تعذر حفظ الرصيد: " + (result.exceptionOrNull()?.message ?: "خطأ غير معروف")
             if (result.isSuccess) showOpeningDialog = false
         } })
-    status?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
+    status?.let { AqsatiText(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
 }
 
 @Composable
@@ -1384,17 +1396,17 @@ private fun OpeningBalanceDialog(initialValue: Long?, onDismiss: () -> Unit, onS
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initialValue == null) "تحديد رصيد افتتاحي اختياري" else "تعديل رصيد البداية") },
+        title = { AqsatiText(if (initialValue == null) "تحديد رصيد افتتاحي اختياري" else "تعديل رصيد البداية") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("يمكنك ترك رصيد البداية غير محدد ومتابعة استخدام الصندوق. وعند إدخاله أو تعديله سيُحفظ كتسوية مستقلة دون حذف التعديلات السابقة.")
-                OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ بالجنيه") }, singleLine = true)
+                AqsatiText("يمكنك ترك رصيد البداية غير محدد ومتابعة استخدام الصندوق. وعند إدخاله أو تعديله سيُحفظ كتسوية مستقلة دون حذف التعديلات السابقة.")
+                OutlinedTextField(amount, { amount = it }, label = { AqsatiText("المبلغ بالجنيه") }, singleLine = true)
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(parseMoney(amount)) }, enabled = amount.isNotBlank() && parseMoney(amount) >= 0L) { Text("حفظ الرصيد") }
+            Button(onClick = { onSave(parseMoney(amount)) }, enabled = amount.isNotBlank() && parseMoney(amount) >= 0L) { AqsatiText("حفظ الرصيد") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } }
     )
 }
 
@@ -1412,40 +1424,40 @@ private fun AddCashEntryDialog(
     var productMenu by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تسجيل حركة نقدية") },
+        title = { AqsatiText("تسجيل حركة نقدية") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("البيان") }, singleLine = true)
-                OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ بالجنيه") }, singleLine = true)
+                OutlinedTextField(title, { title = it }, label = { AqsatiText("البيان") }, singleLine = true)
+                OutlinedTextField(amount, { amount = it }, label = { AqsatiText("المبلغ بالجنيه") }, singleLine = true)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = direction == "IN", onClick = { direction = "IN" }); Text("وارد")
+                    RadioButton(selected = direction == "IN", onClick = { direction = "IN" }); AqsatiText("وارد")
                     Spacer(Modifier.width(16.dp))
-                    RadioButton(selected = direction == "OUT", onClick = { direction = "OUT" }); Text("صادر")
+                    RadioButton(selected = direction == "OUT", onClick = { direction = "OUT" }); AqsatiText("صادر")
                 }
                 Box {
                     OutlinedButton(onClick = { customerMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(customers.firstOrNull { it.id == customerId }?.fullName ?: "ربط بعميل (اختياري)")
+                        AqsatiText(customers.firstOrNull { it.id == customerId }?.fullName ?: "ربط بعميل (اختياري)")
                     }
                     DropdownMenu(expanded = customerMenu, onDismissRequest = { customerMenu = false }) {
-                        DropdownMenuItem(text = { Text("حركة عامة للنشاط") }, onClick = { customerId = null; contractId = null; customerMenu = false })
-                        customers.forEach { c -> DropdownMenuItem(text = { Text(c.fullName) }, onClick = { customerId = c.id; contractId = null; customerMenu = false }) }
+                        DropdownMenuItem(text = { AqsatiText("حركة عامة للنشاط") }, onClick = { customerId = null; contractId = null; customerMenu = false })
+                        customers.forEach { c -> DropdownMenuItem(text = { AqsatiText(c.fullName) }, onClick = { customerId = c.id; contractId = null; customerMenu = false }) }
                     }
                 }
                 Box {
                     OutlinedButton(onClick = { productMenu = true }, modifier = Modifier.fillMaxWidth(), enabled = customerId != null) {
-                        Text(contracts.firstOrNull { it.id == contractId }?.productName ?: "ربط بمنتج (اختياري)")
+                        AqsatiText(contracts.firstOrNull { it.id == contractId }?.productName ?: "ربط بمنتج (اختياري)")
                     }
                     DropdownMenu(expanded = productMenu, onDismissRequest = { productMenu = false }) {
-                        DropdownMenuItem(text = { Text("على العميل فقط") }, onClick = { contractId = null; productMenu = false })
+                        DropdownMenuItem(text = { AqsatiText("على العميل فقط") }, onClick = { contractId = null; productMenu = false })
                         contracts.filter { customerId == null || it.customerId == customerId }.forEach { c ->
-                            DropdownMenuItem(text = { Text(c.productName) }, onClick = { customerId = c.customerId; contractId = c.id; productMenu = false })
+                            DropdownMenuItem(text = { AqsatiText(c.productName) }, onClick = { customerId = c.customerId; contractId = c.id; productMenu = false })
                         }
                     }
                 }
             }
         },
-        confirmButton = { Button(onClick = { onSave(title.trim(), parseMoney(amount), direction, customerId, contractId) }, enabled = title.isNotBlank() && parseMoney(amount) > 0) { Text("حفظ الحركة") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        confirmButton = { Button(onClick = { onSave(title.trim(), parseMoney(amount), direction, customerId, contractId) }, enabled = title.isNotBlank() && parseMoney(amount) > 0) { AqsatiText("حفظ الحركة") } },
+        dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } }
     )
 }
 
@@ -1467,31 +1479,31 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("إجمالي مصروفات النشاط", fontWeight = FontWeight.Bold)
-                    Text(money(purchaseTotal + extraTotal), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-                    Text("تكاليف شراء المنتجات + المصروفات الإضافية", style = MaterialTheme.typography.bodySmall)
+                    AqsatiText("إجمالي مصروفات النشاط", fontWeight = FontWeight.Bold)
+                    AqsatiText(money(purchaseTotal + extraTotal), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                    AqsatiText("تكاليف شراء المنتجات + المصروفات الإضافية", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
-        item { Text("مصروفات المنتجات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { AqsatiText("مصروفات المنتجات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(allContracts, key = { "expense-product-" + it.id }) { c ->
             val cost = vm.purchaseCostPiasters(c) ?: 0L
             val extras = extraExpenses.filter { it.contractId == c.id }
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(c.productName, fontWeight = FontWeight.Bold)
-                    if (c.status == "CANCELLED") Text("عملية ملغاة — التكلفة تظل ضمن المصروفات التاريخية", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                    Text(customers.firstOrNull { it.id == c.customerId }?.fullName ?: "عميل غير معروف",
+                    AqsatiText(c.productName, fontWeight = FontWeight.Bold)
+                    if (c.status == "CANCELLED") AqsatiText("عملية ملغاة — التكلفة تظل ضمن المصروفات التاريخية", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    AqsatiText(customers.firstOrNull { it.id == c.customerId }?.fullName ?: "عميل غير معروف",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     MoneyLine("تكلفة الشراء", cost)
                     MoneyLine("مصروفات إضافية", extras.sumOf { it.amountPiasters })
                     MoneyLine("إجمالي مصروفات المنتج", cost + extras.sumOf { it.amountPiasters }, true)
-                    Text(if (c.purchaseCostPaidFromCash) "تكلفة الشراء مدفوعة من الصندوق" else "تكلفة الشراء غير مسجلة كخروج نقدي",
+                    AqsatiText(if (c.purchaseCostPaidFromCash) "تكلفة الشراء مدفوعة من الصندوق" else "تكلفة الشراء غير مسجلة كخروج نقدي",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
-        item { Text("مصروفات العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { AqsatiText("مصروفات العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(customers, key = { "expense-customer-" + it.id }) { customer ->
             val rows = allContracts.filter { it.customerId == customer.id }
             val ids = rows.map { it.id }.toSet()
@@ -1499,13 +1511,13 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
             val total = rows.sumOf { vm.purchaseCostPiasters(it) ?: 0L } + extras.sumOf { it.amountPiasters }
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(customer.fullName, fontWeight = FontWeight.Bold)
-                    Text(rows.size.toString() + " منتج • " + extras.size + " مصروف إضافي", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(money(total), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                    AqsatiText(customer.fullName, fontWeight = FontWeight.Bold)
+                    AqsatiText(rows.size.toString() + " منتج • " + extras.size + " مصروف إضافي", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AqsatiText(money(total), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
-        item { Text("المصروفات الإضافية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { AqsatiText("المصروفات الإضافية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         if (extraExpenses.isEmpty()) item { EmptyState("لا توجد مصروفات إضافية", "تكلفة شراء المنتج تُضاف تلقائياً ولا تحتاج لإدخالها مرة أخرى") }
         items(extraExpenses, key = { "expense-extra-" + it.id }) { expense ->
             val customer = customers.firstOrNull { it.id == expense.customerId }
@@ -1513,16 +1525,16 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(expense.title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                        Text(money(expense.amountPiasters), fontWeight = FontWeight.Bold)
+                        AqsatiText(expense.title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        AqsatiText(money(expense.amountPiasters), fontWeight = FontWeight.Bold)
                     }
-                    Text(listOfNotNull(customer?.fullName, product?.productName, expense.category).joinToString(" • "),
+                    AqsatiText(listOfNotNull(customer?.fullName, product?.productName, expense.category).joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(if (expense.paidFromCash) "مدفوع من الصندوق" else "غير مدفوع من الصندوق",
+                    AqsatiText(if (expense.paidFromCash) "مدفوع من الصندوق" else "غير مدفوع من الصندوق",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (expense.paidFromCash) Color(0xFF247A45) else Color(0xFF8A6100))
                     if (!expense.paidFromCash) OutlinedButton(onClick = { vm.markExpensePaidFromCash(expense.id) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("تسجيل دفعه من الصندوق")
+                        AqsatiText("تسجيل دفعه من الصندوق")
                     }
                 }
             }
@@ -1555,43 +1567,43 @@ private fun AddExpenseDialog(
     var customerMenu by remember { mutableStateOf(false) }
     var productMenu by remember { mutableStateOf(false) }
     val visibleContracts = contracts.filter { customerId == null || it.customerId == customerId }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة مصروف") },
+    AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("إضافة مصروف") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
-                OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("اسم المصروف") }, singleLine = true)
-                OutlinedTextField(amount, { amount = it }, modifier = Modifier.fillMaxWidth(), label = { Text("المبلغ بالجنيه") }, singleLine = true)
-                OutlinedTextField(category, { category = it }, modifier = Modifier.fillMaxWidth(), label = { Text("التصنيف") }, singleLine = true)
+                OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("اسم المصروف") }, singleLine = true)
+                OutlinedTextField(amount, { amount = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("المبلغ بالجنيه") }, singleLine = true)
+                OutlinedTextField(category, { category = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("التصنيف") }, singleLine = true)
                 Box {
                     OutlinedButton(onClick = { customerMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(customers.firstOrNull { it.id == customerId }?.fullName ?: "ربط بعميل (اختياري)")
+                        AqsatiText(customers.firstOrNull { it.id == customerId }?.fullName ?: "ربط بعميل (اختياري)")
                     }
                     DropdownMenu(expanded = customerMenu, onDismissRequest = { customerMenu = false }) {
-                        DropdownMenuItem(text = { Text("مصروف عام للنشاط") }, onClick = { customerId = null; contractId = null; customerMenu = false })
-                        customers.forEach { c -> DropdownMenuItem(text = { Text(c.fullName) }, onClick = { customerId = c.id; contractId = null; customerMenu = false }) }
+                        DropdownMenuItem(text = { AqsatiText("مصروف عام للنشاط") }, onClick = { customerId = null; contractId = null; customerMenu = false })
+                        customers.forEach { c -> DropdownMenuItem(text = { AqsatiText(c.fullName) }, onClick = { customerId = c.id; contractId = null; customerMenu = false }) }
                     }
                 }
                 Box {
                     OutlinedButton(onClick = { productMenu = true }, modifier = Modifier.fillMaxWidth(), enabled = customerId != null) {
-                        Text(contracts.firstOrNull { it.id == contractId }?.productName ?: "ربط بمنتج (اختياري)")
+                        AqsatiText(contracts.firstOrNull { it.id == contractId }?.productName ?: "ربط بمنتج (اختياري)")
                     }
                     DropdownMenu(expanded = productMenu, onDismissRequest = { productMenu = false }) {
-                        DropdownMenuItem(text = { Text("مصروف على العميل فقط") }, onClick = { contractId = null; productMenu = false })
-                        visibleContracts.forEach { c -> DropdownMenuItem(text = { Text(c.productName) }, onClick = { contractId = c.id; customerId = c.customerId; productMenu = false }) }
+                        DropdownMenuItem(text = { AqsatiText("مصروف على العميل فقط") }, onClick = { contractId = null; productMenu = false })
+                        visibleContracts.forEach { c -> DropdownMenuItem(text = { AqsatiText(c.productName) }, onClick = { contractId = c.id; customerId = c.customerId; productMenu = false }) }
                     }
                 }
-                OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("ملاحظات (اختياري)") }, minLines = 2)
+                OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("ملاحظات (اختياري)") }, minLines = 2)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = paidFromCash, onCheckedChange = { paidFromCash = it })
                     Column(Modifier.weight(1f)) {
-                        Text("تم دفع المصروف من الصندوق")
-                        Text("فعّل الاختيار فقط إذا خرج المبلغ نقداً بالفعل.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        AqsatiText("تم دفع المصروف من الصندوق")
+                        AqsatiText("فعّل الاختيار فقط إذا خرج المبلغ نقداً بالفعل.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         },
         confirmButton = { Button(onClick = { onSave(title.trim(), parseMoney(amount), category.trim().ifBlank { "مصروفات عامة" }, note.trim(), paidFromCash, customerId, contractId) },
-            enabled = title.isNotBlank() && parseMoney(amount) > 0L) { Text("حفظ المصروف") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+            enabled = title.isNotBlank() && parseMoney(amount) > 0L) { AqsatiText("حفظ المصروف") } },
+        dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } }
     )
 }
 
@@ -1619,26 +1631,26 @@ private fun ProfitsPage(vm: AqsatiViewModel) {
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("إجمالي أرباح النشاط", fontWeight = FontWeight.Bold)
-                    Text("الربح المتوقع قبل المصروفات", style = MaterialTheme.typography.bodySmall)
-                    Text(money(expected), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                    AqsatiText("إجمالي أرباح النشاط", fontWeight = FontWeight.Bold)
+                    AqsatiText("الربح المتوقع قبل المصروفات", style = MaterialTheme.typography.bodySmall)
+                    AqsatiText(money(expected), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Text("المحصل فعلياً − تكلفة الشراء − المصروفات", style = MaterialTheme.typography.bodySmall)
-                    Text(money(realized), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    AqsatiText("المحصل فعلياً − تكلفة الشراء − المصروفات", style = MaterialTheme.typography.bodySmall)
+                    AqsatiText(money(realized), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        item { Text("أرباح المنتجات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { AqsatiText("أرباح المنتجات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(allContracts, key = { "profit-product-" + it.id }) { c ->
             val purchase = cost(c)
             val collectedValue = collectedFor(c)
             val extras = extraFor(c)
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(c.productName, fontWeight = FontWeight.Bold)
-                    if (c.status == "CANCELLED") Text("عملية ملغاة — الأرباح المتوقعة مستبعدة، والتحصيلات السابقة محفوظة في المحقق.",
+                    AqsatiText(c.productName, fontWeight = FontWeight.Bold)
+                    if (c.status == "CANCELLED") AqsatiText("عملية ملغاة — الأرباح المتوقعة مستبعدة، والتحصيلات السابقة محفوظة في المحقق.",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                    Text(customers.firstOrNull { it.id == c.customerId }?.fullName ?: "عميل غير معروف",
+                    AqsatiText(customers.firstOrNull { it.id == c.customerId }?.fullName ?: "عميل غير معروف",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     MoneyLine("الربح المتوقع", if (c.status == "CANCELLED") 0L else c.totalInstallmentPiasters - purchase)
                     MoneyLine("المحصل فعلياً", collectedValue)
@@ -1649,7 +1661,7 @@ private fun ProfitsPage(vm: AqsatiViewModel) {
                 }
             }
         }
-        item { Text("أرباح العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { AqsatiText("أرباح العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(customers, key = { "profit-customer-" + it.id }) { customer ->
             val rows = allContracts.filter { it.customerId == customer.id }
             val earningRows = rows.filter { it.status != "CANCELLED" }
@@ -1658,8 +1670,8 @@ private fun ProfitsPage(vm: AqsatiViewModel) {
             val customerRealized = rows.sumOf { collectedFor(it) - cost(it) - extraFor(it) } - customerExtras
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(customer.fullName, fontWeight = FontWeight.Bold)
-                    Text(rows.size.toString() + " منتج / عملية", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AqsatiText(customer.fullName, fontWeight = FontWeight.Bold)
+                    AqsatiText(rows.size.toString() + " منتج / عملية", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     MoneyLine("الربح المتوقع", customerExpected)
                     MoneyLine("الربح المحقق", customerRealized, true)
                 }
@@ -1671,8 +1683,8 @@ private fun ProfitsPage(vm: AqsatiViewModel) {
 @Composable
 private fun MoneyLine(label: String, value: Long, emphasized: Boolean = false) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Normal)
-        Text(money(value), fontWeight = FontWeight.Bold,
+        AqsatiText(label, fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Normal)
+        AqsatiText(money(value), fontWeight = FontWeight.Bold,
             color = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
     }
 }
@@ -1701,6 +1713,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
         if (uri != null) scope.launch {
             val result = runCatching {
                 val bytes = withContext(Dispatchers.IO) { createAqsatiXlsx(xlsxRows) }
+                check(validateAqsatiXlsx(bytes)) { "ملف XLSX الناتج غير مكتمل أو غير صالح بنيوياً." }
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                         ?: error("تعذر فتح ملف Excel.")
@@ -1739,6 +1752,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
         }
     }
     var reportPeriod by remember { mutableStateOf("شهري") }
+    var selectedMonthIndex by remember(reportPeriod) { mutableIntStateOf(-1) }
     val months = remember(payments, cashEntries, expenses, contracts, reportPeriod) {
         val now = Calendar.getInstance()
         val count = when (reportPeriod) { "يومي" -> 7; "أسبوعي" -> 8; "سنوي" -> 5; else -> 6 }
@@ -1785,18 +1799,18 @@ private fun ReportsPage(vm: AqsatiViewModel) {
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("لغة ملفات التقارير", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    FilterChip(selected = reportLanguage == "ar", onClick = { reportLanguage = "ar" }, label = { Text("العربية") })
-                    FilterChip(selected = reportLanguage == "en", onClick = { reportLanguage = "en" }, label = { Text("English") })
+                    AqsatiText("لغة ملفات التقارير", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    FilterChip(selected = reportLanguage == "ar", onClick = { reportLanguage = "ar" }, label = { AqsatiText("العربية") })
+                    FilterChip(selected = reportLanguage == "en", onClick = { reportLanguage = "en" }, label = { AqsatiText("English") })
                 }
             }
         }
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("ملخص النشاط المالي", fontWeight = FontWeight.Bold)
-                    Text("قيمة عمليات التقسيط", style = MaterialTheme.typography.bodySmall)
-                    Text(money(sales), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                    AqsatiText("ملخص النشاط المالي", fontWeight = FontWeight.Bold)
+                    AqsatiText("قيمة عمليات التقسيط", style = MaterialTheme.typography.bodySmall)
+                    AqsatiText(money(sales), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                     MoneyLine("إجمالي ما تم تحصيله", collected)
                     MoneyLine("المتبقي على العملاء", balances)
                 }
@@ -1811,28 +1825,37 @@ private fun ReportsPage(vm: AqsatiViewModel) {
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("حركة الصندوق حسب الفترة", fontWeight = FontWeight.Bold)
+                    AqsatiText("حركة الصندوق حسب الفترة", fontWeight = FontWeight.Bold)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf("يومي", "أسبوعي", "شهري", "سنوي").forEach { option ->
                             FilterChip(
                                 selected = reportPeriod == option,
                                 onClick = { reportPeriod = option },
-                                label = { Text(option) }
+                                label = { AqsatiText(option) }
                             )
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Surface(Modifier.size(9.dp), shape = CircleShape, color = incomingColor) {}
-                            Text("الداخل", style = MaterialTheme.typography.labelSmall)
+                            AqsatiText("الداخل", style = MaterialTheme.typography.labelSmall)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Surface(Modifier.size(9.dp), shape = CircleShape, color = outgoingColor) {}
-                            Text("الخارج", style = MaterialTheme.typography.labelSmall)
+                            AqsatiText("الخارج", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     val maxValue = (months.maxOfOrNull { maxOf(it.second, it.third) } ?: 0L).coerceAtLeast(1L).toFloat()
-                    Canvas(Modifier.fillMaxWidth().height(190.dp)) {
+                    Canvas(Modifier.fillMaxWidth().height(190.dp).pointerInput(months) {
+                        detectTapGestures { tap ->
+                            val left = 12.dp.toPx()
+                            val right = size.width - 12.dp.toPx()
+                            if (months.isNotEmpty()) {
+                                val fraction = ((tap.x - left) / (right - left).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                selectedMonthIndex = (fraction * (months.size - 1)).toInt().coerceIn(0, months.lastIndex)
+                            }
+                        }
+                    }) {
                         val left = 12.dp.toPx()
                         val right = size.width - 12.dp.toPx()
                         val top = 12.dp.toPx()
@@ -1852,17 +1875,28 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        months.forEach { Text(it.first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        months.forEach { AqsatiText(it.first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
-                    Text("الرسم مبني على التحصيلات وحركات الصندوق والمصروفات المدفوعة فعلياً المسجلة بالتواريخ المحفوظة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (selectedMonthIndex in months.indices) {
+                        val selected = months[selectedMonthIndex]
+                        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                AqsatiText("تفاصيل الفترة المحددة: ${selected.first}", fontWeight = FontWeight.Bold)
+                                MoneyLine("الداخل", selected.second)
+                                MoneyLine("الخارج", selected.third)
+                                MoneyLine("صافي الحركة", selected.second - selected.third, true)
+                            }
+                        }
+                    }
+                    AqsatiText("اضغط على أي نقطة في الرسم لعرض تفاصيل الفترة. البيانات مبنية على التحصيلات وحركات الصندوق والمصروفات المدفوعة فعلياً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
-        item { Text("تفاصيل الحركة " + reportPeriod, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { AqsatiText("تفاصيل الحركة " + reportPeriod, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(months) { month ->
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(month.first, fontWeight = FontWeight.Bold)
+                    AqsatiText(month.first, fontWeight = FontWeight.Bold)
                     MoneyLine("الداخل", month.second)
                     MoneyLine("الخارج", month.third)
                     MoneyLine("صافي الحركة", month.second - month.third, true)
@@ -1905,7 +1939,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                 pendingCsv = rows.joinToString("\n")
                 exportLauncher.launch("aqsati-financial-report.csv")
             }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.FileDownload, null); Spacer(Modifier.width(8.dp)); Text("تصدير تقرير Excel-compatible (CSV)")
+                Icon(Icons.Rounded.FileDownload, null); Spacer(Modifier.width(8.dp)); AqsatiText("تصدير تقرير Excel-compatible (CSV)")
             }
         }
         item {
@@ -1938,10 +1972,10 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                 xlsxRows = rows
                 xlsxLauncher.launch("aqsati-financial-report.xlsx")
             }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.TableView, null); Spacer(Modifier.width(8.dp)); Text("تصدير ملف Excel XLSX")
+                Icon(Icons.Rounded.TableView, null); Spacer(Modifier.width(8.dp)); AqsatiText("تصدير ملف Excel XLSX")
             }
         }
-        if (xlsxStatus.isNotBlank()) item { Text(xlsxStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+        if (xlsxStatus.isNotBlank()) item { AqsatiText(xlsxStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
         item {
             OutlinedButton(onClick = {
                 reportPdfLanguage = reportLanguage
@@ -1960,12 +1994,12 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                 }
                 reportPdfLauncher.launch("aqsati-financial-report.pdf")
             }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); Text("حفظ التقرير PDF")
+                Icon(Icons.Rounded.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); AqsatiText("حفظ التقرير PDF")
             }
         }
-        if (reportPdfStatus.isNotBlank()) item { Text(reportPdfStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
-        if (exportStatus.isNotBlank()) item { Text(exportStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
-        item { Text("عدد العملاء والمنتجات والتفاصيل يظهر من الأقسام المختصة، ولا تُستخدم بيانات تجريبية في هذا التقرير.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (reportPdfStatus.isNotBlank()) item { AqsatiText(reportPdfStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+        if (exportStatus.isNotBlank()) item { AqsatiText(exportStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+        item { AqsatiText("عدد العملاء والمنتجات والتفاصيل يظهر من الأقسام المختصة، ولا تُستخدم بيانات تجريبية في هذا التقرير.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -2003,24 +2037,24 @@ private fun ReceiptsPage(
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("لغة المستند", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    FilterChip(selected = documentLanguage == "ar", onClick = { documentLanguage = "ar" }, label = { Text("العربية") })
-                    FilterChip(selected = documentLanguage == "en", onClick = { documentLanguage = "en" }, label = { Text("English") })
+                    AqsatiText("لغة المستند", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    FilterChip(selected = documentLanguage == "ar", onClick = { documentLanguage = "ar" }, label = { AqsatiText("العربية") })
+                    FilterChip(selected = documentLanguage == "en", onClick = { documentLanguage = "en" }, label = { AqsatiText("English") })
                 }
             }
         }
-        item { Text(if (documentLanguage == "en") "Contracts" else "العقود", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { AqsatiText(if (documentLanguage == "en") "Contracts" else "العقود", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         if (contracts.isEmpty()) item { EmptyState("لا توجد عقود", "العقود ستظهر هنا بعد تسجيل عمليات التقسيط") }
         items(contracts, key = { "contract-pdf-" + it.id }) { contract ->
             val customer = customers.firstOrNull { it.id == contract.customerId }
             val rows = installments.filter { it.contractId == contract.id }.sortedBy { it.dueAt }
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("عقد #${contract.id} • ${contract.productName}", fontWeight = FontWeight.Bold)
-                    Text(customer?.fullName ?: "عميل غير معروف", style = MaterialTheme.typography.bodySmall)
+                    AqsatiText("عقد #${contract.id} • ${contract.productName}", fontWeight = FontWeight.Bold)
+                    AqsatiText(customer?.fullName ?: "عميل غير معروف", style = MaterialTheme.typography.bodySmall)
                     MoneyLine("إجمالي التقسيط", contract.totalInstallmentPiasters, true)
                     MoneyLine("المقدم", contract.downPaymentPiasters)
-                    Text("${rows.size} قسط • أول استحقاق: ${date(contract.firstDueAt)}", style = MaterialTheme.typography.bodySmall)
+                    AqsatiText("${rows.size} قسط • أول استحقاق: ${date(contract.firstDueAt)}", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = {
                         val lines = if (documentLanguage == "en") buildList {
                             add("Installment Contract — Aqsati")
@@ -2059,12 +2093,12 @@ private fun ReceiptsPage(
                         }
                         exportPdf("aqsati-contract-${contract.id}.pdf", lines)
                     }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); Text("حفظ العقد PDF")
+                        Icon(Icons.Rounded.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); AqsatiText("حفظ العقد PDF")
                     }
                 }
             }
         }
-        item { Text("إيصالات التحصيل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { AqsatiText("إيصالات التحصيل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         if (receiptGroups.isEmpty()) item { EmptyState("لا توجد إيصالات تحصيل", "سيظهر هنا إيصال مستقل بعد تسجيل كل عملية تحصيل.") }
         items(receiptGroups, key = { "receipt-" + (it.firstOrNull()?.receiptNumber ?: it.first().id.toString()) }) { group ->
             val linked = group.mapNotNull { payment ->
@@ -2078,12 +2112,12 @@ private fun ReceiptsPage(
             val total = group.sumOf { it.amountPiasters }
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("إيصال $receiptNo", fontWeight = FontWeight.Bold)
-                    Text((customer?.fullName ?: "عميل") + " • " + (contract?.productName ?: "عملية"), style = MaterialTheme.typography.bodySmall)
+                    AqsatiText("إيصال $receiptNo", fontWeight = FontWeight.Bold)
+                    AqsatiText((customer?.fullName ?: "عميل") + " • " + (contract?.productName ?: "عملية"), style = MaterialTheme.typography.bodySmall)
                     MoneyLine("المبلغ المستلم", total, true)
-                    Text("التاريخ: ${date(group.maxOf { it.paidAt })}", style = MaterialTheme.typography.bodySmall)
+                    AqsatiText("التاريخ: ${date(group.maxOf { it.paidAt })}", style = MaterialTheme.typography.bodySmall)
                     linked.forEach { (payment, installment, _) ->
-                        Text("القسط #${installment.id}: ${money(payment.amountPiasters)}", style = MaterialTheme.typography.bodySmall)
+                        AqsatiText("القسط #${installment.id}: ${money(payment.amountPiasters)}", style = MaterialTheme.typography.bodySmall)
                     }
                     OutlinedButton(onClick = {
                         val lines = if (documentLanguage == "en") buildList {
@@ -2111,13 +2145,29 @@ private fun ReceiptsPage(
                         }
                         exportPdf("aqsati-receipt-$receiptNo.pdf", lines)
                     }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); Text("حفظ إيصال PDF")
+                        Icon(Icons.Rounded.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); AqsatiText("حفظ إيصال PDF")
                     }
                 }
             }
         }
-        if (pdfStatus.isNotBlank()) item { Text(pdfStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+        if (pdfStatus.isNotBlank()) item { AqsatiText(pdfStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
     }
+}
+
+private fun validateAqsatiXlsx(bytes: ByteArray): Boolean {
+    val parts = mutableMapOf<String, String>()
+    ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            if (!entry.isDirectory) parts[entry.name] = zip.readBytes().toString(Charsets.UTF_8)
+            zip.closeEntry()
+        }
+    }
+    val required = listOf("[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/worksheets/sheet1.xml")
+    if (!parts.keys.containsAll(required)) return false
+    return parts["xl/workbook.xml"].orEmpty().contains("<workbook") &&
+        parts["xl/worksheets/sheet1.xml"].orEmpty().contains("<worksheet") &&
+        parts["xl/worksheets/sheet1.xml"].orEmpty().contains("<sheetData")
 }
 
 private fun createAqsatiXlsx(rows: List<List<String>>): ByteArray {
@@ -2208,20 +2258,23 @@ private fun SettingsPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var page by remember { mutableStateOf("home") }
     var status by remember { mutableStateOf("") }
     var pendingRestore by remember { mutableStateOf<String?>(null) }
-
+    val english = language == "en"
+    fun label(ar: String, en: String) = if (english) en else ar
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
-            status = "جارٍ إنشاء النسخة الاحتياطية..."
+            status = label("جارٍ إنشاء النسخة الاحتياطية...", "Creating backup...")
             val result = runCatching {
                 val json = withContext(Dispatchers.IO) { vm.exportBackupJson() }
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json) }
-                        ?: error("تعذر فتح ملف الحفظ.")
+                        ?: error(label("تعذر فتح ملف الحفظ.", "Could not open the destination file."))
                 }
             }
-            status = if (result.isSuccess) "تم حفظ النسخة الاحتياطية بنجاح." else "فشل إنشاء النسخة: ${result.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
+            status = if (result.isSuccess) label("تم حفظ النسخة الاحتياطية بنجاح.", "Backup saved successfully.")
+                else label("فشل إنشاء النسخة الاحتياطية.", "Backup creation failed.")
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -2229,102 +2282,135 @@ private fun SettingsPage(
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                        ?: error("تعذر قراءة الملف.")
+                        ?: error(label("تعذر قراءة الملف.", "Could not read the file."))
                 }
             }
             if (result.isSuccess) {
                 pendingRestore = result.getOrNull()
-                status = "تمت قراءة الملف. راجع التأكيد قبل استبدال بيانات التطبيق."
-            } else status = "تعذرت قراءة النسخة الاحتياطية."
+                status = label("تمت قراءة الملف. راجع التأكيد قبل استبدال بيانات التطبيق.", "File loaded. Confirm before replacing app data.")
+            } else status = label("تعذرت قراءة النسخة الاحتياطية.", "Could not read the backup.")
         }
     }
-
+    val colors = listOf(0xFF176B5B.toInt(), 0xFF2563EB.toInt(), 0xFF7C3AED.toInt(), 0xFFBE185D.toInt(),
+        0xFFB45309.toInt(), 0xFF0F766E.toInt(), 0xFF475569.toInt(), 0xFF4D7C0F.toInt())
+    BackHandler(enabled = page != "home") { page = "home" }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("الإعدادات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-        Text("تحكم في لغة التطبيق والمظهر والتنبيهات ونسخ بياناتك.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("اللغة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        listOf("ar" to "العربية الفصحى", "eg" to "اللهجة المصرية", "en" to "English").forEach { (code, label) ->
-            Row(Modifier.fillMaxWidth().clickable { onLanguage(code) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = language == code, onClick = { onLanguage(code) })
-                Text(label)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (page != "home") {
+                IconButton(onClick = { page = "home" }) {
+                    Icon(if (english) Icons.Rounded.ArrowBack else Icons.Rounded.ArrowForward, contentDescription = label("رجوع", "Back"))
+                }
             }
+            AqsatiText(when (page) {
+                "language" -> label("لغة التطبيق", "App language")
+                "alerts" -> label("الإشعارات والتنبيهات", "Notifications")
+                "appearance" -> label("المظهر والألوان", "Appearance & colors")
+                "backup" -> label("النسخ الاحتياطي والاستعادة", "Backup & restore")
+                "privacy" -> label("الأمان والخصوصية", "Security & privacy")
+                else -> label("الإعدادات", "Settings")
+            }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         }
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
-                Text("الإشعارات والتنبيهات", fontWeight = FontWeight.SemiBold)
-                Text("تذكير دوري بالأقساط المتأخرة والمستحقة خلال 24 ساعة", style = MaterialTheme.typography.bodySmall)
-            }
-            Switch(checked = notificationsEnabled, onCheckedChange = onNotifications)
-        }
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
-                Text("المظهر الليلي", fontWeight = FontWeight.SemiBold)
-                Text("يتم حفظ اختيارك على الجهاز بعد إغلاق التطبيق.", style = MaterialTheme.typography.bodySmall)
-            }
-            Switch(checked = darkMode, onCheckedChange = onDarkMode)
-        }
-        HorizontalDivider()
-        Text("لون التطبيق", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("اختر لون الواجهة، وسيتم حفظه تلقائياً وتطبيقه على الكروت والعناصر الأساسية.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val accentOptions = listOf(
-            0xFF176B5B.toInt(), 0xFF2563EB.toInt(), 0xFF7C3AED.toInt(), 0xFFBE185D.toInt(),
-            0xFFB45309.toInt(), 0xFF0F766E.toInt(), 0xFF475569.toInt(), 0xFF4D7C0F.toInt()
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-            accentOptions.forEach { color ->
-                Surface(
-                    modifier = Modifier.size(34.dp).clickable { onAccentColor(color) },
-                    shape = CircleShape, color = Color(color), tonalElevation = if (accentColor == color) 5.dp else 0.dp
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (accentColor == color) Icon(Icons.Rounded.Check, null, tint = Color.White)
+        if (page == "home") {
+            AqsatiText(label("تحكم في إعدادات التطبيق من صفحات مستقلة.", "Manage app preferences in dedicated pages."),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val rows = listOf(
+                Triple("language", label("اللغة", "Language"), label("العربية الفصحى أو اللهجة المصرية أو الإنجليزية", "Standard Arabic, Egyptian Arabic or English")),
+                Triple("alerts", label("الإشعارات والتنبيهات", "Notifications"), label("تذكيرات الأقساط والمتأخرات", "Installment and overdue reminders")),
+                Triple("appearance", label("المظهر والألوان", "Appearance & colors"), label("الوضع الليلي ولون الواجهة", "Dark mode and app accent color")),
+                Triple("backup", label("النسخ الاحتياطي والاستعادة", "Backup & restore"), label("حفظ بياناتك أو استعادتها", "Save or restore your data")),
+                Triple("privacy", label("الأمان والخصوصية", "Security & privacy"), label("حماية البيانات والتفضيلات", "Data protection and preferences"))
+            )
+            rows.forEach { row ->
+                Surface(Modifier.fillMaxWidth().clickable { page = row.first }, shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AqsatiText(row.second, fontWeight = FontWeight.Bold)
+                            AqsatiText(row.third, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(if (english) Icons.Rounded.ChevronRight else Icons.Rounded.ChevronLeft, null)
                     }
                 }
             }
-        }
-        HorizontalDivider()
-        Text("النسخ الاحتياطي والاستعادة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("النسخة تشمل العملاء والعمليات والأقساط والتحصيلات والمصروفات وحركات الصندوق، بما فيها بيانات تكلفة الشراء المشفرة.", style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = { exportLauncher.launch("aqsati-backup.json") }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Rounded.CloudDownload, null); Spacer(Modifier.width(8.dp)); Text("إنشاء نسخة احتياطية")
-        }
-        OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Rounded.Restore, null); Spacer(Modifier.width(8.dp)); Text("استعادة نسخة احتياطية")
-        }
-        if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
-        HorizontalDivider()
-        Text("الأمان والخصوصية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("بيانات تكلفة الشراء محفوظة بصورة مشفرة على الجهاز.", style = MaterialTheme.typography.bodySmall)
-        Text("يتم حفظ تفضيلات اللغة والمظهر والتنبيهات على الجهاز. بعض الشاشات ما زالت تحتاج استكمال الترجمة وتوحيد ألوانها.", style = MaterialTheme.typography.bodySmall)
-    }
-
-    pendingRestore?.let { json ->
-        AlertDialog(
-            onDismissRequest = { pendingRestore = null },
-            title = { Text("تأكيد استعادة البيانات") },
-            text = { Text("استعادة النسخة ستستبدل بيانات العملاء والعمليات والتحصيلات الحالية بالكامل. تأكد أنك أنشأت نسخة احتياطية من بياناتك الحالية قبل المتابعة.") },
-            confirmButton = {
-                Button(onClick = {
-                    pendingRestore = null
-                    scope.launch {
-                        status = "جارٍ التحقق من النسخة واستعادة البيانات..."
-                        val result = runCatching { vm.restoreBackupJson(json) }
-                        status = if (result.isSuccess) "تمت استعادة البيانات بنجاح." else "لم تتم الاستعادة: ${result.exceptionOrNull()?.message ?: "الملف غير صالح"}"
+        } else if (page == "language") {
+            AqsatiText(label("اختيار لغة واجهة التطبيق", "Choose the app interface language"), fontWeight = FontWeight.Bold)
+            listOf("ar" to label("العربية الفصحى", "Standard Arabic"), "eg" to label("اللهجة المصرية", "Egyptian Arabic"), "en" to "English").forEach { option ->
+                Surface(Modifier.fillMaxWidth().clickable { onLanguage(option.first) }, shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = language == option.first, onClick = { onLanguage(option.first) })
+                        AqsatiText(option.second)
                     }
-                }) { Text("استعادة واستبدال البيانات") }
-            },
-            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("إلغاء") } }
+                }
+            }
+        } else if (page == "alerts") {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        AqsatiText(label("تذكيرات الأقساط", "Installment reminders"), fontWeight = FontWeight.SemiBold)
+                        AqsatiText(label("تنبيه دوري بالأقساط المتأخرة والمستحقة خلال 24 ساعة.", "Periodic alerts for overdue installments and those due within 24 hours."),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = notificationsEnabled, onCheckedChange = onNotifications)
+                }
+            }
+        } else if (page == "appearance") {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        AqsatiText(label("الوضع الليلي", "Dark mode"), fontWeight = FontWeight.SemiBold)
+                        AqsatiText(label("يتم حفظ اختيارك على الجهاز.", "Your choice is saved on this device."), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = darkMode, onCheckedChange = onDarkMode)
+                }
+            }
+            AqsatiText(label("لون التطبيق", "App accent color"), fontWeight = FontWeight.Bold)
+            AqsatiText(label("اختر اللون الذي يناسبك.", "Choose your preferred accent color."), style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                colors.forEach { color ->
+                    Surface(Modifier.size(38.dp).clickable { onAccentColor(color) }, shape = CircleShape, color = Color(color)) {
+                        Box(contentAlignment = Alignment.Center) { if (accentColor == color) Icon(Icons.Rounded.Check, null, tint = Color.White) }
+                    }
+                }
+            }
+        } else if (page == "backup") {
+            AqsatiText(label("تتضمن النسخة العملاء والعمليات والأقساط والتحصيلات والمصروفات وحركات الصندوق.", "The backup includes customers, contracts, installments, payments, expenses and cash movements."),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = { exportLauncher.launch("aqsati-backup.json") }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.CloudDownload, null); Spacer(Modifier.width(8.dp)); AqsatiText(label("إنشاء نسخة احتياطية", "Create backup"))
+            }
+            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Restore, null); Spacer(Modifier.width(8.dp)); AqsatiText(label("استعادة نسخة احتياطية", "Restore backup"))
+            }
+            if (status.isNotBlank()) AqsatiText(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+        } else if (page == "privacy") {
+            InfoCard(label("حماية البيانات", "Data protection"),
+                label("بيانات تكلفة الشراء الحساسة محفوظة بصورة مشفرة على الجهاز.", "Sensitive purchase-cost data is stored encrypted on the device."),
+                label("تفضيلات اللغة والمظهر والتنبيهات محفوظة محلياً.", "Language, appearance and notification preferences are stored locally."))
+        }
+    }
+    pendingRestore?.let { json ->
+        AlertDialog(onDismissRequest = { pendingRestore = null },
+            title = { AqsatiText(label("تأكيد استعادة البيانات", "Confirm data restore")) },
+            text = { AqsatiText(label("استعادة النسخة ستستبدل بيانات التطبيق الحالية. أنشئ نسخة احتياطية قبل المتابعة.", "Restoring this backup replaces current app data. Create a backup before continuing.")) },
+            confirmButton = { Button(onClick = {
+                pendingRestore = null
+                scope.launch {
+                    status = label("جارٍ التحقق من النسخة واستعادة البيانات...", "Validating and restoring backup...")
+                    val result = runCatching { vm.restoreBackupJson(json) }
+                    status = if (result.isSuccess) label("تمت استعادة البيانات بنجاح.", "Data restored successfully.")
+                        else label("تعذرت استعادة البيانات. تحقق من ملف النسخة.", "Restore failed. Check the backup file.")
+                }
+            }) { AqsatiText(label("استعادة واستبدال البيانات", "Restore and replace data")) } },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { AqsatiText(label("إلغاء", "Cancel")) } }
         )
     }
 }
-
 @Composable
 private fun MorePage(onSelect: (Page) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(Page.EXPENSES, Page.REPORTS, Page.RECEIPTS).forEach { page ->
-            OutlinedButton(onClick = { onSelect(page) }, modifier = Modifier.fillMaxWidth()) { Text(page.title) }
+            OutlinedButton(onClick = { onSelect(page) }, modifier = Modifier.fillMaxWidth()) { AqsatiText(page.title) }
         }
     }
 }
@@ -2332,8 +2418,8 @@ private fun MorePage(onSelect: (Page) -> Unit) {
 @Composable
 private fun SettingsRow(title: String, subtitle: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text(title, fontWeight = FontWeight.SemiBold)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AqsatiText(title, fontWeight = FontWeight.SemiBold)
+        AqsatiText(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -2341,9 +2427,9 @@ private fun SettingsRow(title: String, subtitle: String) {
 private fun InfoCard(title: String, line1: String, line2: String) {
     Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, fontWeight = FontWeight.Bold)
-            Text(line1, style = MaterialTheme.typography.bodyMedium)
-            Text(line2, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AqsatiText(title, fontWeight = FontWeight.Bold)
+            AqsatiText(line1, style = MaterialTheme.typography.bodyMedium)
+            AqsatiText(line2, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -2352,8 +2438,8 @@ private fun InfoCard(title: String, line1: String, line2: String) {
 private fun EmptyState(title: String, subtitle: String) {
     Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AqsatiText(title, fontWeight = FontWeight.Bold)
+            AqsatiText(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -2366,17 +2452,17 @@ private fun AddCustomerDialog(onDismiss: () -> Unit, onSave: (String, String, St
     var nationalId by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf<String?>(null) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة عميل") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("إضافة عميل") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(name, { name = it }, label = { Text("الاسم بالكامل *") }, singleLine = true)
-            OutlinedTextField(phone, { phone = it }, label = { Text("رقم الهاتف (اختياري)") }, singleLine = true)
-            OutlinedTextField(address, { address = it }, label = { Text("العنوان (اختياري)") })
-            OutlinedTextField(nationalId, { nationalId = it }, label = { Text("الرقم القومي (اختياري)") }, singleLine = true)
-            OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات (اختياري)") })
+            OutlinedTextField(name, { name = it }, label = { AqsatiText("الاسم بالكامل *") }, singleLine = true)
+            OutlinedTextField(phone, { phone = it }, label = { AqsatiText("رقم الهاتف (اختياري)") }, singleLine = true)
+            OutlinedTextField(address, { address = it }, label = { AqsatiText("العنوان (اختياري)") })
+            OutlinedTextField(nationalId, { nationalId = it }, label = { AqsatiText("الرقم القومي (اختياري)") }, singleLine = true)
+            OutlinedTextField(notes, { notes = it }, label = { AqsatiText("ملاحظات (اختياري)") })
             PhotoPickerRow(photoUri, { photoUri = it })
         }
-    }, confirmButton = { Button(onClick = { onSave(name, phone, address, nationalId, notes, photoUri) }, enabled = name.isNotBlank()) { Text("حفظ") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+    }, confirmButton = { Button(onClick = { onSave(name, phone, address, nationalId, notes, photoUri) }, enabled = name.isNotBlank()) { AqsatiText("حفظ") } },
+        dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } })
 }
 
 
@@ -2384,19 +2470,19 @@ private fun AddCustomerDialog(onDismiss: () -> Unit, onSave: (String, String, St
 private fun PaymentDialog(item: InstallmentEntity, onDismiss: () -> Unit, onSave: (Long, Boolean) -> Unit) {
     var amount by remember(item.id) { mutableStateOf(String.format(Locale.US, "%.2f", (item.amountPiasters - item.paidPiasters) / 100.0)) }
     var automatic by remember(item.id) { mutableStateOf(true) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("تسجيل تحصيل") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("تسجيل تحصيل") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("القسط المحدد: #" + item.id)
-            Text("المتبقي في القسط: " + money(item.amountPiasters - item.paidPiasters))
-            Text("طريقة توزيع المبلغ", fontWeight = FontWeight.SemiBold)
-            Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = automatic, onClick = { automatic = true }); Text("تلقائي: أقدم قسط غير مكتمل أولاً") }
-            Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = !automatic, onClick = { automatic = false }); Text("يدوي: القسط المحدد فقط") }
-            OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ المحصل بالجنيه") }, singleLine = true)
-            Text(if (automatic) "سيتم توزيع المبلغ على أقدم الأقساط غير المكتملة لهذه العملية." else "سيتم توجيه المبلغ للقسط المحدد فقط.", style = MaterialTheme.typography.bodySmall)
+            AqsatiText("القسط المحدد: #" + item.id)
+            AqsatiText("المتبقي في القسط: " + money(item.amountPiasters - item.paidPiasters))
+            AqsatiText("طريقة توزيع المبلغ", fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = automatic, onClick = { automatic = true }); AqsatiText("تلقائي: أقدم قسط غير مكتمل أولاً") }
+            Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = !automatic, onClick = { automatic = false }); AqsatiText("يدوي: القسط المحدد فقط") }
+            OutlinedTextField(amount, { amount = it }, label = { AqsatiText("المبلغ المحصل بالجنيه") }, singleLine = true)
+            AqsatiText(if (automatic) "سيتم توزيع المبلغ على أقدم الأقساط غير المكتملة لهذه العملية." else "سيتم توجيه المبلغ للقسط المحدد فقط.", style = MaterialTheme.typography.bodySmall)
         }
     }, confirmButton = {
-        Button(onClick = { onSave(parseMoney(amount), automatic) }, enabled = parseMoney(amount) > 0 && (automatic || parseMoney(amount) <= item.amountPiasters - item.paidPiasters)) { Text("تأكيد التحصيل") }
-    }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+        Button(onClick = { onSave(parseMoney(amount), automatic) }, enabled = parseMoney(amount) > 0 && (automatic || parseMoney(amount) <= item.amountPiasters - item.paidPiasters)) { AqsatiText("تأكيد التحصيل") }
+    }, dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } })
 }
 
 @Composable
@@ -2404,14 +2490,14 @@ private fun AddExpenseDialog(onDismiss: () -> Unit, onSave: (String, Long, Strin
     var title by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("عام") }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة مصروف") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("إضافة مصروف") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(title, { title = it }, label = { Text("اسم المصروف") })
-            OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ بالجنيه") })
-            OutlinedTextField(category, { category = it }, label = { Text("التصنيف") })
+            OutlinedTextField(title, { title = it }, label = { AqsatiText("اسم المصروف") })
+            OutlinedTextField(amount, { amount = it }, label = { AqsatiText("المبلغ بالجنيه") })
+            OutlinedTextField(category, { category = it }, label = { AqsatiText("التصنيف") })
         }
-    }, confirmButton = { Button(onClick = { onSave(title, parseMoney(amount), category) }, enabled = title.isNotBlank() && parseMoney(amount) > 0) { Text("حفظ المصروف") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+    }, confirmButton = { Button(onClick = { onSave(title, parseMoney(amount), category) }, enabled = title.isNotBlank() && parseMoney(amount) > 0) { AqsatiText("حفظ المصروف") } },
+        dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } })
 }
 
 private fun parseMoney(value: String): Long {
@@ -2437,10 +2523,10 @@ private fun AssistantBubble(onClick: () -> Unit) {
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (label.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp), shadowElevation = 3.dp) {
-            Text(label, Modifier.padding(horizontal = 10.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
+            AqsatiText(label, Modifier.padding(horizontal = 10.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
         }
         FloatingActionButton(onClick = onClick, containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White, modifier = Modifier.size(54.dp)) {
-            Text("🤖", style = MaterialTheme.typography.titleLarge)
+            AqsatiText("🤖", style = MaterialTheme.typography.titleLarge)
         }
     }
 }
@@ -2452,10 +2538,10 @@ private fun AssistantDialog(
 ) {
     var command by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("أقدر أفتح لك أقسام التطبيق وأعرض المؤشرات المحفوظة محلياً. جرّب: افتح العملاء، وريني الأقساط، كام عميل، أو رصيد الصندوق.") }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("المساعد الذكي") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("المساعد الذكي") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(answer)
-            OutlinedTextField(command, { command = it }, label = { Text("اكتب أمرك باللهجة المصرية أو الفصحى") })
+            AqsatiText(answer)
+            OutlinedTextField(command, { command = it }, label = { AqsatiText("اكتب أمرك باللهجة المصرية أو الفصحى") })
         }
     }, confirmButton = {
         Button(onClick = {
@@ -2475,8 +2561,8 @@ private fun AssistantDialog(
                 q.contains("إيصال") || q.contains("ايصال") -> { answer = "سأفتح لك العقود والإيصالات."; onNavigate(Page.RECEIPTS) }
                 else -> answer = "لم أفهم الأمر بعد. النسخة الحالية تدعم فتح الأقسام وعرض بعض المؤشرات فقط؛ لا تنفذ أوامر مالية أو صوتية تلقائياً."
             }
-        }) { Text("تنفيذ") }
-    }, dismissButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } })
+        }) { AqsatiText("تنفيذ") }
+    }, dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إغلاق") } })
 }
 
 @Composable
@@ -2502,10 +2588,10 @@ private fun PhotoPickerRow(selectedUri: String?, onSelected: (String?) -> Unit) 
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(if (selectedUri == null) "صورة اختيارية" else "تم اختيار صورة", style = MaterialTheme.typography.bodySmall)
+        AqsatiText(if (selectedUri == null) "صورة اختيارية" else "تم اختيار صورة", style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { gallery.launch("image/*") }) { Text("من المعرض") }
-            OutlinedButton(onClick = { camera.launch(null) }) { Text("تصوير") }
+            OutlinedButton(onClick = { gallery.launch("image/*") }) { AqsatiText("من المعرض") }
+            OutlinedButton(onClick = { camera.launch(null) }) { AqsatiText("تصوير") }
         }
     }
 }
