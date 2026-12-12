@@ -110,7 +110,7 @@ fun CustomerManagementPage(vm: AqsatiViewModel, modifier: Modifier = Modifier.fi
                 }
             }
             if (message.isNotBlank()) {
-                Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Text(message, color = if (message.startsWith("تمت")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(6.dp))
             }
             if (filtered.isEmpty()) {
@@ -290,7 +290,7 @@ private fun AddCustomerProductScreen(
     var cash by remember { mutableStateOf("") }
     var percent by remember { mutableStateOf("0") }
     var down by remember { mutableStateOf("0") }
-    var months by remember { mutableStateOf("6") }
+    var months by remember { mutableStateOf("") }
     var firstDue by remember { mutableLongStateOf(System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
