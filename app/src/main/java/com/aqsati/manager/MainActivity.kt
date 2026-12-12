@@ -1591,7 +1591,8 @@ private fun ProfitsPage(vm: AqsatiViewModel) {
     val installments by vm.installments.collectAsState()
     val payments by vm.payments.collectAsState()
     val expenses by vm.expenses.collectAsState()
-    val activeContracts = contracts.filter { it.status != "CANCELLED" }
+    val allContracts = contracts
+    val activeContracts = allContracts.filter { it.status != "CANCELLED" }
     fun cost(c: ContractEntity): Long = vm.purchaseCostPiasters(c) ?: 0L
     fun collectedFor(c: ContractEntity): Long {
         val ids = installments.filter { it.contractId == c.id }.map { it.id }.toSet()
@@ -1599,7 +1600,10 @@ private fun ProfitsPage(vm: AqsatiViewModel) {
     }
     fun extraFor(c: ContractEntity): Long = expenses.filter { it.contractId == c.id }.sumOf { it.amountPiasters }
     val expected = activeContracts.sumOf { it.totalInstallmentPiasters - cost(it) }
-    val realized = activeContracts.sumOf { collectedFor(it) - cost(it) } - expenses.sumOf { it.amountPiasters }
+    // Cancelled contracts can still have real collections and purchase costs. Keep those
+    // historical amounts in realized profit; only exclude their unearned expected profit.
+    val realized = allContracts.sumOf { collectedFor(it) - cost(it) - extraFor(it) } -
+        expenses.filter { it.contractId == null }.sumOf { it.amountPiasters }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
@@ -1614,16 +1618,18 @@ private fun ProfitsPage(vm: AqsatiViewModel) {
             }
         }
         item { Text("أرباح المنتجات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-        items(activeContracts, key = { "profit-product-" + it.id }) { c ->
+        items(allContracts, key = { "profit-product-" + it.id }) { c ->
             val purchase = cost(c)
             val collectedValue = collectedFor(c)
             val extras = extraFor(c)
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(c.productName, fontWeight = FontWeight.Bold)
+                    if (c.status == "CANCELLED") Text("عملية ملغاة — الأرباح المتوقعة مستبعدة، والتحصيلات السابقة محفوظة في المحقق.",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                     Text(customers.firstOrNull { it.id == c.customerId }?.fullName ?: "عميل غير معروف",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    MoneyLine("الربح المتوقع", c.totalInstallmentPiasters - purchase)
+                    MoneyLine("الربح المتوقع", if (c.status == "CANCELLED") 0L else c.totalInstallmentPiasters - purchase)
                     MoneyLine("المحصل فعلياً", collectedValue)
                     MoneyLine("تكلفة الشراء", purchase)
                     MoneyLine("المصروفات الإضافية", extras)
@@ -1634,9 +1640,10 @@ private fun ProfitsPage(vm: AqsatiViewModel) {
         }
         item { Text("أرباح العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(customers, key = { "profit-customer-" + it.id }) { customer ->
-            val rows = activeContracts.filter { it.customerId == customer.id }
+            val rows = allContracts.filter { it.customerId == customer.id }
+            val earningRows = rows.filter { it.status != "CANCELLED" }
             val customerExtras = expenses.filter { it.customerId == customer.id && it.contractId == null }.sumOf { it.amountPiasters }
-            val customerExpected = rows.sumOf { it.totalInstallmentPiasters - cost(it) }
+            val customerExpected = earningRows.sumOf { it.totalInstallmentPiasters - cost(it) }
             val customerRealized = rows.sumOf { collectedFor(it) - cost(it) - extraFor(it) } - customerExtras
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
