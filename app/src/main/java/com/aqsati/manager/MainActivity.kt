@@ -1873,7 +1873,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
         item {
             OutlinedButton(onClick = {
                 fun csv(value: String) = "\"" + value.replace("\"", "\"\"") + "\""
-                val rows = mutableListOf("التاريخ,النوع,العميل,المنتج أو البيان,المبلغ بالجنيه,الحالة")
+                val rows = mutableListOf(if (reportLanguage == "en") "Date,Type,Customer,Product or description,Amount (EGP),Status" else "التاريخ,النوع,العميل,المنتج أو البيان,المبلغ بالجنيه,الحالة")
                 contracts.forEach { c ->
                     val customer = customers.firstOrNull { it.id == c.customerId }?.fullName.orEmpty()
                     rows += listOf(date(c.createdAt), "عملية", customer, c.productName, money(c.totalInstallmentPiasters), c.status).joinToString(",") { csv(it) }
@@ -1906,7 +1906,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
         item {
             OutlinedButton(onClick = {
                 fun amount(value: Long) = String.format(Locale.US, "%.2f", value / 100.0)
-                val rows = mutableListOf(listOf("التاريخ", "النوع", "العميل", "المنتج أو البيان", "المبلغ بالجنيه", "الحالة"))
+                val rows = mutableListOf(if (reportLanguage == "en") listOf("Date", "Type", "Customer", "Product or description", "Amount (EGP)", "Status") else listOf("التاريخ", "النوع", "العميل", "المنتج أو البيان", "المبلغ بالجنيه", "الحالة"))
                 contracts.forEach { c ->
                     val customer = customers.firstOrNull { it.id == c.customerId }?.fullName.orEmpty()
                     rows += listOf(date(c.createdAt), "عملية", customer, c.productName, amount(c.totalInstallmentPiasters), c.status)
@@ -1941,17 +1941,17 @@ private fun ReportsPage(vm: AqsatiViewModel) {
             OutlinedButton(onClick = {
                 reportPdfLanguage = reportLanguage
                 reportPdfLines = buildList {
-                    add("تقرير أقساطي المالي")
-                    add("تاريخ إعداد التقرير: ${date(System.currentTimeMillis())}")
-                    add("إجمالي قيمة عمليات التقسيط: ${money(sales)}")
-                    add("إجمالي التحصيلات: ${money(collected)}")
-                    add("الأرصدة المتبقية: ${money(balances)}")
-                    add("إجمالي الداخل النقدي: ${money(cashInTotal)}")
-                    add("إجمالي الخارج النقدي: ${money(cashOutTotal)}")
-                    add("العقود النشطة: $active")
-                    add("العقود المكتملة: $completed")
-                    add("حركة الصندوق الشهرية:")
-                    months.forEach { add("${it.first}: داخل ${money(it.second)} — خارج ${money(it.third)} — صافي ${money(it.second - it.third)}") }
+                    add(if (reportLanguage == "en") "Aqsati Financial Report" else "تقرير أقساطي المالي")
+                    add((if (reportLanguage == "en") "Report date: " else "تاريخ إعداد التقرير: ") + date(System.currentTimeMillis()))
+                    add((if (reportLanguage == "en") "Installment sales: " else "إجمالي قيمة عمليات التقسيط: ") + if (reportLanguage == "en") docMoney(sales) else money(sales))
+                    add((if (reportLanguage == "en") "Total collected: " else "إجمالي التحصيلات: ") + if (reportLanguage == "en") docMoney(collected) else money(collected))
+                    add((if (reportLanguage == "en") "Outstanding balances: " else "الأرصدة المتبقية: ") + if (reportLanguage == "en") docMoney(balances) else money(balances))
+                    add((if (reportLanguage == "en") "Cash in: " else "إجمالي الداخل النقدي: ") + if (reportLanguage == "en") docMoney(cashInTotal) else money(cashInTotal))
+                    add((if (reportLanguage == "en") "Cash out: " else "إجمالي الخارج النقدي: ") + if (reportLanguage == "en") docMoney(cashOutTotal) else money(cashOutTotal))
+                    add((if (reportLanguage == "en") "Active contracts: " else "العقود النشطة: ") + active)
+                    add((if (reportLanguage == "en") "Completed contracts: " else "العقود المكتملة: ") + completed)
+                    add(if (reportLanguage == "en") "Cash movement — $reportPeriod:" else "حركة الصندوق — $reportPeriod:")
+                    months.forEach { add(if (reportLanguage == "en") "${it.first}: In ${docMoney(it.second)} — Out ${docMoney(it.third)} — Net ${docMoney(it.second - it.third)}" else "${it.first}: داخل ${money(it.second)} — خارج ${money(it.third)} — صافي ${money(it.second - it.third)}") }
                 }
                 reportPdfLauncher.launch("aqsati-financial-report.pdf")
             }, modifier = Modifier.fillMaxWidth()) {
