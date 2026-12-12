@@ -175,6 +175,15 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
     val cashOut by vm.cashOut.collectAsState()
     val openingBalance by vm.openingBalance.collectAsState()
     val cashBalance = (openingBalance ?: 0L) + cashIn - cashOut
+    val expectedProfit = contracts.filter { it.status != "CANCELLED" }.sumOf { contract ->
+        contract.totalInstallmentPiasters - (vm.purchaseCostPiasters(contract) ?: 0L)
+    }
+    val realizedProfit = contracts.sumOf { contract ->
+        val installmentIds = installments.filter { it.contractId == contract.id }.map { it.id }.toSet()
+        val received = contract.downPaymentPiasters + payments.filter { it.installmentId in installmentIds }.sumOf { it.amountPiasters }
+        val linkedExpenses = expenseItems.filter { it.contractId == contract.id }.sumOf { it.amountPiasters }
+        received - (vm.purchaseCostPiasters(contract) ?: 0L) - linkedExpenses
+    } - expenseItems.filter { it.contractId == null }.sumOf { it.amountPiasters }
     val todayStart = remember { Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
     val tomorrowStart = remember(todayStart) { Calendar.getInstance().apply { timeInMillis = todayStart; add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis }
     val dueTodayCount = installments.count { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt >= todayStart && it.dueAt < tomorrowStart }
@@ -255,7 +264,8 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
                     Page.HOME -> HomeDashboardPage(
                         customerCount = customers.size, activeContracts = active, completedContracts = completed,
                         collected = collected, balances = balances, cashBalance = cashBalance,
-                        salesTotal = sales, expensesTotal = expenses, dueTodayCount = dueTodayCount,
+                        salesTotal = sales, expensesTotal = expenses, expectedProfit = expectedProfit,
+                        realizedProfit = realizedProfit, dueTodayCount = dueTodayCount,
                         regularCustomers = regularCustomerIds.size, overdueCustomers = overdueCustomerIds.size,
                         onRegularCustomers = { navigate(Page.REGULAR_CUSTOMERS) },
                         onOverdueCustomers = { navigate(Page.OVERDUE_CUSTOMERS) },
@@ -403,7 +413,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
 private fun HomeDashboardPage(
     customerCount: Int, activeContracts: Int, completedContracts: Int,
     collected: Long, balances: Long, cashBalance: Long,
-    salesTotal: Long, expensesTotal: Long, dueTodayCount: Int,
+    salesTotal: Long, expensesTotal: Long, expectedProfit: Long, realizedProfit: Long, dueTodayCount: Int,
     regularCustomers: Int, overdueCustomers: Int,
     onRegularCustomers: () -> Unit, onOverdueCustomers: () -> Unit,
     onCustomers: () -> Unit, onContracts: () -> Unit,
@@ -460,6 +470,11 @@ private fun HomeDashboardPage(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DashboardMetric("قيمة المبيعات", money(salesTotal), Icons.Rounded.TrendingUp, Modifier.weight(1f))
                 DashboardMetric("إجمالي المصروفات", money(expensesTotal), Icons.Rounded.ReceiptLong, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardMetric("الربح المتوقع", money(expectedProfit), Icons.Rounded.ShowChart, Modifier.weight(1f))
+                DashboardMetric("الربح المحقق", money(realizedProfit), Icons.Rounded.Payments, Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
             DashboardMetric("أقساط مستحقة اليوم", dueTodayCount.toString(), Icons.Rounded.Today, Modifier.fillMaxWidth())
