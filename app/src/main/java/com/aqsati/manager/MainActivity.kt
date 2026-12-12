@@ -78,21 +78,29 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val vm: AqsatiViewModel = viewModel(factory = factory)
-            AqsatiTheme { AqsatiApp(vm) }
+            var darkMode by remember { mutableStateOf(reminderPrefs.getBoolean("dark_mode", false)) }
+            AqsatiTheme(darkMode) {
+                AqsatiApp(vm, darkMode) { enabled ->
+                    darkMode = enabled
+                    reminderPrefs.edit().putBoolean("dark_mode", enabled).apply()
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun AqsatiTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = lightColorScheme(
-            primary = Color(0xFF176B5B), secondary = Color(0xFFB88A43),
-            background = Color(0xFFF4F7F5), surface = Color.White,
-            primaryContainer = Color(0xFFDCEFE9)
-        ),
-        content = content
+private fun AqsatiTheme(darkMode: Boolean, content: @Composable () -> Unit) {
+    val scheme = if (darkMode) darkColorScheme(
+        primary = Color(0xFF78C8B4), secondary = Color(0xFFE2BD78),
+        background = Color(0xFF111A18), surface = Color(0xFF1A2522),
+        primaryContainer = Color(0xFF24483F)
+    ) else lightColorScheme(
+        primary = Color(0xFF176B5B), secondary = Color(0xFFB88A43),
+        background = Color(0xFFF4F7F5), surface = Color.White,
+        primaryContainer = Color(0xFFDCEFE9)
     )
+    MaterialTheme(colorScheme = scheme, content = content)
 }
 
 private enum class Page(val title: String) {
@@ -116,12 +124,14 @@ private enum class Page(val title: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AqsatiApp(vm: AqsatiViewModel) {
+private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val settingsPrefs = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
     var page by remember { mutableStateOf(Page.HOME) }
     val pageHistory = remember { mutableStateListOf<Page>() }
     var drawerOpen by remember { mutableStateOf(false) }
-    var language by remember { mutableStateOf("ar") }
-    var notificationsEnabled by remember { mutableStateOf(true) }
+    var language by remember { mutableStateOf(settingsPrefs.getString("language", "ar") ?: "ar") }
+    var notificationsEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("installment_reminders", true)) }
     val customers by vm.customers.collectAsState()
     val contracts by vm.contracts.collectAsState()
     val installments by vm.installments.collectAsState()
@@ -231,7 +241,7 @@ private fun AqsatiApp(vm: AqsatiViewModel) {
                     Page.REPORTS -> ReportsPage(sales, collected, balances, expenses, active, completed)
                     Page.PROFITS -> ProfitsPage(vm)
                     Page.RECEIPTS -> ReceiptsPage(contracts, customers)
-                    Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, onLanguage = { language = it }, onNotifications = { notificationsEnabled = it })
+                    Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, darkMode, onLanguage = { language = it; settingsPrefs.edit().putString("language", it).apply() }, onNotifications = { enabled -> notificationsEnabled = enabled; settingsPrefs.edit().putBoolean("installment_reminders", enabled).apply(); ReminderScheduler.schedule(context.applicationContext, enabled) }, onDarkMode = onDarkMode)
                     else -> EmptySectionPage(title = page.title, modifier = Modifier.fillMaxSize())
                 }
                 }
@@ -1114,7 +1124,7 @@ private fun CashPage(
 ) {
     var showOpeningDialog by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
-    val orderedContracts = contracts.filter { it.status != "CANCELLED" }.sortedWith(
+    val orderedContracts = contracts.sortedWith(
         compareBy<ContractEntity> { customers.firstOrNull { customer -> customer.id == it.customerId }?.fullName.orEmpty().lowercase(Locale.ROOT) }
             .thenByDescending { it.createdAt }
     )
@@ -1155,6 +1165,7 @@ private fun CashPage(
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(c.productName, fontWeight = FontWeight.Bold)
+                    if (c.status == "CANCELLED") Text("عملية ملغاة — الحركات النقدية السابقة محفوظة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                     Text(customer?.fullName ?: "عميل غير معروف", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     MoneyLine("الداخل", contractIn(c))
                     MoneyLine("الخارج", contractOut(c))
@@ -1164,7 +1175,7 @@ private fun CashPage(
         }
         item { Text("صندوق العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(customers, key = { "cash-c-" + it.id }) { customer ->
-            val rows = contracts.filter { it.customerId == customer.id && it.status != "CANCELLED" }
+            val rows = contracts.filter { it.customerId == customer.id }
             val incoming = rows.sumOf { contractIn(it) } + cashEntries.filter { it.customerId == customer.id && it.contractId == null && it.direction == "IN" }.sumOf { it.amountPiasters }
             val outgoing = rows.sumOf { contractOut(it) } + expenses.filter { it.customerId == customer.id && it.contractId == null && it.paidFromCash }.sumOf { it.amountPiasters } +
                 cashEntries.filter { it.customerId == customer.id && it.contractId == null && it.direction == "OUT" }.sumOf { it.amountPiasters }
@@ -1241,11 +1252,12 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
     val contracts by vm.contracts.collectAsState()
     val extraExpenses by vm.expenses.collectAsState()
     var showAdd by remember { mutableStateOf(false) }
-    val activeContracts = contracts.filter { it.status != "CANCELLED" }.sortedWith(
+    val allContracts = contracts.sortedWith(
         compareBy<ContractEntity> { customers.firstOrNull { customer -> customer.id == it.customerId }?.fullName.orEmpty().lowercase(Locale.ROOT) }
             .thenByDescending { it.createdAt }
     )
-    val purchaseTotal = activeContracts.sumOf { vm.purchaseCostPiasters(it) ?: 0L }
+    val activeContracts = allContracts.filter { it.status != "CANCELLED" }
+    val purchaseTotal = allContracts.sumOf { vm.purchaseCostPiasters(it) ?: 0L }
     val extraTotal = extraExpenses.sumOf { it.amountPiasters }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -1259,12 +1271,13 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
             }
         }
         item { Text("مصروفات المنتجات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-        items(activeContracts, key = { "expense-product-" + it.id }) { c ->
+        items(allContracts, key = { "expense-product-" + it.id }) { c ->
             val cost = vm.purchaseCostPiasters(c) ?: 0L
             val extras = extraExpenses.filter { it.contractId == c.id }
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(c.productName, fontWeight = FontWeight.Bold)
+                    if (c.status == "CANCELLED") Text("عملية ملغاة — التكلفة تظل ضمن المصروفات التاريخية", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                     Text(customers.firstOrNull { it.id == c.customerId }?.fullName ?: "عميل غير معروف",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     MoneyLine("تكلفة الشراء", cost)
@@ -1277,7 +1290,7 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
         }
         item { Text("مصروفات العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(customers, key = { "expense-customer-" + it.id }) { customer ->
-            val rows = activeContracts.filter { it.customerId == customer.id }
+            val rows = allContracts.filter { it.customerId == customer.id }
             val ids = rows.map { it.id }.toSet()
             val extras = extraExpenses.filter { it.customerId == customer.id || it.contractId in ids }
             val total = rows.sumOf { vm.purchaseCostPiasters(it) ?: 0L } + extras.sumOf { it.amountPiasters }
@@ -1507,8 +1520,8 @@ private fun ReceiptsPage(contracts: List<com.aqsati.manager.data.ContractEntity>
 
 @Composable
 private fun SettingsPage(
-    vm: AqsatiViewModel, language: String, notificationsEnabled: Boolean,
-    onLanguage: (String) -> Unit, onNotifications: (Boolean) -> Unit
+    vm: AqsatiViewModel, language: String, notificationsEnabled: Boolean, darkMode: Boolean,
+    onLanguage: (String) -> Unit, onNotifications: (Boolean) -> Unit, onDarkMode: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1560,6 +1573,14 @@ private fun SettingsPage(
             Switch(checked = notificationsEnabled, onCheckedChange = onNotifications)
         }
         HorizontalDivider()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text("المظهر الليلي", fontWeight = FontWeight.SemiBold)
+                Text("يتم حفظ اختيارك على الجهاز بعد إغلاق التطبيق.", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = darkMode, onCheckedChange = onDarkMode)
+        }
+        HorizontalDivider()
         Text("النسخ الاحتياطي والاستعادة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("النسخة تشمل العملاء والعمليات والأقساط والتحصيلات والمصروفات وحركات الصندوق، بما فيها بيانات تكلفة الشراء المشفرة.", style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { exportLauncher.launch("aqsati-backup.json") }, modifier = Modifier.fillMaxWidth()) {
@@ -1572,7 +1593,7 @@ private fun SettingsPage(
         HorizontalDivider()
         Text("الأمان والخصوصية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("بيانات تكلفة الشراء محفوظة بصورة مشفرة على الجهاز.", style = MaterialTheme.typography.bodySmall)
-        Text("المظهر الفاتح/الداكن والتخصيص المتقدم سيضافان في تحديث لاحق.", style = MaterialTheme.typography.bodySmall)
+        Text("إعداد المظهر الليلي محفوظ على الجهاز. ترجمة الواجهة الكاملة وتخصيص الألوان ما زالا ضمن التطوير.", style = MaterialTheme.typography.bodySmall)
     }
 
     pendingRestore?.let { json ->
