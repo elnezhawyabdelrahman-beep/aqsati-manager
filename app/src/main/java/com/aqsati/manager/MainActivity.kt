@@ -207,6 +207,26 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
         }.map { it.contractId }.toSet()
         contracts.filter { it.id in overdueContractIds }.map { it.customerId }.toSet()
     }
+    val upcomingDueLabels = remember(installments, contracts, customers) {
+        installments.filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt >= dashboardNow }
+            .sortedBy { it.dueAt }.take(4).map { row ->
+                val contract = contracts.firstOrNull { it.id == row.contractId }
+                val customer = customers.firstOrNull { it.id == contract?.customerId }
+                "${date(row.dueAt)} • ${customer?.fullName.orEmpty()} • ${contract?.productName.orEmpty()} • ${money(row.amountPiasters - row.paidPiasters)}"
+            }
+    }
+    val recentActivityLabels = remember(payments, contracts, installments, customers) {
+        val paymentRows = payments.map { payment ->
+            val installment = installments.firstOrNull { it.id == payment.installmentId }
+            val contract = contracts.firstOrNull { it.id == installment?.contractId }
+            Triple(payment.paidAt, "تحصيل • ${customers.firstOrNull { it.id == contract?.customerId }?.fullName.orEmpty()} • ${contract?.productName.orEmpty()}", money(payment.amountPiasters))
+        }
+        val contractRows = contracts.map { contract ->
+            Triple(contract.createdAt, "عملية جديدة • ${customers.firstOrNull { it.id == contract.customerId }?.fullName.orEmpty()} • ${contract.productName}", money(contract.totalInstallmentPiasters))
+        }
+        (paymentRows + contractRows).sortedByDescending { it.first }.take(5)
+            .map { "${date(it.first)} • ${it.second} • ${it.third}" }
+    }
 
     fun navigate(target: Page) {
         if (page != target) {
@@ -266,6 +286,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, 
                         collected = collected, balances = balances, cashBalance = cashBalance,
                         salesTotal = sales, expensesTotal = expenses, expectedProfit = expectedProfit,
                         realizedProfit = realizedProfit, dueTodayCount = dueTodayCount,
+                        upcomingDueLabels = upcomingDueLabels, recentActivityLabels = recentActivityLabels,
                         regularCustomers = regularCustomerIds.size, overdueCustomers = overdueCustomerIds.size,
                         onRegularCustomers = { navigate(Page.REGULAR_CUSTOMERS) },
                         onOverdueCustomers = { navigate(Page.OVERDUE_CUSTOMERS) },
@@ -414,6 +435,7 @@ private fun HomeDashboardPage(
     customerCount: Int, activeContracts: Int, completedContracts: Int,
     collected: Long, balances: Long, cashBalance: Long,
     salesTotal: Long, expensesTotal: Long, expectedProfit: Long, realizedProfit: Long, dueTodayCount: Int,
+    upcomingDueLabels: List<String>, recentActivityLabels: List<String>,
     regularCustomers: Int, overdueCustomers: Int,
     onRegularCustomers: () -> Unit, onOverdueCustomers: () -> Unit,
     onCustomers: () -> Unit, onContracts: () -> Unit,
@@ -478,6 +500,26 @@ private fun HomeDashboardPage(
             }
             Spacer(Modifier.height(10.dp))
             DashboardMetric("أقساط مستحقة اليوم", dueTodayCount.toString(), Icons.Rounded.Today, Modifier.fillMaxWidth())
+        }
+        item {
+            AqsatiText("أقرب الاستحقاقات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (upcomingDueLabels.isEmpty()) {
+                AqsatiText("لا توجد أقساط قادمة مسجلة حالياً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else upcomingDueLabels.forEach { line ->
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                    AqsatiText(line, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item {
+            AqsatiText("آخر العمليات والتحصيلات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (recentActivityLabels.isEmpty()) {
+                AqsatiText("لا توجد عمليات أو تحصيلات مسجلة بعد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else recentActivityLabels.forEach { line ->
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                    AqsatiText(line, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
         item {
             AqsatiText("متابعة العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
