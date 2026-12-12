@@ -10,13 +10,21 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CustomerEntity::class, ContractEntity::class, InstallmentEntity::class,
         PaymentEntity::class, ExpenseEntity::class, CashEntryEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AqsatiDatabase : RoomDatabase() {
     abstract fun aqsatiDao(): AqsatiDao
 
     companion object {
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Preserve the previous cash treatment for historical expenses.
+                // New expenses explicitly choose whether they were paid from the cash box.
+                db.execSQL("ALTER TABLE expenses ADD COLUMN paidFromCash INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE customers ADD COLUMN photoUri TEXT")
