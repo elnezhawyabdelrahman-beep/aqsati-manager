@@ -89,8 +89,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: AqsatiViewModel = viewModel(factory = factory)
             var darkMode by remember { mutableStateOf(reminderPrefs.getBoolean("dark_mode", false)) }
-            AqsatiTheme(darkMode) {
-                AqsatiApp(vm, darkMode) { enabled ->
+            var accentColor by remember { mutableIntStateOf(reminderPrefs.getInt("accent_color", 0xFF176B5B.toInt())) }
+            AqsatiTheme(darkMode, accentColor) {
+                AqsatiApp(vm, darkMode, accentColor, onAccentColor = { color ->
+                    accentColor = color
+                    reminderPrefs.edit().putInt("accent_color", color).apply()
+                }) { enabled ->
                     darkMode = enabled
                     reminderPrefs.edit().putBoolean("dark_mode", enabled).apply()
                 }
@@ -100,15 +104,16 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AqsatiTheme(darkMode: Boolean, content: @Composable () -> Unit) {
+private fun AqsatiTheme(darkMode: Boolean, accentColor: Int, content: @Composable () -> Unit) {
+    val accent = Color(accentColor)
     val scheme = if (darkMode) darkColorScheme(
-        primary = Color(0xFF78C8B4), secondary = Color(0xFFE2BD78),
+        primary = accent, secondary = Color(0xFFE2BD78),
         background = Color(0xFF111A18), surface = Color(0xFF1A2522),
-        primaryContainer = Color(0xFF24483F)
+        primaryContainer = accent.copy(alpha = 0.24f)
     ) else lightColorScheme(
-        primary = Color(0xFF176B5B), secondary = Color(0xFFB88A43),
+        primary = accent, secondary = Color(0xFFB88A43),
         background = Color(0xFFF4F7F5), surface = Color.White,
-        primaryContainer = Color(0xFFDCEFE9)
+        primaryContainer = accent.copy(alpha = 0.14f)
     )
     MaterialTheme(colorScheme = scheme, content = content)
 }
@@ -134,7 +139,7 @@ private enum class Page(val title: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boolean) -> Unit) {
+private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, accentColor: Int, onAccentColor: (Int) -> Unit, onDarkMode: (Boolean) -> Unit) {
     val context = LocalContext.current
     val settingsPrefs = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
     var page by remember { mutableStateOf(Page.HOME) }
@@ -261,7 +266,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
                     Page.REPORTS -> ReportsPage(vm)
                     Page.PROFITS -> ProfitsPage(vm)
                     Page.RECEIPTS -> ReceiptsPage(contracts, customers, installments, payments)
-                    Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, darkMode, onLanguage = { language = it; settingsPrefs.edit().putString("language", it).apply() }, onNotifications = { enabled -> notificationsEnabled = enabled; settingsPrefs.edit().putBoolean("installment_reminders", enabled).apply(); ReminderScheduler.schedule(context.applicationContext, enabled) }, onDarkMode = onDarkMode)
+                    Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, darkMode, accentColor, onAccentColor, onLanguage = { language = it; settingsPrefs.edit().putString("language", it).apply() }, onNotifications = { enabled -> notificationsEnabled = enabled; settingsPrefs.edit().putBoolean("installment_reminders", enabled).apply(); ReminderScheduler.schedule(context.applicationContext, enabled) }, onDarkMode = onDarkMode)
                     else -> EmptySectionPage(title = page.title, modifier = Modifier.fillMaxSize())
                 }
                 }
@@ -2198,6 +2203,7 @@ private fun createArabicPdf(lines: List<String>, language: String = "ar"): ByteA
 @Composable
 private fun SettingsPage(
     vm: AqsatiViewModel, language: String, notificationsEnabled: Boolean, darkMode: Boolean,
+    accentColor: Int, onAccentColor: (Int) -> Unit,
     onLanguage: (String) -> Unit, onNotifications: (Boolean) -> Unit, onDarkMode: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -2258,6 +2264,25 @@ private fun SettingsPage(
                 Text("يتم حفظ اختيارك على الجهاز بعد إغلاق التطبيق.", style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = darkMode, onCheckedChange = onDarkMode)
+        }
+        HorizontalDivider()
+        Text("لون التطبيق", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("اختر لون الواجهة، وسيتم حفظه تلقائياً وتطبيقه على الكروت والعناصر الأساسية.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val accentOptions = listOf(
+            0xFF176B5B.toInt(), 0xFF2563EB.toInt(), 0xFF7C3AED.toInt(), 0xFFBE185D.toInt(),
+            0xFFB45309.toInt(), 0xFF0F766E.toInt(), 0xFF475569.toInt(), 0xFF4D7C0F.toInt()
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+            accentOptions.forEach { color ->
+                Surface(
+                    modifier = Modifier.size(34.dp).clickable { onAccentColor(color) },
+                    shape = CircleShape, color = Color(color), tonalElevation = if (accentColor == color) 5.dp else 0.dp
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (accentColor == color) Icon(Icons.Rounded.Check, null, tint = Color.White)
+                    }
+                }
+            }
         }
         HorizontalDivider()
         Text("النسخ الاحتياطي والاستعادة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
