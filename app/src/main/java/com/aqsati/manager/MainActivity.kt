@@ -1712,6 +1712,13 @@ private fun MoneyLine(label: String, value: Long, emphasized: Boolean = false) {
     }
 }
 
+private data class FinancialPeriodPoint(
+    val label: String,
+    val incoming: Long,
+    val outgoing: Long,
+    val profit: Long
+)
+
 @Composable
 private fun ReportsPage(vm: AqsatiViewModel) {
     val context = LocalContext.current
@@ -1801,21 +1808,30 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                     else -> add(Calendar.MONTH, 1)
                 }
             }.timeInMillis
-            val incoming = payments.filter { it.paidAt >= start && it.paidAt < end }.sumOf { it.amountPiasters } +
-                cashEntries.filter { it.direction == "IN" && it.createdAt >= start && it.createdAt < end }.sumOf { it.amountPiasters }
+            val periodPayments = payments.filter { it.paidAt >= start && it.paidAt < end }.sumOf { it.amountPiasters }
+            val periodDownPayments = cashEntries.filter {
+                it.title == "مقدم عملية تقسيط" && it.createdAt >= start && it.createdAt < end
+            }.sumOf { it.amountPiasters }
+            val incoming = periodPayments + cashEntries.filter {
+                it.direction == "IN" && it.title != "مقدم عملية تقسيط" && it.createdAt >= start && it.createdAt < end
+            }.sumOf { it.amountPiasters } + periodDownPayments
             val outgoing = cashEntries.filter { it.direction == "OUT" && it.createdAt >= start && it.createdAt < end }.sumOf { it.amountPiasters } +
                 expenses.filter { it.paidFromCash && it.createdAt >= start && it.createdAt < end }.sumOf { it.amountPiasters } +
                 contracts.filter { contract ->
-                contract.purchaseCostPaidFromCash && contract.createdAt >= start && contract.createdAt < end &&
-                    cashEntries.none { it.contractId == contract.id && it.direction == "OUT" && it.title == "تكلفة شراء المنتج" }
-            }.sumOf { vm.purchaseCostPiasters(it) ?: 0L }
+                    contract.purchaseCostPaidFromCash && contract.createdAt >= start && contract.createdAt < end &&
+                        cashEntries.none { it.contractId == contract.id && it.direction == "OUT" && it.title == "تكلفة شراء المنتج" }
+                }.sumOf { vm.purchaseCostPiasters(it) ?: 0L }
+            val periodPurchaseCosts = contracts.filter { it.createdAt >= start && it.createdAt < end }
+                .sumOf { vm.purchaseCostPiasters(it) ?: 0L }
+            val periodExpenses = expenses.filter { it.createdAt >= start && it.createdAt < end }.sumOf { it.amountPiasters }
+            val periodProfit = periodPayments + periodDownPayments - periodPurchaseCosts - periodExpenses
             val label = when (reportPeriod) {
                 "يومي" -> SimpleDateFormat("dd/MM", Locale.getDefault()).format(startCal.time)
                 "أسبوعي" -> "أسبوع " + SimpleDateFormat("dd/MM", Locale.getDefault()).format(startCal.time)
                 "سنوي" -> SimpleDateFormat("yyyy", Locale.getDefault()).format(startCal.time)
                 else -> SimpleDateFormat("MM/yy", Locale.getDefault()).format(startCal.time)
             }
-            Triple(label, incoming, outgoing)
+            FinancialPeriodPoint(label, incoming, outgoing, periodProfit)
         }
     }
     val incomingColor = MaterialTheme.colorScheme.primary
@@ -1870,7 +1886,9 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                             AqsatiText("الخارج", style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    val maxValue = (months.maxOfOrNull { maxOf(it.second, it.third) } ?: 0L).coerceAtLeast(1L).toFloat()
+                    val minValue = minOf(0L, months.minOfOrNull { it.profit } ?: 0L).toFloat()
+                    val maxValue = maxOf(1L, months.maxOfOrNull { maxOf(it.incoming, it.outgoing, it.profit) } ?: 0L).toFloat()
+                    val valueRange = (maxValue - minValue).coerceAtLeast(1f)
                     Canvas(Modifier.fillMaxWidth().height(190.dp).pointerInput(months) {
                         detectTapGestures { tap ->
                             val left = 12.dp.toPx()
@@ -1887,33 +1905,36 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                         val bottom = size.height - 12.dp.toPx()
                         fun point(index: Int, value: Long): Offset {
                             val x = if (months.size <= 1) left else left + (right - left) * index / (months.size - 1)
-                            val y = bottom - (bottom - top) * (value.toFloat() / maxValue)
+                            val y = bottom - (bottom - top) * ((value.toFloat() - minValue) / valueRange)
                             return Offset(x, y)
                         }
                         for (i in 0 until months.size - 1) {
-                            drawLine(incomingColor, point(i, months[i].second), point(i + 1, months[i + 1].second), strokeWidth = 4.dp.toPx())
-                            drawLine(outgoingColor, point(i, months[i].third), point(i + 1, months[i + 1].third), strokeWidth = 4.dp.toPx())
+                            drawLine(incomingColor, point(i, months[i].incoming), point(i + 1, months[i + 1].incoming), strokeWidth = 4.dp.toPx())
+                            drawLine(outgoingColor, point(i, months[i].outgoing), point(i + 1, months[i + 1].outgoing), strokeWidth = 4.dp.toPx())
+                            drawLine(MaterialTheme.colorScheme.secondary, point(i, months[i].profit), point(i + 1, months[i + 1].profit), strokeWidth = 4.dp.toPx())
                         }
                         months.forEachIndexed { index, month ->
-                            drawCircle(incomingColor, radius = 4.dp.toPx(), center = point(index, month.second))
-                            drawCircle(outgoingColor, radius = 4.dp.toPx(), center = point(index, month.third))
+                            drawCircle(incomingColor, radius = 4.dp.toPx(), center = point(index, month.incoming))
+                            drawCircle(outgoingColor, radius = 4.dp.toPx(), center = point(index, month.outgoing))
+                            drawCircle(MaterialTheme.colorScheme.secondary, radius = 4.dp.toPx(), center = point(index, month.profit))
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        months.forEach { AqsatiText(it.first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        months.forEach { AqsatiText(it.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     if (selectedMonthIndex in months.indices) {
                         val selected = months[selectedMonthIndex]
                         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                AqsatiText("تفاصيل الفترة المحددة: ${selected.first}", fontWeight = FontWeight.Bold)
-                                MoneyLine("الداخل", selected.second)
-                                MoneyLine("الخارج", selected.third)
-                                MoneyLine("صافي الحركة", selected.second - selected.third, true)
+                                AqsatiText("تفاصيل الفترة المحددة: ${selected.label}", fontWeight = FontWeight.Bold)
+                                MoneyLine("الداخل", selected.incoming)
+                                MoneyLine("الخارج", selected.outgoing)
+                                MoneyLine("صافي الحركة", selected.incoming - selected.outgoing)
+                                MoneyLine("الربح المحقق خلال الفترة", selected.profit, true)
                             }
                         }
                     }
-                    AqsatiText("اضغط على أي نقطة في الرسم لعرض تفاصيل الفترة. البيانات مبنية على التحصيلات وحركات الصندوق والمصروفات المدفوعة فعلياً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AqsatiText("اضغط على أي نقطة في الرسم لعرض تفاصيل الفترة. خط الربح يوضح التحصيلات والمقدمات خلال الفترة مطروحاً منها تكاليف الشراء والمصروفات المسجلة فيها.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -1921,10 +1942,11 @@ private fun ReportsPage(vm: AqsatiViewModel) {
         items(months) { month ->
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    AqsatiText(month.first, fontWeight = FontWeight.Bold)
-                    MoneyLine("الداخل", month.second)
-                    MoneyLine("الخارج", month.third)
-                    MoneyLine("صافي الحركة", month.second - month.third, true)
+                    AqsatiText(month.label, fontWeight = FontWeight.Bold)
+                    MoneyLine("الداخل", month.incoming)
+                    MoneyLine("الخارج", month.outgoing)
+                    MoneyLine("صافي الحركة", month.incoming - month.outgoing)
+                    MoneyLine("الربح المحقق خلال الفترة", month.profit, true)
                 }
             }
         }
