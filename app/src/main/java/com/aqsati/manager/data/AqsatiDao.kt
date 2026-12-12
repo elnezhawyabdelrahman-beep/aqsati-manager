@@ -73,13 +73,13 @@ interface AqsatiDao {
     @Query("SELECT COUNT(*) FROM contracts WHERE status = 'COMPLETED'")
     fun observeCompletedContractCount(): Flow<Int>
 
-    @Query("SELECT COALESCE(SUM(amountPiasters), 0) FROM expenses")
+    @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM expenses), 0) + COALESCE((SELECT SUM(purchaseCostPiasters) FROM contracts WHERE status != 'CANCELLED'), 0)")
     fun observeExpensesPiasters(): Flow<Long>
 
     @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'IN'), 0) + COALESCE((SELECT SUM(amountPiasters) FROM payments), 0)")
     fun observeCashInPiasters(): Flow<Long>
 
-    @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'OUT'), 0) + COALESCE((SELECT SUM(amountPiasters) FROM expenses WHERE paidFromCash = 1), 0)")
+    @Query("SELECT COALESCE((SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'OUT'), 0) + COALESCE((SELECT SUM(amountPiasters) FROM expenses WHERE paidFromCash = 1), 0) + COALESCE((SELECT SUM(purchaseCostPiasters) FROM contracts WHERE purchaseCostPaidFromCash = 1 AND status != 'CANCELLED'), 0)")
     fun observeCashOutPiasters(): Flow<Long>
 
     @Query("SELECT SUM(amountPiasters) FROM cash_entries WHERE direction = 'OPENING_ADJUSTMENT'")
@@ -93,6 +93,9 @@ interface AqsatiDao {
 
     @Query("SELECT * FROM payments ORDER BY paidAt DESC")
     fun observePayments(): Flow<List<PaymentEntity>>
+
+    @Query("SELECT * FROM cash_entries ORDER BY createdAt DESC")
+    fun observeCashEntries(): Flow<List<CashEntryEntity>>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun addCustomer(customer: CustomerEntity): Long
@@ -391,7 +394,7 @@ interface AqsatiDao {
     @Transaction
     suspend fun addContractWithSchedule(contract: ContractEntity, schedule: List<InstallmentEntity>, downPaymentEntry: CashEntryEntity?): Long {
         val contractId = addContract(contract)
-        if (downPaymentEntry != null) addCashEntry(downPaymentEntry)
+        if (downPaymentEntry != null) addCashEntry(downPaymentEntry.copy(customerId = contract.customerId, contractId = contractId))
         addInstallments(schedule.map { it.copy(contractId = contractId) })
         return contractId
     }

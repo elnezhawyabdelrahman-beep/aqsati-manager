@@ -25,6 +25,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     val contracts = dao.observeContracts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val installments = dao.observeInstallments().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val payments = dao.observePayments().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val cashEntries = dao.observeCashEntries().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val collected = dao.observeCollectedPiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val balances = dao.observeContractBalancesPiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val sales = dao.observeInstallmentSalesPiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
@@ -82,6 +83,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         firstDueAt: Long, scheduleType: String = "MONTHLY", purchaseCostPiasters: Long? = null,
         photoUri: String? = null, notes: String? = null,
         installmentAmountPiasters: Long? = null,
+        purchaseCostPaidFromCash: Boolean = false,
         onResult: (Result<Long>) -> Unit = {}
     ) {
         if (productName.isBlank() || cashPricePiasters <= 0L || installmentCount !in 1..120 ||
@@ -128,7 +130,8 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                     scheduleType = "MONTHLY",
                     productPhotoUri = photoUri,
                     notes = notes,
-                    status = if (remaining == 0L) "COMPLETED" else "ACTIVE"
+                    status = if (remaining == 0L) "COMPLETED" else "ACTIVE",
+                    purchaseCostPaidFromCash = purchaseCostPaidFromCash
                 )
                 val base = if (installmentAmountPiasters != null && installmentAmountPiasters > 0L)
                     installmentAmountPiasters else remaining / installmentCount
@@ -302,13 +305,14 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
 
     fun addExpense(
         title: String, amountPiasters: Long, category: String, note: String = "",
-        paidFromCash: Boolean = false
+        paidFromCash: Boolean = false, customerId: Long? = null, contractId: Long? = null
     ) {
         if (title.isBlank() || amountPiasters <= 0) return
         viewModelScope.launch {
             dao.addExpense(ExpenseEntity(
                 title = title.trim(), amountPiasters = amountPiasters, category = category,
-                note = note.trim().ifBlank { null }, paidFromCash = paidFromCash
+                note = note.trim().ifBlank { null }, paidFromCash = paidFromCash,
+                customerId = customerId, contractId = contractId
             ))
         }
     }

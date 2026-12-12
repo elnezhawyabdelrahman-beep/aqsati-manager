@@ -25,6 +25,7 @@ class BackupManager(private val dao: AqsatiDao) {
                 putNullable("purchaseCostPiasters", item.purchaseCostPiasters); put("installmentCount", item.installmentCount)
                 put("firstDueAt", item.firstDueAt); put("scheduleType", item.scheduleType); putNullable("notes", item.notes)
                 putNullable("productPhotoUri", item.productPhotoUri); put("status", item.status)
+                put("purchaseCostPaidFromCash", item.purchaseCostPaidFromCash)
             })
         } })
         root.put("installments", JSONArray().apply { dao.backupInstallments().forEach { item ->
@@ -43,13 +44,14 @@ class BackupManager(private val dao: AqsatiDao) {
             put(JSONObject().apply {
                 put("id", item.id); put("title", item.title); put("amountPiasters", item.amountPiasters)
                 put("category", item.category); putNullable("note", item.note); put("createdAt", item.createdAt)
-                put("paidFromCash", item.paidFromCash)
+                put("paidFromCash", item.paidFromCash); putNullable("customerId", item.customerId); putNullable("contractId", item.contractId)
             })
         } })
         root.put("cashEntries", JSONArray().apply { dao.backupCashEntries().forEach { item ->
             put(JSONObject().apply {
                 put("id", item.id); put("title", item.title); put("amountPiasters", item.amountPiasters)
                 put("direction", item.direction); put("createdAt", item.createdAt); putNullable("note", item.note)
+                putNullable("customerId", item.customerId); putNullable("contractId", item.contractId)
             })
         } })
         return root.toString(2)
@@ -71,7 +73,8 @@ class BackupManager(private val dao: AqsatiDao) {
                 o.getLong("totalInstallmentPiasters"), o.nullableString("purchaseCostCiphertext"),
                 o.optLong("createdAt"), o.nullableLong("purchaseCostPiasters"), o.optInt("installmentCount", 1),
                 o.optLong("firstDueAt"), o.optString("scheduleType", "MONTHLY"), o.nullableString("notes"),
-                o.nullableString("productPhotoUri"), o.optString("status", "ACTIVE"))
+                o.nullableString("productPhotoUri"), o.optString("status", "ACTIVE"),
+                o.optBoolean("purchaseCostPaidFromCash", false))
         }
         val installments = root.getJSONArray("installments").toObjects { o ->
             InstallmentEntity(o.getLong("id"), o.getLong("contractId"), o.getLong("amountPiasters"),
@@ -84,11 +87,12 @@ class BackupManager(private val dao: AqsatiDao) {
         val expenses = root.getJSONArray("expenses").toObjects { o ->
             ExpenseEntity(o.getLong("id"), o.getString("title"), o.getLong("amountPiasters"),
                 o.optString("category", "OTHER"), o.nullableString("note"), o.optLong("createdAt"),
-                o.optBoolean("paidFromCash", true))
+                o.optBoolean("paidFromCash", true), o.nullableLong("customerId"), o.nullableLong("contractId"))
         }
         val cashEntries = root.getJSONArray("cashEntries").toObjects { o ->
             CashEntryEntity(o.getLong("id"), o.getString("title"), o.getLong("amountPiasters"),
-                o.getString("direction"), o.optLong("createdAt"), o.nullableString("note"))
+                o.getString("direction"), o.optLong("createdAt"), o.nullableString("note"),
+                o.nullableLong("customerId"), o.nullableLong("contractId"))
         }
         require(contracts.all { c -> customers.any { it.id == c.customerId } }) { "النسخة تحتوي على عملية مرتبطة بعميل غير موجود." }
         require(installments.all { i -> contracts.any { it.id == i.contractId } }) { "النسخة تحتوي على قسط مرتبط بعملية غير موجودة." }

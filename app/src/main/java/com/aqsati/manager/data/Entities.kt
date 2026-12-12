@@ -35,7 +35,8 @@ data class ContractEntity(
     @ColumnInfo(defaultValue = "'MONTHLY'") val scheduleType: String = "MONTHLY",
     val notes: String? = null,
     val productPhotoUri: String? = null,
-    @ColumnInfo(defaultValue = "'ACTIVE'") val status: String = "ACTIVE"
+    @ColumnInfo(defaultValue = "'ACTIVE'") val status: String = "ACTIVE",
+    @ColumnInfo(defaultValue = "0") val purchaseCostPaidFromCash: Boolean = false
 )
 
 @Entity(tableName = "installments", indices = [Index("contractId"), Index("dueAt")])
@@ -67,7 +68,9 @@ data class ExpenseEntity(
     val category: String = "OTHER",
     val note: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
-    @ColumnInfo(defaultValue = "1") val paidFromCash: Boolean = true
+    @ColumnInfo(defaultValue = "1") val paidFromCash: Boolean = true,
+    val customerId: Long? = null,
+    val contractId: Long? = null
 )
 
 @Entity(tableName = "cash_entries", indices = [Index("createdAt")])
@@ -77,5 +80,7 @@ data class CashEntryEntity(
     val amountPiasters: Long,
     val direction: String,
     val createdAt: Long = System.currentTimeMillis(),
-    val note: String? = null
+    val note: String? = null,
+    val customerId: Long? = null,
+    val contractId: Long? = null
 )

@@ -325,6 +325,7 @@ private fun AddCustomerProductScreen(
 ) {
     var product by remember { mutableStateOf("") }
     var purchaseCost by remember { mutableStateOf("") }
+    var purchaseCostPaidFromCash by remember { mutableStateOf(false) }
     var cash by remember { mutableStateOf("") }
     var percent by remember { mutableStateOf("0") }
     var down by remember { mutableStateOf("0") }
@@ -382,6 +383,13 @@ private fun AddCustomerProductScreen(
                     OutlinedTextField(purchaseCost, { purchaseCost = it; error = "" }, modifier = Modifier.fillMaxWidth(),
                         label = { Text("السعر الأصلي للمنتج") }, suffix = { Text("ج.م") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = purchaseCostPaidFromCash, onCheckedChange = { purchaseCostPaidFromCash = it })
+                        Column(Modifier.weight(1f)) {
+                            Text("تم دفع تكلفة المنتج من الصندوق")
+                            Text("فعّلها فقط إذا دفعت تكلفة الشراء فعلياً من أموال النشاط.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     Text("يُحفظ السعر الأصلي داخل بياناتك ولا يظهر في مستندات العميل.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -452,6 +460,7 @@ private fun AddCustomerProductScreen(
                             firstDueAt = firstDue,
                             scheduleType = "MONTHLY",
                             purchaseCostPiasters = costValue,
+                            purchaseCostPaidFromCash = purchaseCostPaidFromCash,
                             onResult = { result ->
                                 saving = false
                                 result.onSuccess { onSaved() }

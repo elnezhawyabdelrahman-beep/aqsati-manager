@@ -10,13 +10,27 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CustomerEntity::class, ContractEntity::class, InstallmentEntity::class,
         PaymentEntity::class, ExpenseEntity::class, CashEntryEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AqsatiDatabase : RoomDatabase() {
     abstract fun aqsatiDao(): AqsatiDao
 
     companion object {
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE contracts ADD COLUMN purchaseCostPaidFromCash INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE expenses ADD COLUMN customerId INTEGER")
+                db.execSQL("ALTER TABLE expenses ADD COLUMN contractId INTEGER")
+                db.execSQL("ALTER TABLE cash_entries ADD COLUMN customerId INTEGER")
+                db.execSQL("ALTER TABLE cash_entries ADD COLUMN contractId INTEGER")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_expenses_customerId ON expenses(customerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_expenses_contractId ON expenses(contractId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cash_entries_customerId ON cash_entries(customerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cash_entries_contractId ON cash_entries(contractId)")
+            }
+        }
+
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 // Preserve the previous cash treatment for historical expenses.
