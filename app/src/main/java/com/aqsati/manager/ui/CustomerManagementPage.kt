@@ -43,7 +43,8 @@ import java.util.Locale
 fun CustomerManagementPage(
     vm: AqsatiViewModel,
     modifier: Modifier = Modifier.fillMaxSize(),
-    customerFilter: String? = null
+    customerFilter: String? = null,
+    openCustomerId: Long? = null
 ) {
     val customers by vm.customers.collectAsState()
     val contracts by vm.contracts.collectAsState()
@@ -72,7 +73,7 @@ fun CustomerManagementPage(
         }
     }
     var search by remember { mutableStateOf("") }
-    var selectedId by remember { mutableStateOf<Long?>(null) }
+    var selectedId by remember(openCustomerId) { mutableStateOf(openCustomerId) }
     var detailsId by remember { mutableStateOf<Long?>(null) }
     var addProductFor by remember { mutableStateOf<CustomerEntity?>(null) }
     var showForm by remember { mutableStateOf(false) }

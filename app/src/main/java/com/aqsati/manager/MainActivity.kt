@@ -142,6 +142,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
     var drawerOpen by remember { mutableStateOf(false) }
     var showGlobalSearch by remember { mutableStateOf(false) }
     var globalSearchQuery by remember { mutableStateOf("") }
+    var selectedSearchCustomerId by remember { mutableStateOf<Long?>(null) }
     var language by remember { mutableStateOf(settingsPrefs.getString("language", "ar") ?: "ar") }
     var notificationsEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("installment_reminders", true)) }
     val customers by vm.customers.collectAsState()
@@ -249,7 +250,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
                         modifier = Modifier.fillMaxSize()
                     )
                     Page.MORE -> MoreSectionsPage(modifier = Modifier.fillMaxSize(), onSelect = { navigate(it) })
-                    Page.CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize())
+                    Page.CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), openCustomerId = selectedSearchCustomerId)
                     Page.REGULAR_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "regular")
                     Page.OVERDUE_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "overdue")
                     Page.CONTRACTS -> ContractsPage(vm)
@@ -327,7 +328,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
                         Text("العملاء (" + customerMatches.size + ")", fontWeight = FontWeight.Bold)
                         customerMatches.forEach { customer ->
                             TextButton(
-                                onClick = { showGlobalSearch = false; navigate(Page.CUSTOMERS) },
+                                onClick = { selectedSearchCustomerId = customer.id; showGlobalSearch = false; navigate(Page.CUSTOMERS) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(Modifier.fillMaxWidth()) {
@@ -340,7 +341,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
                         Text("المنتجات وعمليات التقسيط (" + contractMatches.size + ")", fontWeight = FontWeight.Bold)
                         contractMatches.forEach { contract ->
                             TextButton(
-                                onClick = { showGlobalSearch = false; navigate(Page.CONTRACTS) },
+                                onClick = { selectedSearchCustomerId = contract.customerId; showGlobalSearch = false; navigate(Page.CUSTOMERS) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(Modifier.fillMaxWidth()) {
@@ -354,7 +355,12 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
                         Text("الإيصالات والتحصيلات (" + paymentMatches.size + ")", fontWeight = FontWeight.Bold)
                         paymentMatches.forEach { payment ->
                             TextButton(
-                                onClick = { showGlobalSearch = false; navigate(Page.RECEIPTS) },
+                                onClick = {
+                                    val installment = installments.firstOrNull { row -> row.id == payment.id || payments.any { it.id == payment.id && it.installmentId == row.id } }
+                                    selectedSearchCustomerId = contracts.firstOrNull { it.id == installment?.contractId }?.customerId
+                                    showGlobalSearch = false
+                                    navigate(Page.CUSTOMERS)
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("إيصال " + (payment.receiptNumber ?: "PAY-" + payment.id) + " • " + money(payment.amountPiasters))
