@@ -139,24 +139,24 @@ private val englishUi = mapOf(
     "العملاء (" to "Customers (", "المنتجات وعمليات التقسيط (" to "Products and contracts (", "الإيصالات والتحصيلات (" to "Receipts and payments (", "إيصال " to "Receipt ",
     "هذا القسم جاهز للتصميم وسيتم إضافة محتواه في المرحلة التالية" to "This section is planned; its content will be added in a later update.",
     "الأرباح هنا تقديرية من بيانات التكلفة المسجلة؛ يلزم استكمال مراجعة محاسبية قبل اعتمادها كتقرير نهائي." to "These profits are estimates based on recorded costs; a full accounting review is required before treating them as a final report.",
-    "سيتم تسجيل سداد كامل المبلغ المتبقي ${money(remaining)} وتحديث جميع الأقساط غير المكتملة إلى مدفوعة، مع الاحتفاظ بسجل التحصيلات السابقة." to "The full remaining balance ${money(remaining)} will be recorded as paid. All unfinished installments will be updated while previous payment history is retained.",
+    "سيتم تسجيل سداد كامل المبلغ المتبقي \${money(remaining)} وتحديث جميع الأقساط غير المكتملة إلى مدفوعة، مع الاحتفاظ بسجل التحصيلات السابقة." to "The full remaining balance \${money(remaining)} will be recorded as paid. All unfinished installments will be updated while previous payment history is retained.",
     "إجمالي الأقساط: " to "Total installments: ", "تفاصيل القسط " to "Installment details ", "الوارد " to "Inflow ",
     "عملية ملغاة — الحركات النقدية السابقة محفوظة" to "Cancelled contract — previous cash movements are retained",
     "يمكنك ترك رصيد البداية غير محدد ومتابعة استخدام الصندوق. وعند إدخاله أو تعديله سيُحفظ كتسوية مستقلة دون حذف التعديلات السابقة." to "You can leave the opening balance unset and continue using the cash box. Any later opening-balance entry or edit is saved as a separate adjustment without deleting earlier records.",
     "عملية ملغاة — التكلفة تظل ضمن المصروفات التاريخية" to "Cancelled contract — the cost remains in historical expenses", "مصروفات العملاء" to "Customer expenses",
     "عملية ملغاة — الأرباح المتوقعة مستبعدة، والتحصيلات السابقة محفوظة في المحقق." to "Cancelled contract — expected profit is excluded; previous collections remain included in realized results.",
-    "العربية" to "Arabic", "تفاصيل الفترة المحددة: ${selected.first}" to "Selected period details: ${selected.first}",
+    "العربية" to "Arabic", "تفاصيل الفترة المحددة: \${selected.first}" to "Selected period details: \${selected.first}",
     "عدد العملاء والمنتجات والتفاصيل يظهر من الأقسام المختصة، ولا تُستخدم بيانات تجريبية في هذا التقرير." to "Customer, product and detailed records are available in their respective sections. This report uses no sample data.",
-    "عقد #${contract.id} • ${contract.productName}" to "Contract #${contract.id} • ${contract.productName}",
-    "${rows.size} قسط • أول استحقاق: ${date(contract.firstDueAt)}" to "${rows.size} installments • First due date: ${date(contract.firstDueAt)}",
-    "إيصال $receiptNo" to "Receipt $receiptNo", "التاريخ: ${date(group.maxOf { it.paidAt })}" to "Date: ${date(group.maxOf { it.paidAt })}",
-    "القسط #${installment.id}: ${money(payment.amountPiasters)}" to "Installment #${installment.id}: ${money(payment.amountPiasters)}",
+    "عقد #\${contract.id} • \${contract.productName}" to "Contract #\${contract.id} • \${contract.productName}",
+    "\${rows.size} قسط • أول استحقاق: \${date(contract.firstDueAt)}" to "\${rows.size} installments • First due date: \${date(contract.firstDueAt)}",
+    "إيصال \$receiptNo" to "Receipt \$receiptNo", "التاريخ: \${date(group.maxOf { it.paidAt })}" to "Date: \${date(group.maxOf { it.paidAt })}",
+    "القسط #\${installment.id}: \${money(payment.amountPiasters)}" to "Installment #\${installment.id}: \${money(payment.amountPiasters)}",
     "القسط المحدد: #" to "Selected installment: #", "المتبقي في القسط: " to "Remaining on installment: ",
-    "${filtered.size} عميل" to "${filtered.size} customers", "ابحث بالاسم أو الهاتف أو العنوان أو الرقم القومي" to "Search by name, phone, address or national ID",
+    "\${filtered.size} عميل" to "\${filtered.size} customers", "ابحث بالاسم أو الهاتف أو العنوان أو الرقم القومي" to "Search by name, phone, address or national ID",
     "إضافة أول عميل" to "Add first customer", "لا توجد منتجات مسجلة لهذا العميل. أضف أول منتج لبدء التقسيط." to "No products are registered for this customer. Add the first product to start an installment contract.",
     "تم دفع " to "Paid ", "سعر الكاش: " to "Cash price: ", "تكلفة الشراء الأصلية: " to "Original purchase cost: ",
     "نسبة الزيادة: " to "Increase rate: ", "موعده: " to "Due date: ", "دفعة " to "Payment ",
-    "إضافة عملية تقسيط" to "Add installment contract", "للعميل: ${customer.fullName}" to "For customer: ${customer.fullName}", "ج.م" to "EGP",
+    "إضافة عملية تقسيط" to "Add installment contract", "للعميل: \${customer.fullName}" to "For customer: \${customer.fullName}", "ج.م" to "EGP",
     "يُحفظ السعر الأصلي داخل بياناتك ولا يظهر في مستندات العميل." to "The original cost is stored in your app data and is not shown on customer documents.",
     "موعد أول قسط: " to "First installment date: ",
     "سيتم توزيع فرق القروش تلقائياً على الأقساط حتى يساوي مجموعها المتبقي بالكامل." to "Any rounding difference will be distributed automatically so the installments add up exactly to the remaining balance.",
@@ -167,11 +167,23 @@ private val englishUi = mapOf(
 fun translateAqsatiText(value: String, language: String): String {
     if (language != "en") return value
     englishUi[value]?.let { return it }
-    val dynamicPrefixes = listOf("الهاتف: " to "Phone: ", "العنوان: " to "Address: ", "الرقم القومي: " to "National ID: ",
+    val dynamicPrefixes = listOf(
+        "الهاتف: " to "Phone: ", "العنوان: " to "Address: ", "الرقم القومي: " to "National ID: ",
         "ملاحظات: " to "Notes: ", "إجمالي التقسيط: " to "Total installment price: ", "المتبقي: " to "Remaining: ",
         "المقدم: " to "Down payment: ", "القسط " to "Installment ", "الاستحقاق: " to "Due: ", "موعد الاستحقاق: " to "Due date: ",
-        "قيمة القسط: " to "Installment amount: ", "المدفوع: " to "Paid: ", "المحصل: " to "Collected: ", "المبلغ بالجنيه" to "Amount (EGP)")
+        "قيمة القسط: " to "Installment amount: ", "المدفوع: " to "Paid: ", "المحصل: " to "Collected: ",
+        "المبلغ بالجنيه" to "Amount (EGP)", "تفاصيل الفترة المحددة: " to "Selected period details: ",
+        "سيتم تسجيل سداد كامل المبلغ المتبقي " to "The full remaining balance ", "عقد #" to "Contract #",
+        "التاريخ: " to "Date: ", "القسط #" to "Installment #", "للعميل: " to "For customer: ",
+        "سعر الكاش: " to "Cash price: ", "تكلفة الشراء الأصلية: " to "Original purchase cost: ",
+        "نسبة الزيادة: " to "Increase rate: ", "موعده: " to "Due date: ", "دفعة " to "Payment ",
+        "موعد أول قسط: " to "First installment date: ", "إجمالي التقسيط الجديد: " to "New installment total: ",
+        "تعذر حفظ العميل: " to "Could not save customer: ", "تعذر تحديث بيانات العميل: " to "Could not update customer: ",
+        "تعذر تسجيل التحصيل: " to "Could not record payment: "
+    )
     dynamicPrefixes.firstOrNull { value.startsWith(it.first) }?.let { return it.second + value.removePrefix(it.first) }
+    Regex("^(\\d+) عميل$").matchEntire(value)?.let { return it.groupValues[1] + " customers" }
+    if (value.contains(" قسط • أول استحقاق: ")) return value.replace(" قسط • أول استحقاق: ", " installments • First due date: ")
     return value
 }
 
