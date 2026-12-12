@@ -37,6 +37,12 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
  var sid by remember{mutableStateOf<Long?>(null)};var pid by remember{mutableStateOf<Long?>(null)};var addSeller by remember{mutableStateOf(false)}
  var addProduct by remember{mutableStateOf(false)};var sellerInfo by remember{mutableStateOf(false)};var monthInfo by remember{mutableStateOf(false)}
  var payId by remember{mutableStateOf<Long?>(null)};var search by remember{mutableStateOf("")};var msg by remember{mutableStateOf("")}
+ val personalPrefs=remember(context){context.getSharedPreferences("aqsati_personal_settings",android.content.Context.MODE_PRIVATE)}
+ var personalReminders by remember{mutableStateOf(personalPrefs.getBoolean("reminders_enabled",true))}
+ var showPersonalSettings by remember{mutableStateOf(false)};var showPersonalNotifications by remember{mutableStateOf(false)}
+ val now=System.currentTimeMillis()
+ val pendingPersonal=installments.filter{it.paidPiasters<it.amountPiasters}.sortedBy{it.dueAt}
+ val personalUnread=pendingPersonal.size
  val seller=sellers.firstOrNull{it.id==sid};val product=purchases.firstOrNull{it.id==pid}
  val monthStart=remember{Calendar.getInstance().apply{set(Calendar.DAY_OF_MONTH,1);set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}.timeInMillis}
  val monthEnd=remember(monthStart){Calendar.getInstance().apply{timeInMillis=monthStart;add(Calendar.MONTH,1)}.timeInMillis}
@@ -58,6 +64,11 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
   }.onSuccess{addProduct=false;msg="تم حفظ المنتج وإنشاء الأقساط وجدولة الإشعارات."}.onFailure{msg="تعذرت إضافة المنتج: ${it.message}"}}
  }
  Column(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+  if(pid==null && sid==null) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+   Column(Modifier.weight(1f)) { Text("أقساطي الشخصية",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.ExtraBold); Text("مساحة مستقلة لمشترياتك الشخصية",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+   BadgedBox(badge={if(personalUnread>0) Badge { Text(personalUnread.toString()) }}) { IconButton(onClick={showPersonalNotifications=true}) { Icon(Icons.Rounded.Notifications,null) } }
+   IconButton(onClick={showPersonalSettings=true}) { Icon(Icons.Rounded.Settings,null) }
+  }
   when{
    product!=null->{
     Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick={pid=null}){Icon(Icons.Rounded.ArrowBack,null)};Column{Text(product.productName,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text(seller?.name.orEmpty(),style=MaterialTheme.typography.bodySmall)}}
@@ -95,7 +106,6 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
     }}
    }
    else->{
-    Text("أقساطي الشخصية",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.ExtraBold)
     Text("مشترياتك بالتقسيط من البائعين، مستقلة عن نشاطك التجاري.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     Card(Modifier.fillMaxWidth().clickable{monthInfo=true},colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer),shape=RoundedCornerShape(18.dp)){Column(Modifier.padding(16.dp)){Text("إجمالي أقساط جميع البائعين هذا الشهر",fontWeight=FontWeight.SemiBold);Text(pMoney(monthTotal),style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.ExtraBold);Text("اضغط لعرض تفاصيل كل بائع ومنتجاته",style=MaterialTheme.typography.bodySmall)}}
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("إجمالي المدفوع",pMoney(allPaid),Modifier.weight(1f));PCard("إجمالي المتبقي",pMoney(allRemain),Modifier.weight(1f))}
@@ -123,6 +133,40 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
   val id=payId?:return@PPaymentDialog
   scope.launch{runCatching{dao.recordPersonalPayment(id,amount,note)}.onSuccess{val r=dao.getInstallment(id);val p=r?.let{dao.getPurchase(it.purchaseId)};if(p!=null){val next=dao.nextUnpaidInstallment(p.id);if(next!=null)PersonalReminderScheduler.schedule(context,p.id,next.id,next.dueAt,p.reminderDaysBefore,p.reminderHour,p.reminderMinute)};payId=null;msg="تم تسجيل السداد."}.onFailure{msg="تعذر تسجيل السداد: ${it.message}"}}
  }}
+ if(showPersonalSettings) AlertDialog(
+  onDismissRequest={showPersonalSettings=false},
+  title={Text("إعدادات أقساطي الشخصية")},
+  text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+   Text("هذه الإعدادات مستقلة عن إعدادات النشاط التجاري.")
+   Row(verticalAlignment=Alignment.CenterVertically){
+    Column(Modifier.weight(1f)){Text("تذكيرات الأقساط الشخصية",fontWeight=FontWeight.SemiBold);Text("تنبيهات قبل الاستحقاق وعند التأخر",style=MaterialTheme.typography.bodySmall)}
+    Switch(checked=personalReminders,onCheckedChange={enabled->
+     personalReminders=enabled;personalPrefs.edit().putBoolean("reminders_enabled",enabled).apply()
+     if(enabled) purchases.forEach{purchase->installments.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}.forEach{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}}
+    })
+   }
+  }},
+  confirmButton={TextButton(onClick={showPersonalSettings=false}){Text("تم")}}
+ )
+ if(showPersonalNotifications) AlertDialog(
+  onDismissRequest={showPersonalNotifications=false},
+  title={Text("إشعارات أقساطي الشخصية")},
+  text={Column(Modifier.heightIn(max=440.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+   if(pendingPersonal.isEmpty()) Text("لا توجد أقساط مستحقة أو قادمة.")
+   pendingPersonal.forEach{row->
+    val purchase=purchases.firstOrNull{it.id==row.purchaseId};val sellerRow=sellers.firstOrNull{it.id==purchase?.sellerId}
+    val late=row.dueAt<now
+    Card(colors=CardDefaults.cardColors(containerColor=if(late)MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant)){
+     Column(Modifier.padding(11.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+      Text(if(late)"قسط شخصي متأخر" else "تذكير قسط شخصي",fontWeight=FontWeight.Bold)
+      Text("${sellerRow?.name.orEmpty()} • ${purchase?.productName.orEmpty()}")
+      Text("الموعد: ${pDate(row.dueAt)} • المتبقي: ${pMoney((row.amountPiasters-row.paidPiasters).coerceAtLeast(0))}",style=MaterialTheme.typography.bodySmall)
+     }
+    }
+   }
+  }},
+  confirmButton={TextButton(onClick={showPersonalNotifications=false}){Text("إغلاق")}}
+ )
  if(msg.isNotBlank())AlertDialog(onDismissRequest={msg=""},title={Text("أقساطي الشخصية")},text={Text(msg)},confirmButton={TextButton(onClick={msg=""}){Text("حسنًا")}})
 }
 @Composable private fun PCard(label:String,value:String,modifier:Modifier=Modifier.fillMaxWidth()){Card(modifier,shape=RoundedCornerShape(15.dp)){Column(Modifier.padding(12.dp)){Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)}}}

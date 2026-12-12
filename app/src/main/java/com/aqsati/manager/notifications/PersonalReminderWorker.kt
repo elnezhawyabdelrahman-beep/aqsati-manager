@@ -14,6 +14,8 @@ import androidx.work.WorkerParameters
 import com.aqsati.manager.data.AqsatiDatabase
 class PersonalReminderWorker(c:Context,p:WorkerParameters):CoroutineWorker(c,p){
  override suspend fun doWork():Result{
+  val personalPrefs=applicationContext.getSharedPreferences("aqsati_personal_settings",Context.MODE_PRIVATE)
+  if(!personalPrefs.getBoolean("reminders_enabled",true))return Result.success()
   if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(applicationContext,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return Result.success()
   val db=Room.databaseBuilder(applicationContext,AqsatiDatabase::class.java,"aqsati.db").addMigrations(AqsatiDatabase.MIGRATION_1_2,AqsatiDatabase.MIGRATION_2_3,AqsatiDatabase.MIGRATION_3_4,AqsatiDatabase.MIGRATION_4_5).build()
   return try{val pid=inputData.getLong("purchaseId",-1);val iid=inputData.getLong("installmentId",-1);val late=inputData.getBoolean("overdue",false)

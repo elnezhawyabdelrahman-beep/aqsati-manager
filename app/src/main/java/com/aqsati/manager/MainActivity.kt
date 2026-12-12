@@ -308,6 +308,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                     Page.OVERDUE_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "overdue")
                     Page.CONTRACTS -> ContractsPage(vm)
                     Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm)
+                    Page.NOTIFICATIONS -> CommercialNotificationsPage(installments, contracts, customers)
                     Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), Modifier.fillMaxSize())
                     Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance,
                         customers, contracts, installments, payments, expenseItems, cashEntries, vm)
@@ -440,6 +441,42 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
 }
 
 @Composable
+private fun CommercialNotificationsPage(
+    installments: List<InstallmentEntity>, contracts: List<ContractEntity>, customers: List<CustomerEntity>
+) {
+    val now = System.currentTimeMillis()
+    val rows = installments.filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters }
+        .sortedBy { it.dueAt }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AqsatiText("إشعارات النشاط التجاري", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        AqsatiText("هذه التنبيهات تخص العملاء والعمليات التجارية فقط، ولا تشمل أقساطك الشخصية.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (rows.isEmpty()) EmptyState("لا توجد إشعارات حالية", "ستظهر هنا الأقساط المستحقة والمتأخرة في نشاطك التجاري.")
+        rows.forEach { row ->
+            val contract = contracts.firstOrNull { it.id == row.contractId }
+            val customer = customers.firstOrNull { it.id == contract?.customerId }
+            val late = row.dueAt < now
+            Card(colors = CardDefaults.cardColors(containerColor = if (late) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AqsatiText(if (late) "قسط تجاري متأخر" else "قسط تجاري قادم",
+                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        AqsatiText(if (late) "متأخر" else "قادم",
+                            color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                    }
+                    AqsatiText(customer?.fullName.orEmpty(), fontWeight = FontWeight.SemiBold)
+                    AqsatiText(contract?.productName.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                    AqsatiText("الموعد: ${date(row.dueAt)} • المتبقي: ${money(row.amountPiasters - row.paidPiasters)}",
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeDashboardPage(
     customerCount: Int, activeContracts: Int, completedContracts: Int,
     collected: Long, balances: Long, cashBalance: Long,
@@ -484,6 +521,16 @@ private fun HomeDashboardPage(
             }
         }
         item {
+            AqsatiText("متابعة العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardStatusAction("عملاء منتظمون", regularCustomers, "ملتزمون بمواعيد السداد",
+                    Color(0xFFE5F3EA), Color(0xFF247A45), onRegularCustomers, Modifier.weight(1f))
+                DashboardStatusAction("عملاء متأخرون", overdueCustomers, "لديهم أقساط متأخرة",
+                    Color(0xFFFCE8E8), Color(0xFFB3261E), onOverdueCustomers, Modifier.weight(1f))
+            }
+        }
+        item {
             AqsatiText("نظرة عامة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -515,8 +562,13 @@ private fun HomeDashboardPage(
             if (upcomingDueLabels.isEmpty()) {
                 AqsatiText("لا توجد أقساط قادمة مسجلة حالياً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else upcomingDueLabels.forEach { line ->
-                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-                    AqsatiText(line, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Rounded.Event, null, tint = MaterialTheme.colorScheme.primary)
+                        AqsatiText(line, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium)
+                    }
                 }
             }
         }
@@ -525,19 +577,14 @@ private fun HomeDashboardPage(
             if (recentActivityLabels.isEmpty()) {
                 AqsatiText("لا توجد عمليات أو تحصيلات مسجلة بعد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else recentActivityLabels.forEach { line ->
-                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-                    AqsatiText(line, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Rounded.History, null, tint = MaterialTheme.colorScheme.primary)
+                        AqsatiText(line, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium)
+                    }
                 }
-            }
-        }
-        item {
-            AqsatiText("متابعة العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DashboardStatusAction("عملاء منتظمون", regularCustomers, "ملتزمون بمواعيد السداد",
-                    Color(0xFFE5F3EA), Color(0xFF247A45), onRegularCustomers, Modifier.weight(1f))
-                DashboardStatusAction("عملاء متأخرون", overdueCustomers, "لديهم أقساط متأخرة",
-                    Color(0xFFFCE8E8), Color(0xFFB3261E), onOverdueCustomers, Modifier.weight(1f))
             }
         }
         item {
@@ -564,16 +611,25 @@ private fun HomeDashboardPage(
 private fun DashboardMetric(
     label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier
 ) {
-    Surface(modifier, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                Icon(icon, null, Modifier.padding(9.dp).size(21.dp), tint = MaterialTheme.colorScheme.primary)
+    val tint = when {
+        label.contains("مصروف") || label.contains("متأخر") -> Color(0xFFFFF1E8)
+        label.contains("ربح") || label.contains("تحصيل") -> Color(0xFFE8F4EE)
+        label.contains("متبقي") || label.contains("مستحق") -> Color(0xFFFFF6DF)
+        else -> Color(0xFFEAF1FA)
+    }
+    Surface(modifier, shape = RoundedCornerShape(22.dp), color = tint, tonalElevation = 1.dp) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = 0.78f)) {
+                    Icon(icon, null, Modifier.padding(10.dp).size(23.dp), tint = Color(0xFF365B55))
+                }
+                Spacer(Modifier.weight(1f))
+                AqsatiText(label, style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF52615C), fontWeight = FontWeight.SemiBold)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                AqsatiText(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                AqsatiText(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            }
+            AqsatiText(value, style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold, color = Color(0xFF20332D))
         }
     }
 }
@@ -660,7 +716,7 @@ private fun SidebarContent(selected: Page, compact: Boolean, onSelect: (Page) ->
                 style = MaterialTheme.typography.labelMedium, color = Color(0xFF89938F))
             val mainItems = listOf(
                 Page.HOME, Page.CUSTOMERS, Page.CONTRACTS,
-                Page.INSTALLMENTS, Page.CASH
+                Page.INSTALLMENTS, Page.CASH, Page.EXPENSES, Page.PROFITS
             )
             mainItems.forEach { item ->
                 SidebarItem(item, selected == item) { onSelect(item) }
@@ -684,6 +740,8 @@ private fun SidebarItem(page: Page, selected: Boolean, modifier: Modifier = Modi
         Page.CONTRACTS -> Icons.Rounded.Description
         Page.INSTALLMENTS -> Icons.Rounded.CalendarMonth
         Page.CASH -> Icons.Rounded.AccountBalance
+        Page.EXPENSES -> Icons.Rounded.ReceiptLong
+        Page.PROFITS -> Icons.Rounded.TrendingUp
         Page.MORE -> Icons.Rounded.GridView
         Page.PERSONAL_INSTALLMENTS -> Icons.Rounded.ShoppingBag
         Page.SETTINGS -> Icons.Rounded.Settings
@@ -709,8 +767,8 @@ private fun SidebarItem(page: Page, selected: Boolean, modifier: Modifier = Modi
 @Composable
 private fun MoreSectionsPage(modifier: Modifier = Modifier, onSelect: (Page) -> Unit) {
     val extraPages = listOf(
-        Page.PERSONAL_INSTALLMENTS, Page.EXPENSES, Page.COLLECTIONS, Page.REPORTS,
-        Page.PROFITS, Page.RECEIPTS, Page.BACKUP, Page.NOTIFICATIONS
+        Page.PERSONAL_INSTALLMENTS, Page.COLLECTIONS, Page.REPORTS,
+        Page.RECEIPTS, Page.BACKUP, Page.NOTIFICATIONS
     )
     Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AqsatiText("أقسام إضافية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
