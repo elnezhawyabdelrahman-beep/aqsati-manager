@@ -48,6 +48,11 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
  val pendingPersonal=installments.filter{it.paidPiasters<it.amountPiasters}.sortedBy{it.dueAt}
  val actionablePersonal=pendingPersonal.filter{it.dueAt<=now}
  val personalUnread=actionablePersonal.count{it.id.toString() !in seenPersonalIds}
+ fun openPersonalNotificationCenter(){
+  val seen=(seenPersonalIds+actionablePersonal.map{it.id.toString()}).toSet()
+  seenPersonalIds=seen;personalPrefs.edit().putStringSet("seen_installment_ids",seen).apply()
+  showPersonalNotifications=true
+ }
  val personalExportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
   if(uri!=null)scope.launch{runCatching{
    val json=withContext(Dispatchers.IO){PersonalBackupManager(dao).exportJson()}
@@ -80,16 +85,17 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
  Column(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
   if(pid==null && sid==null) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
    Column(Modifier.weight(1f)) { Text("أقساطي الشخصية",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.ExtraBold); Text("مساحة مستقلة لمشترياتك الشخصية",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-   BadgedBox(badge={if(personalUnread>0) Badge { Text(personalUnread.toString()) }}) { IconButton(onClick={
-    val seen=(seenPersonalIds+actionablePersonal.map{it.id.toString()}).toSet()
-    seenPersonalIds=seen;personalPrefs.edit().putStringSet("seen_installment_ids",seen).apply()
-    showPersonalNotifications=true
-   }) { Icon(Icons.Rounded.Notifications,null) } }
+   BadgedBox(badge={if(personalUnread>0) Badge { Text(personalUnread.toString()) }}) { IconButton(onClick={openPersonalNotificationCenter()}) { Icon(Icons.Rounded.Notifications,null) } }
    IconButton(onClick={showPersonalSettings=true}) { Icon(Icons.Rounded.Settings,null) }
   }
   when{
    product!=null->{
-    Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick={pid=null}){Icon(Icons.Rounded.ArrowBack,null)};Column{Text(product.productName,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text(seller?.name.orEmpty(),style=MaterialTheme.typography.bodySmall)}}
+    Row(verticalAlignment=Alignment.CenterVertically){
+     IconButton(onClick={pid=null}){Icon(Icons.Rounded.ArrowBack,null)}
+     Column(Modifier.weight(1f)){Text(product.productName,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text(seller?.name.orEmpty(),style=MaterialTheme.typography.bodySmall)}
+     BadgedBox(badge={if(personalUnread>0)Badge{Text(personalUnread.toString())}}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
+     IconButton(onClick={showPersonalSettings=true}){Icon(Icons.Rounded.Settings,null)}
+    }
     val paid=product.downPaymentPiasters+payments.filter{p->productRows.any{it.id==p.installmentId}}.sumOf{it.amountPiasters}
     LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)){
      item{PCard("السعر الإجمالي",pMoney(product.totalPiasters))}
@@ -122,13 +128,19 @@ private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).for
     }
    }
    seller!=null->{
-    Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick={sid=null}){Icon(Icons.Rounded.ArrowBack,null)};Column(Modifier.weight(1f)){Text(seller.name,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("مشترياتك من هذا البائع",style=MaterialTheme.typography.bodySmall)};IconButton(onClick={sellerInfo=true}){Icon(Icons.Rounded.Info,null)}}
+    Row(verticalAlignment=Alignment.CenterVertically){
+     IconButton(onClick={sid=null}){Icon(Icons.Rounded.ArrowBack,null)}
+     Column(Modifier.weight(1f)){Text(seller.name,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("مشترياتك من هذا البائع",style=MaterialTheme.typography.bodySmall)}
+     BadgedBox(badge={if(personalUnread>0)Badge{Text(personalUnread.toString())}}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
+     IconButton(onClick={showPersonalSettings=true}){Icon(Icons.Rounded.Settings,null)}
+     IconButton(onClick={sellerInfo=true}){Icon(Icons.Rounded.Info,null)}
+    }
     val monthly=sellerProducts.sumOf{p->monthRows.filter{it.purchaseId==p.id}.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}}
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("قسط الشهر",pMoney(monthly),Modifier.weight(1f));PCard("عدد المنتجات",sellerProducts.size.toString(),Modifier.weight(1f))}
     Button(onClick={addProduct=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.Add,null);Text("إضافة منتج")}
     LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)){items(sellerProducts,key={it.id}){p->
      val rows=installments.filter{it.purchaseId==p.id};val pPaid=p.downPaymentPiasters+payments.filter{pay->rows.any{it.id==pay.installmentId}}.sumOf{it.amountPiasters};val left=(p.totalPiasters-pPaid).coerceAtLeast(0)
-     val due=rows.filter{it.dueAt>=monthStart&&it.dueAt<monthEnd}.sumOf{it.amountPiasters}
+     val due=rows.filter{it.dueAt>=monthStart&&it.dueAt<monthEnd}.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}
      Card(Modifier.fillMaxWidth().clickable{pid=p.id},shape=RoundedCornerShape(17.dp)){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
       Row(verticalAlignment=Alignment.CenterVertically){Text(p.productName,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TextButton(onClick={pid=p.id}){Text("تفاصيل المنتج")}}
       Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){PValue("الإجمالي",pMoney(p.totalPiasters),Modifier.weight(1f));PValue("المقدم",pMoney(p.downPaymentPiasters),Modifier.weight(1f))}
