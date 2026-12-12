@@ -2084,7 +2084,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                     add((if (reportLanguage == "en") "Active contracts: " else "العقود النشطة: ") + active)
                     add((if (reportLanguage == "en") "Completed contracts: " else "العقود المكتملة: ") + completed)
                     add(if (reportLanguage == "en") "Cash movement — $reportPeriod:" else "حركة الصندوق — $reportPeriod:")
-                    months.forEach { add(if (reportLanguage == "en") "${it.first}: In ${docMoney(it.second)} — Out ${docMoney(it.third)} — Net ${docMoney(it.second - it.third)}" else "${it.first}: داخل ${money(it.second)} — خارج ${money(it.third)} — صافي ${money(it.second - it.third)}") }
+                    months.forEach { add(if (reportLanguage == "en") "${it.label}: In ${docMoney(it.incoming)} — Out ${docMoney(it.outgoing)} — Net ${docMoney(it.incoming - it.outgoing)} — Profit ${docMoney(it.profit)}" else "${it.label}: داخل ${money(it.incoming)} — خارج ${money(it.outgoing)} — صافي ${money(it.incoming - it.outgoing)} — ربح ${money(it.profit)}") }
                 }
                 reportPdfLauncher.launch("aqsati-financial-report.pdf")
             }, modifier = Modifier.fillMaxWidth()) {
