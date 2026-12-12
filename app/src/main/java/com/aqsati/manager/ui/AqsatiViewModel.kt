@@ -37,6 +37,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     val expensesTotal = dao.observeExpensesPiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val cashIn = dao.observeCashInPiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val cashOut = dao.observeCashOutPiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+    val openingBalance = dao.observeOpeningBalancePiasters().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun observeCustomer(id: Long) = dao.observeCustomer(id)
     fun observeCustomerContracts(id: Long) = dao.observeCustomerContracts(id)
@@ -265,6 +266,28 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
 
     fun rescheduleInstallment(installmentId: Long, newDueAt: Long) {
         viewModelScope.launch { dao.updateInstallmentDueDate(installmentId, newDueAt) }
+    }
+
+    fun setOpeningBalance(targetPiasters: Long, onResult: (Result<Unit>) -> Unit = {}) {
+        if (targetPiasters < 0L) {
+            onResult(Result.failure(IllegalArgumentException("رصيد البداية لا يمكن أن يكون سالباً.")))
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                val current = dao.getOpeningBalancePiasters()
+                val delta = targetPiasters - (current ?: 0L)
+                if (current == null || delta != 0L) {
+                    dao.addCashEntry(CashEntryEntity(
+                        title = if (current == null) "تحديد رصيد افتتاحي" else "تسوية رصيد افتتاحي",
+                        amountPiasters = delta,
+                        direction = "OPENING_ADJUSTMENT",
+                        note = "تعديل رصيد البداية مع الاحتفاظ بسجل التعديلات"
+                    ))
+                }
+            }.onSuccess { onResult(Result.success(Unit)) }
+                .onFailure { onResult(Result.failure(it)) }
+        }
     }
 
     fun addCashEntry(title: String, amountPiasters: Long, direction: String, note: String = "") {
