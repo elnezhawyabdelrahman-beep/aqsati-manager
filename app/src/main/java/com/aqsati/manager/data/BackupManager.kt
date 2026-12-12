@@ -43,6 +43,7 @@ class BackupManager(private val dao: AqsatiDao) {
             put(JSONObject().apply {
                 put("id", item.id); put("title", item.title); put("amountPiasters", item.amountPiasters)
                 put("category", item.category); putNullable("note", item.note); put("createdAt", item.createdAt)
+                put("paidFromCash", item.paidFromCash)
             })
         } })
         root.put("cashEntries", JSONArray().apply { dao.backupCashEntries().forEach { item ->
@@ -82,7 +83,8 @@ class BackupManager(private val dao: AqsatiDao) {
         }
         val expenses = root.getJSONArray("expenses").toObjects { o ->
             ExpenseEntity(o.getLong("id"), o.getString("title"), o.getLong("amountPiasters"),
-                o.optString("category", "OTHER"), o.nullableString("note"), o.optLong("createdAt"))
+                o.optString("category", "OTHER"), o.nullableString("note"), o.optLong("createdAt"),
+                o.optBoolean("paidFromCash", true))
         }
         val cashEntries = root.getJSONArray("cashEntries").toObjects { o ->
             CashEntryEntity(o.getLong("id"), o.getString("title"), o.getLong("amountPiasters"),
