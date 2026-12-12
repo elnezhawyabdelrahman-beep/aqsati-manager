@@ -15,6 +15,8 @@ import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
@@ -1576,6 +1578,20 @@ private fun ReportsPage(vm: AqsatiViewModel) {
     val completed by vm.completedContracts.collectAsState()
     var exportStatus by remember { mutableStateOf("") }
     var pendingCsv by remember { mutableStateOf("") }
+    var xlsxRows by remember { mutableStateOf<List<List<String>>>(emptyList()) }
+    var xlsxStatus by remember { mutableStateOf("") }
+    val xlsxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
+        if (uri != null) scope.launch {
+            val result = runCatching {
+                val bytes = withContext(Dispatchers.IO) { createAqsatiXlsx(xlsxRows) }
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: error("تعذر فتح ملف Excel.")
+                }
+            }
+            xlsxStatus = if (result.isSuccess) "تم إنشاء ملف Excel بصيغة XLSX." else "تعذر إنشاء Excel: ${result.exceptionOrNull()?.message ?: "خطأ"}"
+        }
+    }
     var reportPdfLines by remember { mutableStateOf<List<String>>(emptyList()) }
     var reportPdfStatus by remember { mutableStateOf("") }
     val reportPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
@@ -1733,6 +1749,40 @@ private fun ReportsPage(vm: AqsatiViewModel) {
         }
         item {
             OutlinedButton(onClick = {
+                fun amount(value: Long) = String.format(Locale.US, "%.2f", value / 100.0)
+                val rows = mutableListOf(listOf("التاريخ", "النوع", "العميل", "المنتج أو البيان", "المبلغ بالجنيه", "الحالة"))
+                contracts.forEach { c ->
+                    val customer = customers.firstOrNull { it.id == c.customerId }?.fullName.orEmpty()
+                    rows += listOf(date(c.createdAt), "عملية", customer, c.productName, amount(c.totalInstallmentPiasters), c.status)
+                    vm.purchaseCostPiasters(c)?.let { cost ->
+                        rows += listOf(date(c.createdAt), "تكلفة شراء", customer, c.productName, amount(cost), if (c.purchaseCostPaidFromCash) "مدفوعة من الصندوق" else "غير مدفوعة من الصندوق")
+                    }
+                }
+                expenses.forEach { e ->
+                    val customer = customers.firstOrNull { it.id == e.customerId }?.fullName.orEmpty()
+                    val product = contracts.firstOrNull { it.id == e.contractId }?.productName.orEmpty()
+                    rows += listOf(date(e.createdAt), "مصروف", customer, e.title + " " + product, amount(e.amountPiasters), if (e.paidFromCash) "مدفوع من الصندوق" else "غير مدفوع من الصندوق")
+                }
+                cashEntries.forEach { e ->
+                    val customer = customers.firstOrNull { it.id == e.customerId }?.fullName.orEmpty()
+                    val product = contracts.firstOrNull { it.id == e.contractId }?.productName.orEmpty()
+                    rows += listOf(date(e.createdAt), e.direction, customer, e.title + " " + product, amount(e.amountPiasters), e.note.orEmpty())
+                }
+                payments.forEach { p ->
+                    val installment = vm.installments.value.firstOrNull { it.id == p.installmentId }
+                    val contract = contracts.firstOrNull { it.id == installment?.contractId }
+                    val customer = customers.firstOrNull { it.id == contract?.customerId }?.fullName.orEmpty()
+                    rows += listOf(date(p.paidAt), "تحصيل", customer, contract?.productName.orEmpty(), amount(p.amountPiasters), p.receiptNumber.orEmpty())
+                }
+                xlsxRows = rows
+                xlsxLauncher.launch("aqsati-financial-report.xlsx")
+            }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.TableView, null); Spacer(Modifier.width(8.dp)); Text("تصدير ملف Excel XLSX")
+            }
+        }
+        if (xlsxStatus.isNotBlank()) item { Text(xlsxStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+        item {
+            OutlinedButton(onClick = {
                 reportPdfLines = buildList {
                     add("تقرير أقساطي المالي")
                     add("تاريخ إعداد التقرير: ${date(System.currentTimeMillis())}")
@@ -1868,6 +1918,53 @@ private fun ReceiptsPage(
         }
         if (pdfStatus.isNotBlank()) item { Text(pdfStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
     }
+}
+
+private fun createAqsatiXlsx(rows: List<List<String>>): ByteArray {
+    fun xml(value: String): String = value.replace("&", "&amp;").replace("<", "&lt;")
+        .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
+    fun columnName(index: Int): String {
+        var number = index + 1
+        var name = ""
+        while (number > 0) {
+            val remainder = (number - 1) % 26
+            name = ('A' + remainder) + name
+            number = (number - 1) / 26
+        }
+        return name
+    }
+    val sheet = buildString {
+        append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+        append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""")
+        rows.forEachIndexed { rowIndex, row ->
+            val rowNumber = rowIndex + 1
+            append("""<row r="$rowNumber">""")
+            row.forEachIndexed { columnIndex, value ->
+                val reference = columnName(columnIndex) + rowNumber
+                if (rowIndex > 0 && columnIndex == 4 && value.toDoubleOrNull() != null) {
+                    append("""<c r="$reference"><v>$value</v></c>""")
+                } else {
+                    append("""<c r="$reference" t="inlineStr"><is><t xml:space="preserve">${xml(value)}</t></is></c>""")
+                }
+            }
+            append("</row>")
+        }
+        append("</sheetData></worksheet>")
+    }
+    val output = ByteArrayOutputStream()
+    ZipOutputStream(output).use { zip ->
+        fun entry(name: String, content: String) {
+            zip.putNextEntry(ZipEntry(name))
+            zip.write(content.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        entry("[Content_Types].xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>""")
+        entry("_rels/.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>""")
+        entry("xl/workbook.xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="تقرير أقساطي" sheetId="1" r:id="rId1"/></sheets></workbook>""")
+        entry("xl/_rels/workbook.xml.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""")
+        entry("xl/worksheets/sheet1.xml", sheet)
+    }
+    return output.toByteArray()
 }
 
 private fun createArabicPdf(lines: List<String>): ByteArray {
