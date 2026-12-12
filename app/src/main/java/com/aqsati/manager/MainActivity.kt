@@ -499,7 +499,6 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
 }
 
 @Composable
-@Composable
 private fun ActivityLogPage(events: List<com.aqsati.manager.data.ActivityLogEntity>) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         AqsatiText("سجل نشاط التطبيق", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
@@ -534,6 +533,7 @@ private fun postAqsatiActivityNotification(context: android.content.Context, tit
     NotificationManagerCompat.from(context).notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
 }
 
+@Composable
 private fun CommercialNotificationsPage(
     installments: List<InstallmentEntity>, contracts: List<ContractEntity>, customers: List<CustomerEntity>
 ) {
