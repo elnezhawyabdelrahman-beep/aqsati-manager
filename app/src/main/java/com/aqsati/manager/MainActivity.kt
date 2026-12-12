@@ -199,7 +199,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
         val content: @Composable (Modifier) -> Unit = { shellModifier ->
             Scaffold(
                 modifier = shellModifier.fillMaxSize(),
-                containerColor = Color(0xFFF5F7F8),
+                containerColor = MaterialTheme.colorScheme.background,
                 topBar = {
                     TopAppBar(
                         title = {
@@ -228,7 +228,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
                             }
                             Spacer(Modifier.width(6.dp))
                         },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF5F7F8))
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
                     )
                 }
             ) { innerPadding ->
@@ -270,7 +270,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, darkMode: Boolean, onDarkMode: (Boole
                 drawerContent = {
                     ModalDrawerSheet(
                         modifier = Modifier.fillMaxHeight().width(292.dp),
-                        drawerContainerColor = Color.White
+                        drawerContainerColor = MaterialTheme.colorScheme.surface
                     ) {
                         SidebarContent(
                             selected = page,
@@ -2158,7 +2158,9 @@ private fun SettingsPage(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("الإعدادات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        Text("تحكم في لغة التطبيق والمظهر والتنبيهات ونسخ بياناتك.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("اللغة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         listOf("ar" to "العربية الفصحى", "eg" to "اللهجة المصرية", "en" to "English").forEach { (code, label) ->
             Row(Modifier.fillMaxWidth().clickable { onLanguage(code) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2195,7 +2197,7 @@ private fun SettingsPage(
         HorizontalDivider()
         Text("الأمان والخصوصية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("بيانات تكلفة الشراء محفوظة بصورة مشفرة على الجهاز.", style = MaterialTheme.typography.bodySmall)
-        Text("إعداد المظهر الليلي محفوظ على الجهاز. ترجمة الواجهة الكاملة وتخصيص الألوان ما زالا ضمن التطوير.", style = MaterialTheme.typography.bodySmall)
+        Text("يتم حفظ تفضيلات اللغة والمظهر والتنبيهات على الجهاز. بعض الشاشات ما زالت تحتاج استكمال الترجمة وتوحيد ألوانها.", style = MaterialTheme.typography.bodySmall)
     }
 
     pendingRestore?.let { json ->
