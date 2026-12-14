@@ -499,6 +499,23 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
             }.onFailure { onResult(Result.failure(it)) }
         }
     }
+    fun deleteContracts(ids: Set<Long>, onResult: (Result<Int>) -> Unit = {}) {
+        if (ids.isEmpty()) { onResult(Result.success(0)); return }
+        viewModelScope.launch {
+            runCatching {
+                var deleted = 0
+                val names = mutableListOf<String>()
+                ids.forEach { id ->
+                    val contract = dao.getContract(id)
+                    if (contract != null && dao.deleteContractSafely(id)) { deleted++; names += contract.productName }
+                }
+                if (deleted > 0) logActivity("contracts", "حذف عمليات متعددة",
+                    "تم حذف $deleted عملية وكل أقساطها ودفعاتها وسجلاتها المرتبطة: ${names.joinToString("، ")}.")
+                deleted
+            }.onSuccess { onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
+        }
+    }
+
     fun updateInstallment(id: Long, amount: Long, dueAt: Long, onResult: (Result<Boolean>) -> Unit = {}) {
         viewModelScope.launch {
             runCatching {
