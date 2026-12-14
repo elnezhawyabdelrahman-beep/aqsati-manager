@@ -131,7 +131,8 @@ private fun AqsatiTheme(darkMode: Boolean, accentColor: Int, content: @Composabl
         background = Color(0xFFF4F7F5), surface = Color.White,
         primaryContainer = accent.copy(alpha = 0.14f)
     )
-    MaterialTheme(colorScheme = scheme, content = content)
+    val shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp))
+    MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
 }
 
 private enum class Page(val title: String) {
@@ -419,7 +420,17 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
         }.take(8)
         val paymentMatches = if (query.isBlank()) emptyList() else payments.filter {
             (it.receiptNumber?.contains(query, ignoreCase = true) == true) ||
+                (it.note?.contains(query, ignoreCase = true) == true) || it.id.toString() == query
+        }.take(8)
+        val installmentMatches = if (query.isBlank()) emptyList() else installments.filter {
+            it.id.toString() == query || (it.note?.contains(query, ignoreCase = true) == true)
+        }.take(8)
+        val expenseMatches = if (query.isBlank()) emptyList() else expenseItems.filter {
+            it.title.contains(query, ignoreCase = true) || it.category.contains(query, ignoreCase = true) ||
                 (it.note?.contains(query, ignoreCase = true) == true)
+        }.take(8)
+        val cashMatches = if (query.isBlank()) emptyList() else cashEntries.filter {
+            it.title.contains(query, ignoreCase = true) || (it.note?.contains(query, ignoreCase = true) == true) || it.id.toString() == query
         }.take(8)
         CompositionLocalProvider(LocalAppLanguage provides language, LocalLayoutDirection provides if (language == "en") LayoutDirection.Ltr else LayoutDirection.Rtl) {
         AlertDialog(
@@ -482,11 +493,39 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                                 AqsatiText("إيصال " + (payment.receiptNumber ?: "PAY-" + payment.id) + " • " + money(payment.amountPiasters))
                             }
                         }
-                        if (customerMatches.isEmpty() && contractMatches.isEmpty() && paymentMatches.isEmpty()) {
-                            EmptyState("لا توجد نتائج مطابقة", "جرّب اسم العميل أو رقم الهاتف أو اسم المنتج أو رقم الإيصال.")
+                        AqsatiText("الأقساط (${installmentMatches.size})", fontWeight = FontWeight.Bold)
+                        installmentMatches.forEach { row ->
+                            val contract = contracts.firstOrNull { it.id == row.contractId }
+                            TextButton(onClick = { showGlobalSearch = false; navigate(Page.INSTALLMENTS) }, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    AqsatiText("قسط #${row.id} • ${money(row.amountPiasters)}")
+                                    AqsatiText("${contract?.productName.orEmpty()} • ${date(row.dueAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        AqsatiText("المصروفات (${expenseMatches.size})", fontWeight = FontWeight.Bold)
+                        expenseMatches.forEach { item ->
+                            TextButton(onClick = { showGlobalSearch = false; navigate(Page.EXPENSES) }, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    AqsatiText(item.title + " • " + money(item.amountPiasters))
+                                    AqsatiText(item.category + " • " + date(item.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        AqsatiText("حركات الصندوق (${cashMatches.size})", fontWeight = FontWeight.Bold)
+                        cashMatches.forEach { item ->
+                            TextButton(onClick = { showGlobalSearch = false; navigate(Page.CASH) }, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    AqsatiText(item.title + " • " + money(item.amountPiasters))
+                                    AqsatiText((if (item.direction == "IN") "وارد" else "صادر") + " • " + date(item.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        if (customerMatches.isEmpty() && contractMatches.isEmpty() && paymentMatches.isEmpty() && installmentMatches.isEmpty() && expenseMatches.isEmpty() && cashMatches.isEmpty()) {
+                            EmptyState("لا توجد نتائج مطابقة", "جرّب اسم العميل أو رقم الهاتف أو المنتج أو القسط أو المصروف أو حركة الصندوق أو رقم الإيصال.")
                         }
                     } else {
-                        AqsatiText("ابحث في العملاء والمنتجات وعمليات التقسيط وأرقام الإيصالات والتحصيلات.",
+                        AqsatiText("ابحث في العملاء والمنتجات والعمليات والأقساط والتحصيلات والمصروفات وحركات الصندوق.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -2784,9 +2823,14 @@ private fun SettingsRow(title: String, subtitle: String) {
 
 @Composable
 private fun InfoCard(title: String, line1: String, line2: String) {
-    Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            AqsatiText(title, fontWeight = FontWeight.Bold)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            AqsatiText(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             AqsatiText(line1, style = MaterialTheme.typography.bodyMedium)
             AqsatiText(line2, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -2795,10 +2839,18 @@ private fun InfoCard(title: String, line1: String, line2: String) {
 
 @Composable
 private fun EmptyState(title: String, subtitle: String) {
-    Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                Icon(Icons.Rounded.Inbox, null, Modifier.padding(13.dp), tint = MaterialTheme.colorScheme.primary)
+            }
             AqsatiText(title, fontWeight = FontWeight.Bold)
-            AqsatiText(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AqsatiText(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
