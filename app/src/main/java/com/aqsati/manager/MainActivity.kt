@@ -1168,6 +1168,8 @@ private fun ContractsPage(vm: AqsatiViewModel) {
         var productName by remember(contract.id) { mutableStateOf(contract.productName) }
         var notes by remember(contract.id) { mutableStateOf(contract.notes.orEmpty()) }
         var cashPrice by remember(contract.id) { mutableStateOf(String.format(Locale.US, "%.2f", contract.cashPricePiasters / 100.0)) }
+        var purchaseCost by remember(contract.id) { mutableStateOf(String.format(Locale.US, "%.2f", (vm.purchaseCostPiasters(contract) ?: 0L) / 100.0)) }
+        var purchaseCostPaidFromCash by remember(contract.id) { mutableStateOf(contract.purchaseCostPaidFromCash) }
         var percent by remember(contract.id) { mutableStateOf(contract.increasePercent.toString()) }
         var down by remember(contract.id) { mutableStateOf(String.format(Locale.US, "%.2f", contract.downPaymentPiasters / 100.0)) }
         var count by remember(contract.id) { mutableStateOf(contract.installmentCount.toString()) }
@@ -1178,12 +1180,14 @@ private fun ContractsPage(vm: AqsatiViewModel) {
         val pricePiasters = parseMoney(cashPrice)
         val percentValue = percent.trim().replace(',', '.').toDoubleOrNull()
         val downPiasters = parseMoney(down)
+        val purchaseCostPiasters = parseMoney(purchaseCost)
         val countValue = count.toIntOrNull()
         val manualPiasters = if (manualAmount.isBlank()) null else parseMoney(manualAmount)
-        val previewTotal = if (percentValue != null && percentValue.isFinite() && percentValue >= 0.0 && pricePiasters > 0L) {
+        val previewTotal = if (percentValue != null && percentValue.isFinite() && percentValue >= 0.0 && pricePiasters > 0L && downPiasters in 0L..pricePiasters) {
             runCatching {
-                java.math.BigDecimal.valueOf(pricePiasters)
+                java.math.BigDecimal.valueOf(pricePiasters - downPiasters)
                     .multiply(java.math.BigDecimal.ONE.add(java.math.BigDecimal.valueOf(percentValue).divide(java.math.BigDecimal.valueOf(100), 12, java.math.RoundingMode.HALF_UP)))
+                    .add(java.math.BigDecimal.valueOf(downPiasters))
                     .setScale(0, java.math.RoundingMode.HALF_UP).longValueExact()
             }.getOrNull()
         } else null
@@ -1198,9 +1202,17 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                 ) {
                     OutlinedTextField(productName, { productName = it; validation = "" }, label = { AqsatiText("اسم المنتج") }, singleLine = true)
                     OutlinedTextField(notes, { notes = it }, label = { AqsatiText("ملاحظات العملية") }, minLines = 2)
-                    OutlinedTextField(cashPrice, { cashPrice = it; validation = "" }, label = { AqsatiText("سعر الكاش بالجنيه") }, singleLine = true)
-                    OutlinedTextField(percent, { percent = it; validation = "" }, label = { AqsatiText("نسبة الزيادة %") }, singleLine = true)
-                    OutlinedTextField(down, { down = it; validation = "" }, label = { AqsatiText("المقدم بالجنيه (ثابت)") }, supportingText = { AqsatiText("لتجنب تسجيل حركة نقدية غير مستلمة، لا يمكن تغيير المقدم من هذه الشاشة.") }, enabled = false, singleLine = true)
+                    OutlinedTextField(cashPrice, { cashPrice = it; validation = "" }, label = { AqsatiText("سعر البيع النقدي بالجنيه") }, singleLine = true)
+                    OutlinedTextField(purchaseCost, { purchaseCost = it; validation = "" }, label = { AqsatiText("تكلفة شراء المنتج بالجنيه") }, singleLine = true)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = purchaseCostPaidFromCash, onCheckedChange = { purchaseCostPaidFromCash = it })
+                        Column(Modifier.weight(1f)) {
+                            AqsatiText("تم دفع تكلفة الشراء من الصندوق")
+                            AqsatiText("عند التغيير سيُسجل التطبيق حركة تسوية تلقائية في الصندوق.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    OutlinedTextField(percent, { percent = it; validation = "" }, label = { AqsatiText("نسبة الزيادة على المتبقي بعد المقدم %") }, singleLine = true)
+                    OutlinedTextField(down, { down = it; validation = "" }, label = { AqsatiText("المقدم بالجنيه") }, supportingText = { AqsatiText("فرق المقدم الجديد سيُسجل كتحصيل أو رد نقدي تلقائيًا.") }, singleLine = true)
                     OutlinedTextField(count, { count = it; validation = "" }, label = { AqsatiText("إجمالي عدد الأقساط") }, singleLine = true)
                     OutlinedTextField(
                         manualAmount,
@@ -1234,7 +1246,7 @@ private fun ContractsPage(vm: AqsatiViewModel) {
             confirmButton = {
                 Button(
                     enabled = !saving && productName.isNotBlank() && pricePiasters > 0L && percentValue != null && percentValue.isFinite() &&
-                        percentValue >= 0.0 && downPiasters >= 0L && countValue != null && countValue > 0 &&
+                        percentValue >= 0.0 && downPiasters in 0L..pricePiasters && purchaseCostPiasters > 0L && countValue != null && countValue > 0 &&
                         (manualAmount.isBlank() || (manualPiasters != null && manualPiasters > 0L)),
                     onClick = {
                         saving = true
@@ -1248,7 +1260,9 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                             installmentCount = countValue!!,
                             firstDueAt = firstDueAt,
                             scheduleType = "MONTHLY",
-                            manualInstallmentPiasters = manualPiasters
+                            manualInstallmentPiasters = manualPiasters,
+                            newPurchaseCostPiasters = purchaseCostPiasters,
+                            purchaseCostPaidFromCash = purchaseCostPaidFromCash
                         ) { result ->
                             saving = false
                             result.fold(

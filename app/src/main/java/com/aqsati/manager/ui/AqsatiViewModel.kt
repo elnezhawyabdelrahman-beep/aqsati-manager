@@ -194,12 +194,15 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         firstDueAt: Long,
         scheduleType: String,
         manualInstallmentPiasters: Long? = null,
+        newPurchaseCostPiasters: Long? = null,
+        purchaseCostPaidFromCash: Boolean? = null,
         onResult: (Result<Long>) -> Unit = {}
     ) {
         if (productName.isBlank() || cashPricePiasters <= 0L || !increasePercent.isFinite() || increasePercent < 0.0 ||
             downPaymentPiasters < 0L || downPaymentPiasters > cashPricePiasters || installmentCount <= 0 || firstDueAt <= 0L ||
             scheduleType != "MONTHLY" ||
-            (manualInstallmentPiasters != null && manualInstallmentPiasters <= 0L)) {
+            (manualInstallmentPiasters != null && manualInstallmentPiasters <= 0L) ||
+            (newPurchaseCostPiasters != null && newPurchaseCostPiasters <= 0L)) {
             onResult(Result.failure(IllegalArgumentException("راجع السعر والنسبة والمقدم وعدد الأقساط وقيمة القسط.")))
             return
         }
@@ -223,6 +226,10 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         }
         viewModelScope.launch {
             runCatching {
+                val existing = dao.getContract(contractId) ?: error("العملية غير موجودة.")
+                val oldCost = purchaseCostPiasters(existing) ?: error("تكلفة الشراء غير مسجلة.")
+                val newCost = newPurchaseCostPiasters ?: oldCost
+                val newCostPaidFromCash = purchaseCostPaidFromCash ?: existing.purchaseCostPaidFromCash
                 dao.reviseContractFinancials(
                     contractId = contractId,
                     productName = productName.trim(),
@@ -234,9 +241,13 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                     installmentCount = installmentCount,
                     firstDueAt = firstDueAt,
                     scheduleType = scheduleType,
-                    manualInstallmentPiasters = manualInstallmentPiasters
+                    manualInstallmentPiasters = manualInstallmentPiasters,
+                    purchaseCostCiphertext = ownerVault.encryptCost(newCost),
+                    purchaseCostPaidFromCash = newCostPaidFromCash,
+                    previousPurchaseCostPiasters = oldCost,
+                    newPurchaseCostPiasters = newCost
                 )
-            }.onSuccess { logActivity("contracts", "تعديل شروط عملية", "تم تحديث السعر أو المقدم أو جدول الأقساط."); onResult(Result.success(it)) }
+            }.onSuccess { logActivity("contracts", "تعديل شروط عملية", "تم تحديث بيانات المنتج والأسعار والمقدم والتكلفة وجدول الأقساط."); onResult(Result.success(it)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
     }

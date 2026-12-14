@@ -228,6 +228,11 @@ interface AqsatiDao {
     @Query("UPDATE installments SET status = 'CANCELLED' WHERE contractId = :contractId AND paidPiasters < amountPiasters")
     suspend fun markUnpaidInstallmentsCancelled(contractId: Long): Int
 
+    @Query("UPDATE contracts SET purchaseCostCiphertext = :ciphertext, purchaseCostPiasters = NULL, purchaseCostPaidFromCash = :paidFromCash WHERE id = :contractId AND status = 'ACTIVE'")
+    suspend fun updateContractPurchaseCostFields(contractId: Long, ciphertext: String, paidFromCash: Boolean): Int
+    @Query("SELECT COUNT(*) FROM cash_entries WHERE contractId = :contractId AND direction = 'OUT' AND title = 'تكلفة شراء المنتج'")
+    suspend fun countContractPurchaseCostEntries(contractId: Long): Int
+
     @Query("UPDATE contracts SET productName = :productName, notes = :notes, cashPricePiasters = :cashPrice, increasePercent = :increasePercent, downPaymentPiasters = :downPayment, totalInstallmentPiasters = :total, installmentCount = :installmentCount, firstDueAt = :firstDueAt, scheduleType = :scheduleType WHERE id = :contractId AND status = 'ACTIVE'")
     suspend fun updateContractFinancialFields(
         contractId: Long, productName: String, notes: String?, cashPrice: Long, increasePercent: Double, downPayment: Long,
@@ -252,7 +257,11 @@ interface AqsatiDao {
         installmentCount: Int,
         firstDueAt: Long,
         scheduleType: String,
-        manualInstallmentPiasters: Long? = null
+        manualInstallmentPiasters: Long? = null,
+        purchaseCostCiphertext: String? = null,
+        purchaseCostPaidFromCash: Boolean? = null,
+        previousPurchaseCostPiasters: Long? = null,
+        newPurchaseCostPiasters: Long? = null
     ): Long {
         require(cashPrice > 0) { "Cash price must be positive" }
         require(increasePercent.isFinite() && increasePercent >= 0.0) { "Invalid increase percentage" }
@@ -285,14 +294,67 @@ interface AqsatiDao {
             "عدد الأقساط الجديد أقل من عدد الأقساط التي لها تحصيلات جزئية."
         }
 
-        require(downPayment == contract.downPaymentPiasters) {
-            "لا يمكن تعديل المقدم من شاشة تعديل الشروط؛ سجّل استلام أو رد الفرق كحركة نقدية فعلية أولاً."
-        }
-
         check(updateContractFinancialFields(
             contractId, productName.trim(), notes?.trim()?.ifBlank { null }, cashPrice, increasePercent, downPayment, total,
             installmentCount, firstDueAt, scheduleType
         ) == 1) { "تعذر تحديث بيانات العملية" }
+
+        val downPaymentDelta = downPayment - contract.downPaymentPiasters
+        if (downPaymentDelta != 0L) {
+            addCashEntry(CashEntryEntity(
+                title = if (downPaymentDelta > 0L) "تحصيل فرق مقدم العملية" else "رد فرق مقدم العملية",
+                amountPiasters = kotlin.math.abs(downPaymentDelta),
+                direction = if (downPaymentDelta > 0L) "IN" else "OUT",
+                customerId = contract.customerId,
+                contractId = contractId,
+                note = "تسوية تلقائية ناتجة عن تعديل مقدم العملية."
+            ))
+        }
+        if (purchaseCostCiphertext != null && purchaseCostPaidFromCash != null &&
+            previousPurchaseCostPiasters != null && newPurchaseCostPiasters != null) {
+            check(updateContractPurchaseCostFields(contractId, purchaseCostCiphertext, purchaseCostPaidFromCash) == 1) {
+                "تعذر تحديث تكلفة شراء المنتج."
+            }
+            val hasOriginalCostEntry = countContractPurchaseCostEntries(contractId) > 0
+            when {
+                !contract.purchaseCostPaidFromCash && purchaseCostPaidFromCash -> addCashEntry(CashEntryEntity(
+                    title = "تكلفة شراء المنتج",
+                    amountPiasters = newPurchaseCostPiasters,
+                    direction = "OUT",
+                    customerId = contract.customerId,
+                    contractId = contractId,
+                    note = "تسجيل تلقائي لتكلفة الشراء بعد تغيير طريقة الدفع."
+                ))
+                contract.purchaseCostPaidFromCash && !purchaseCostPaidFromCash && hasOriginalCostEntry -> addCashEntry(CashEntryEntity(
+                    title = "رد تكلفة شراء المنتج",
+                    amountPiasters = previousPurchaseCostPiasters,
+                    direction = "IN",
+                    customerId = contract.customerId,
+                    contractId = contractId,
+                    note = "رد تلقائي لتكلفة الشراء بعد تغيير طريقة الدفع."
+                ))
+                contract.purchaseCostPaidFromCash && purchaseCostPaidFromCash && hasOriginalCostEntry &&
+                    newPurchaseCostPiasters != previousPurchaseCostPiasters -> {
+                    val delta = newPurchaseCostPiasters - previousPurchaseCostPiasters
+                    addCashEntry(CashEntryEntity(
+                        title = if (delta > 0L) "تسوية تكلفة شراء المنتج" else "رد فرق تكلفة شراء المنتج",
+                        amountPiasters = kotlin.math.abs(delta),
+                        direction = if (delta > 0L) "OUT" else "IN",
+                        customerId = contract.customerId,
+                        contractId = contractId,
+                        note = "تسوية تلقائية لفرق تكلفة الشراء بعد التعديل."
+                    ))
+                }
+                contract.purchaseCostPaidFromCash && purchaseCostPaidFromCash && !hasOriginalCostEntry -> addCashEntry(CashEntryEntity(
+                    title = "تكلفة شراء المنتج",
+                    amountPiasters = newPurchaseCostPiasters,
+                    direction = "OUT",
+                    customerId = contract.customerId,
+                    contractId = contractId,
+                    note = "تسجيل تكلفة الشراء في الصندوق لتصحيح سجل العملية."
+                ))
+            }
+        }
 
         if (remaining == 0L) {
             partiallyPaid.forEach { row ->
