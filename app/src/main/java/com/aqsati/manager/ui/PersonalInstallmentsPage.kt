@@ -243,7 +243,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     PersonalReminderScheduler.schedule(context,updated.id,row.id,row.dueAt,updated.reminderDaysBefore,updated.reminderHour,updated.reminderMinute)
    }
   }.onSuccess{
-   onActivityLog("personal","تعديل اتفاق شراء","تم تعديل بيانات المنتج ${target.productName} وجدول أقساطه الشخصي.")
+   onActivityLog("personal","تعديل اتفاق شراء • ${target.productName} • تم تحديث بيانات المنتج وجدول أقساطه الشخصي.")
    msg="تم تعديل اتفاق الشراء وإعادة توزيع الأقساط مع الحفاظ على الدفعات السابقة."
   }.onFailure{msg="تعذر تعديل اتفاق الشراء: ${it.message}"}}
   editingPurchaseDetails=null
@@ -430,7 +430,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  AlertDialog(onDismissRequest=close,title={Text(title)},text={OutlinedTextField(value,{value=it},label={Text("الاسم الجديد")},singleLine=true)},confirmButton={TextButton(enabled=value.isNotBlank(),onClick={save(value)}){Text("حفظ")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
 }
 
-@Composable private fun PPurchaseEditDialog(initial:PersonalPurchaseEntity,sellers:List<PersonalSellerEntity>,close:()->Unit,save:(String,Long,Long,Int,Long,Int,Int,Int,Long)->Unit){
+@Composable private fun PPurchaseEditDialog(initial:PersonalPurchaseEntity,sellers:List<PersonalSellerEntity>,close:()->Unit,save:(String,Long,Long,Long,Int,Long,Int,Int,Int)->Unit){
  val ctx=LocalContext.current
  var name by remember(initial.id){mutableStateOf(initial.productName)}
  var sellerId by remember(initial.id){mutableLongStateOf(initial.sellerId)}
