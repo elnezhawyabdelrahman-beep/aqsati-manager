@@ -38,4 +38,82 @@ import kotlinx.coroutines.flow.Flow
  @Query("SELECT * FROM personal_installments WHERE purchaseId=:purchaseId AND paidPiasters<amountPiasters ORDER BY dueAt LIMIT 1") suspend fun nextUnpaidInstallment(purchaseId:Long):PersonalInstallmentEntity?
  @Query("UPDATE personal_purchases SET status='COMPLETED' WHERE id=:id AND NOT EXISTS(SELECT 1 FROM personal_installments WHERE purchaseId=:id AND paidPiasters<amountPiasters)") suspend fun markCompleted(id:Long)
  @Transaction suspend fun recordPersonalPayment(id:Long,amount:Long,note:String?){require(amount>0){"يجب أن يكون مبلغ السداد أكبر من صفر."};val row=getInstallment(id)?:error("القسط غير موجود");require(amount<=row.amountPiasters-row.paidPiasters){"المبلغ أكبر من المتبقي في القسط"};check(applyPayment(id,amount)==1);addPayment(PersonalPaymentEntity(installmentId=id,amountPiasters=amount,note=note?.trim()?.ifBlank{null}));markCompleted(row.purchaseId)}
+
+ @Query("UPDATE personal_sellers SET name=:name,phone=:phone,address=:address,notes=:notes,photoUri=:photoUri WHERE id=:id")
+ suspend fun updateSellerFields(id:Long,name:String,phone:String?,address:String?,notes:String?,photoUri:String?):Int
+ @Query("SELECT * FROM personal_payments WHERE id=:id LIMIT 1") suspend fun getPersonalPayment(id:Long):PersonalPaymentEntity?
+ @Query("SELECT COALESCE(SUM(amountPiasters),0) FROM personal_payments WHERE installmentId=:id") suspend fun sumPersonalPayments(id:Long):Long
+ @Query("UPDATE personal_payments SET amountPiasters=:amount,paidAt=:paidAt,note=:note WHERE id=:id") suspend fun updatePersonalPaymentFields(id:Long,amount:Long,paidAt:Long,note:String?):Int
+ @Query("DELETE FROM personal_payments WHERE id=:id") suspend fun deletePersonalPaymentRow(id:Long):Int
+ @Query("UPDATE personal_installments SET paidPiasters=:paid,status=CASE WHEN :paid>=amountPiasters THEN 'PAID' WHEN :paid>0 THEN 'PARTIAL' ELSE 'UPCOMING' END WHERE id=:id") suspend fun recalcPersonalInstallment(id:Long,paid:Long):Int
+ @Query("UPDATE personal_installments SET amountPiasters=:amount,dueAt=:dueAt,status=CASE WHEN paidPiasters>=:amount THEN 'PAID' WHEN paidPiasters>0 THEN 'PARTIAL' ELSE 'UPCOMING' END WHERE id=:id") suspend fun updatePersonalInstallmentFields(id:Long,amount:Long,dueAt:Long):Int
+ @Query("UPDATE personal_purchases SET totalPiasters=:total,installmentCount=:count,status=:status WHERE id=:id") suspend fun updatePersonalPurchaseTotals(id:Long,total:Long,count:Int,status:String):Int
+ @Query("UPDATE personal_purchases SET productName=:name WHERE id=:id") suspend fun updatePersonalPurchaseName(id:Long,name:String):Int
+ @Query("DELETE FROM personal_payments WHERE installmentId IN (SELECT id FROM personal_installments WHERE purchaseId=:purchaseId)") suspend fun deletePurchasePayments(purchaseId:Long):Int
+ @Query("DELETE FROM personal_installments WHERE purchaseId=:purchaseId") suspend fun deletePurchaseInstallments(purchaseId:Long):Int
+ @Query("DELETE FROM personal_purchases WHERE id=:purchaseId") suspend fun deletePurchaseRow(purchaseId:Long):Int
+ @Query("DELETE FROM personal_purchases WHERE sellerId=:sellerId") suspend fun deleteSellerPurchases(sellerId:Long):Int
+ @Query("DELETE FROM personal_sellers WHERE id=:sellerId") suspend fun deleteSellerRow(sellerId:Long):Int
+ @Query("DELETE FROM personal_payments WHERE installmentId=:installmentId") suspend fun deletePersonalPaymentsForInstallment(installmentId:Long):Int
+ @Query("DELETE FROM personal_installments WHERE id=:installmentId") suspend fun deletePersonalInstallmentRow(installmentId:Long):Int
+
+ @Transaction suspend fun updatePersonalPaymentSafely(id:Long,amount:Long,paidAt:Long,note:String?):Boolean {
+  require(amount>0&&paidAt>0){"راجع مبلغ الدفعة وتاريخها."}
+  val payment=getPersonalPayment(id)?:return false
+  val row=getInstallment(payment.installmentId)?:error("القسط غير موجود.")
+  val others=sumPersonalPayments(row.id)-payment.amountPiasters
+  require(others+amount<=row.amountPiasters){"مجموع الدفعات سيتجاوز قيمة القسط."}
+  check(updatePersonalPaymentFields(id,amount,paidAt,note?.trim()?.ifBlank{null})==1)
+  check(recalcPersonalInstallment(row.id,sumPersonalPayments(row.id))==1)
+  return true
+ }
+ @Transaction suspend fun deletePersonalPaymentSafely(id:Long):Boolean {
+  val payment=getPersonalPayment(id)?:return false
+  val row=getInstallment(payment.installmentId)?:error("القسط غير موجود.")
+  check(deletePersonalPaymentRow(id)==1)
+  val paid=sumPersonalPayments(row.id)
+  check(recalcPersonalInstallment(row.id,paid)==1)
+  val purchase=getPurchase(row.purchaseId)
+  if(purchase!=null) {
+   val complete=installmentsForPurchase(purchase.id).all{it.id==row.id && paid>=it.amountPiasters || it.id!=row.id && it.paidPiasters>=it.amountPiasters}
+   updatePersonalPurchaseTotals(purchase.id,purchase.totalPiasters,purchase.installmentCount,if(complete)"COMPLETED" else "ACTIVE")
+  }
+  return true
+ }
+ @Transaction suspend fun updatePersonalInstallmentSafely(id:Long,amount:Long,dueAt:Long):Boolean {
+  require(amount>0&&dueAt>0){"راجع قيمة القسط وتاريخه."}
+  val row=getInstallment(id)?:return false
+  val paid=sumPersonalPayments(id)
+  require(amount>=paid){"قيمة القسط لا يمكن أن تقل عن إجمالي الدفعات."}
+  val purchase=getPurchase(row.purchaseId)?:error("المنتج غير موجود.")
+  val total=purchase.totalPiasters+amount-row.amountPiasters
+  require(total>=purchase.downPaymentPiasters){"قيمة التعديل غير صالحة."}
+  check(updatePersonalInstallmentFields(id,amount,dueAt)==1)
+  updatePersonalPurchaseTotals(purchase.id,total,purchase.installmentCount,purchase.status)
+  return true
+ }
+ @Transaction suspend fun deletePersonalInstallmentSafely(id:Long):Boolean {
+  val row=getInstallment(id)?:return false
+  val purchase=getPurchase(row.purchaseId)?:error("المنتج غير موجود.")
+  val total=purchase.totalPiasters-row.amountPiasters
+  require(total>=purchase.downPaymentPiasters){"لا يمكن حذف القسط مع الاحتفاظ بالمقدم الحالي."}
+  deletePersonalPaymentsForInstallment(id)
+  check(deletePersonalInstallmentRow(id)==1)
+  val count=(purchase.installmentCount-1).coerceAtLeast(0)
+  val remain=installmentsForPurchase(purchase.id).any{it.paidPiasters<it.amountPiasters}
+  updatePersonalPurchaseTotals(purchase.id,total,count,if(remain)"ACTIVE" else "COMPLETED")
+  return true
+ }
+ @Transaction suspend fun deletePersonalPurchaseSafely(id:Long):Boolean {
+  if(getPurchase(id)==null)return false
+  deletePurchasePayments(id);deletePurchaseInstallments(id)
+  check(deletePurchaseRow(id)==1)
+  return true
+ }
+ @Transaction suspend fun deletePersonalSellerSafely(id:Long):Boolean {
+  if(sellerForPurchase(id)!=null) return false
+  deleteSellerPurchases(id)
+  return deleteSellerRow(id)==1
+ }
+
 }

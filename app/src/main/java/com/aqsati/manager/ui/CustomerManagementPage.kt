@@ -230,21 +230,21 @@ fun CustomerManagementPage(
             onDismissRequest = { deleting = null },
             title = { AqsatiText("حذف العميل") },
             text = {
-                AqsatiText(if (contracts.isEmpty())
-                    "هل تريد حذف العميل «${customer.fullName}»؟ لا يمكن التراجع عن هذا الإجراء."
-                else "لا يمكن حذف «${customer.fullName}» لأنه مرتبط بـ ${contracts.size} عملية تقسيط. احتفظ بسجل العميل حتى لا تضيع البيانات المالية.")
+                AqsatiText(if (contracts.isEmpty()) "هل تريد حذف العميل «${customer.fullName}»؟"
+                    else "سيتم حذف العميل «${customer.fullName}» وكل عملياته وأقساطه ودفعاته ومصروفاته وحركات الصندوق المرتبطة به.")
             },
             confirmButton = {
-                if (contracts.isEmpty()) Button(onClick = {
-                    vm.deleteCustomer(customer.id) { deleted ->
-                        if (deleted) { selectedId = null; message = "" }
-                        else message = "لم يتم الحذف؛ قد يكون للعميل عمليات مرتبطة."
+                Button(onClick = {
+                    vm.deleteCustomer(customer.id) { result ->
+                        result.onSuccess { deleted ->
+                            if (deleted) { selectedId = null; detailsId = null; message = "تم حذف العميل وكل سجلاته المرتبطة." }
+                            else message = "العميل غير موجود."
+                        }.onFailure { message = "تعذر الحذف: ${it.message}" }
                         deleting = null
                     }
-                }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("حذف نهائي") }
-                else TextButton(onClick = { deleting = null }) { AqsatiText("فهمت") }
+                }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("حذف العميل وكل سجلاته") }
             },
-            dismissButton = { if (contracts.isEmpty()) TextButton(onClick = { deleting = null }) { AqsatiText("إلغاء") } }
+            dismissButton = { TextButton(onClick = { deleting = null }) { AqsatiText("إلغاء") } }
         )
     }
     }
@@ -407,21 +407,23 @@ private fun AddCustomerProductScreen(
 
     val cashValue = parseMoneyLocal(cash)
     val costValue = parseMoneyLocal(purchaseCost)
+    val downValue = parseMoneyLocal(down)
     val percentValue = percent.replace(',', '.').toBigDecimalOrNull()
+    val balanceBeforeInterest = (cashValue - downValue).coerceAtLeast(0L)
     val total = runCatching {
-        java.math.BigDecimal.valueOf(cashValue)
+        java.math.BigDecimal.valueOf(balanceBeforeInterest)
             .multiply(java.math.BigDecimal.ONE.add((percentValue ?: java.math.BigDecimal.ZERO)
                 .divide(java.math.BigDecimal("100"), 12, java.math.RoundingMode.HALF_UP)))
+            .add(java.math.BigDecimal.valueOf(downValue))
             .setScale(0, java.math.RoundingMode.HALF_UP).longValueExact()
     }.getOrDefault(0L)
     val increase = (total - cashValue).coerceAtLeast(0L)
-    val downValue = parseMoneyLocal(down)
     val monthCount = months.toIntOrNull() ?: 0
     val remaining = (total - downValue).coerceAtLeast(0L)
     val monthlyBase = if (monthCount > 0) remaining / monthCount else 0L
     val valid = product.isNotBlank() && costValue > 0L && cashValue > 0L &&
         percentValue != null && percentValue >= java.math.BigDecimal.ZERO &&
-        downValue in 0..total && monthCount in 1..120 && firstDue > 0L &&
+        downValue in 0..cashValue && monthCount in 1..120 && firstDue > 0L &&
         total > 0L && remaining > 0L
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -507,7 +509,7 @@ private fun AddCustomerProductScreen(
             }
             if (error.isNotBlank()) AqsatiText(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             else if (!valid) AqsatiText(
-                "أكمل الحقول المطلوبة، وتأكد أن المقدم لا يتجاوز إجمالي التقسيط وأن عدد الأشهر من 1 إلى 120.",
+                "أكمل الحقول المطلوبة، وتأكد أن المقدم لا يتجاوز سعر البيع كاش وأن عدد الأشهر من 1 إلى 120.",
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall
             )
             Spacer(Modifier.height(6.dp))

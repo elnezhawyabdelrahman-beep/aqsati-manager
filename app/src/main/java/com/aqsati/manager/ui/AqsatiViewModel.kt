@@ -78,11 +78,12 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         }
     }
 
-    fun deleteCustomer(customerId: Long, onResult: (Boolean) -> Unit = {}) {
+    fun deleteCustomer(customerId: Long, onResult: (Result<Boolean>) -> Unit = {}) {
         viewModelScope.launch {
-            val deleted = runCatching { dao.deleteCustomerIfNoContracts(customerId) }.getOrDefault(0)
-            if (deleted == 1) logActivity("customers", "حذف عميل", "تم حذف سجل عميل لا توجد له عمليات تقسيط.")
-            onResult(deleted == 1)
+            runCatching { dao.deleteCustomerSafely(customerId) }.onSuccess { deleted ->
+                if (deleted) logActivity("customers", "حذف عميل", "تم حذف العميل وكل سجلاته المالية المرتبطة بشكل مترابط.")
+                onResult(Result.success(deleted))
+            }.onFailure { onResult(Result.failure(it)) }
         }
     }
 
@@ -97,15 +98,16 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     ) {
         if (productName.isBlank() || cashPricePiasters <= 0L || installmentCount !in 1..120 ||
             firstDueAt <= 0L || scheduleType != "MONTHLY" || !increasePercent.isFinite() || increasePercent < 0.0 ||
-            purchaseCostPiasters == null || purchaseCostPiasters <= 0L) {
+            purchaseCostPiasters == null || purchaseCostPiasters <= 0L || downPaymentPiasters > cashPricePiasters) {
             onResult(Result.failure(IllegalArgumentException("راجع اسم المنتج والأسعار والنسبة وعدد الأشهر.")))
             return
         }
         val totalResult = runCatching {
-            BigDecimal.valueOf(cashPricePiasters)
+            BigDecimal.valueOf(cashPricePiasters - downPaymentPiasters)
                 .multiply(BigDecimal.ONE.add(
                     BigDecimal.valueOf(increasePercent).divide(BigDecimal.valueOf(100), 12, RoundingMode.HALF_UP)
                 ))
+                .add(BigDecimal.valueOf(downPaymentPiasters))
                 .setScale(0, RoundingMode.HALF_UP)
                 .longValueExact()
         }
@@ -114,7 +116,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
             return
         }
         val total = totalResult.getOrThrow()
-        if (downPaymentPiasters < 0L || downPaymentPiasters > total) {
+        if (downPaymentPiasters < 0L || downPaymentPiasters > cashPricePiasters) {
             onResult(Result.failure(IllegalArgumentException("المقدم يجب أن يكون بين صفر وإجمالي التقسيط.")))
             return
         }
@@ -192,17 +194,18 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         onResult: (Result<Long>) -> Unit = {}
     ) {
         if (productName.isBlank() || cashPricePiasters <= 0L || !increasePercent.isFinite() || increasePercent < 0.0 ||
-            downPaymentPiasters < 0L || installmentCount <= 0 || firstDueAt <= 0L ||
+            downPaymentPiasters < 0L || downPaymentPiasters > cashPricePiasters || installmentCount <= 0 || firstDueAt <= 0L ||
             scheduleType != "MONTHLY" ||
             (manualInstallmentPiasters != null && manualInstallmentPiasters <= 0L)) {
             onResult(Result.failure(IllegalArgumentException("راجع السعر والنسبة والمقدم وعدد الأقساط وقيمة القسط.")))
             return
         }
         val totalResult = runCatching {
-            BigDecimal.valueOf(cashPricePiasters)
+            BigDecimal.valueOf(cashPricePiasters - downPaymentPiasters)
                 .multiply(BigDecimal.ONE.add(
                     BigDecimal.valueOf(increasePercent).divide(BigDecimal.valueOf(100), 12, RoundingMode.HALF_UP)
                 ))
+                .add(BigDecimal.valueOf(downPaymentPiasters))
                 .setScale(0, RoundingMode.HALF_UP)
                 .longValueExact()
         }
@@ -324,13 +327,13 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
 
     fun addExpense(
         title: String, amountPiasters: Long, category: String, note: String = "",
-        paidFromCash: Boolean = false, customerId: Long? = null, contractId: Long? = null
+        paidFromCash: Boolean = true, customerId: Long? = null, contractId: Long? = null, createdAt: Long = System.currentTimeMillis()
     ) {
         if (title.isBlank() || amountPiasters <= 0) return
         viewModelScope.launch {
             dao.addExpense(ExpenseEntity(
                 title = title.trim(), amountPiasters = amountPiasters, category = category,
-                note = note.trim().ifBlank { null }, paidFromCash = paidFromCash,
+                note = note.trim().ifBlank { null }, paidFromCash = paidFromCash, createdAt = createdAt,
                 customerId = customerId, contractId = contractId
             ))
             logActivity("expenses", "إضافة مصروف", title + " • " + (amountPiasters / 100.0) + " ج.م")
@@ -349,4 +352,63 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     suspend fun restoreBackupJson(json: String) {
         BackupManager(dao).restoreJson(json)
     }
+
+    fun updateExpense(item: ExpenseEntity, onResult: (Result<Unit>) -> Unit = {}) {
+        if (item.title.isBlank() || item.amountPiasters <= 0L || item.createdAt <= 0L) {
+            onResult(Result.failure(IllegalArgumentException("راجع اسم المصروف والمبلغ والتاريخ."))); return
+        }
+        viewModelScope.launch {
+            runCatching { check(dao.updateExpenseFields(item.id, item.title.trim(), item.amountPiasters, item.category.trim().ifBlank { "مصروفات عامة" },
+                item.note?.trim()?.ifBlank { null }, item.createdAt, item.paidFromCash, item.customerId, item.contractId) == 1) { "المصروف غير موجود." } }
+                .onSuccess { logActivity("expenses", "تعديل مصروف", "تم تعديل المصروف وطريقة تأثيره على الصندوق."); onResult(Result.success(Unit)) }
+                .onFailure { onResult(Result.failure(it)) }
+        }
+    }
+    fun deleteExpense(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
+        viewModelScope.launch { runCatching { dao.deleteExpenseById(id) == 1 }
+            .onSuccess { if (it) logActivity("expenses", "حذف مصروف", "تم حذف المصروف وتحديث رصيد الصندوق تلقائياً."); onResult(Result.success(it)) }
+            .onFailure { onResult(Result.failure(it)) } }
+    }
+    fun updateCashEntry(item: CashEntryEntity, onResult: (Result<Unit>) -> Unit = {}) {
+        if (item.title.isBlank() || item.amountPiasters <= 0L || item.direction !in setOf("IN", "OUT")) {
+            onResult(Result.failure(IllegalArgumentException("راجع بيانات الحركة النقدية."))); return
+        }
+        viewModelScope.launch {
+            runCatching { check(dao.updateCashEntryFields(item.id, item.title.trim(), item.amountPiasters, item.direction, item.createdAt,
+                item.note?.trim()?.ifBlank { null }, item.customerId, item.contractId) == 1) { "الحركة غير موجودة أو لا يمكن تعديلها." } }
+                .onSuccess { logActivity("cash", "تعديل حركة نقدية", "تم تعديل الحركة وتحديث الرصيد."); onResult(Result.success(Unit)) }
+                .onFailure { onResult(Result.failure(it)) }
+        }
+    }
+    fun deleteCashEntry(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
+        viewModelScope.launch { runCatching { dao.deleteCashEntryById(id) == 1 }
+            .onSuccess { if (it) logActivity("cash", "حذف حركة نقدية", "تم حذف الحركة وتحديث رصيد الصندوق."); onResult(Result.success(it)) }
+            .onFailure { onResult(Result.failure(it)) } }
+    }
+    fun deleteContract(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
+        viewModelScope.launch { runCatching { dao.deleteContractSafely(id) }
+            .onSuccess { if (it) logActivity("contracts", "حذف عملية تقسيط", "تم حذف العملية وأقساطها ودفعاتها وحركاتها المرتبطة."); onResult(Result.success(it)) }
+            .onFailure { onResult(Result.failure(it)) } }
+    }
+    fun updateInstallment(id: Long, amount: Long, dueAt: Long, onResult: (Result<Boolean>) -> Unit = {}) {
+        viewModelScope.launch { runCatching { dao.updateInstallmentSafely(id, amount, dueAt) }
+            .onSuccess { if (it) logActivity("installments", "تعديل قسط", "تم تعديل القسط وإجمالي العملية."); onResult(Result.success(it)) }
+            .onFailure { onResult(Result.failure(it)) } }
+    }
+    fun deleteInstallment(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
+        viewModelScope.launch { runCatching { dao.deleteInstallmentSafely(id) }
+            .onSuccess { if (it) logActivity("installments", "حذف قسط", "تم حذف القسط ودفعاته وتعديل إجمالي العملية."); onResult(Result.success(it)) }
+            .onFailure { onResult(Result.failure(it)) } }
+    }
+    fun updatePayment(id: Long, amount: Long, paidAt: Long, note: String?, onResult: (Result<Boolean>) -> Unit = {}) {
+        viewModelScope.launch { runCatching { dao.updatePaymentSafely(id, amount, paidAt, note) }
+            .onSuccess { if (it) logActivity("payments", "تعديل دفعة", "تم تعديل الدفعة وإعادة حساب القسط والتحصيل."); onResult(Result.success(it)) }
+            .onFailure { onResult(Result.failure(it)) } }
+    }
+    fun deletePayment(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
+        viewModelScope.launch { runCatching { dao.deletePaymentSafely(id) }
+            .onSuccess { if (it) logActivity("payments", "حذف دفعة", "تم حذف الدفعة وإعادة حساب القسط والتحصيل."); onResult(Result.success(it)) }
+            .onFailure { onResult(Result.failure(it)) } }
+    }
+
 }

@@ -256,7 +256,7 @@ interface AqsatiDao {
     ): Long {
         require(cashPrice > 0) { "Cash price must be positive" }
         require(increasePercent.isFinite() && increasePercent >= 0.0) { "Invalid increase percentage" }
-        require(downPayment >= 0 && downPayment <= total) { "Invalid down payment" }
+        require(downPayment >= 0 && downPayment <= cashPrice) { "Invalid down payment" }
         require(installmentCount > 0) { "Installment count must be positive" }
         require(firstDueAt > 0L) { "First due date is required" }
         require(scheduleType == "MONTHLY") { "Installment schedules must be monthly" }
@@ -454,4 +454,101 @@ interface AqsatiDao {
         if (countUnpaidInstallments(installment.contractId) == 0) updateContractStatus(installment.contractId, "COMPLETED")
         return paymentId
     }
+
+    @Query("SELECT * FROM payments WHERE id = :id LIMIT 1") suspend fun getPaymentById(id: Long): PaymentEntity?
+    @Query("SELECT COALESCE(SUM(amountPiasters), 0) FROM payments WHERE installmentId = :installmentId") suspend fun sumPaymentsForInstallment(installmentId: Long): Long
+    @Query("UPDATE payments SET amountPiasters = :amount, paidAt = :paidAt, note = :note WHERE id = :id") suspend fun updatePaymentFields(id: Long, amount: Long, paidAt: Long, note: String?): Int
+    @Query("DELETE FROM payments WHERE id = :id") suspend fun deletePaymentById(id: Long): Int
+    @Query("UPDATE installments SET paidPiasters = :paid, status = CASE WHEN :paid >= amountPiasters THEN 'PAID' WHEN :paid > 0 THEN 'PARTIAL' ELSE 'UPCOMING' END WHERE id = :id") suspend fun recalculateInstallmentPaid(id: Long, paid: Long): Int
+    @Query("UPDATE installments SET amountPiasters = :amount, dueAt = :dueAt, status = CASE WHEN paidPiasters >= :amount THEN 'PAID' WHEN paidPiasters > 0 THEN 'PARTIAL' ELSE 'UPCOMING' END WHERE id = :id") suspend fun updateInstallmentFields(id: Long, amount: Long, dueAt: Long): Int
+    @Query("UPDATE contracts SET totalInstallmentPiasters = :total, installmentCount = :count WHERE id = :id") suspend fun updateContractTotals(id: Long, total: Long, count: Int): Int
+    @Query("SELECT * FROM contracts WHERE customerId = :customerId") suspend fun getCustomerContractsOnce(customerId: Long): List<ContractEntity>
+    @Query("SELECT * FROM customers WHERE id = :id LIMIT 1") suspend fun observeCustomerOnce(id: Long): CustomerEntity?
+    @Query("DELETE FROM payments WHERE installmentId IN (SELECT id FROM installments WHERE contractId = :contractId)") suspend fun deleteContractPayments(contractId: Long): Int
+    @Query("DELETE FROM installments WHERE contractId = :contractId") suspend fun deleteContractInstallments(contractId: Long): Int
+    @Query("DELETE FROM expenses WHERE contractId = :contractId") suspend fun deleteContractExpenses(contractId: Long): Int
+    @Query("DELETE FROM cash_entries WHERE contractId = :contractId") suspend fun deleteContractCashEntries(contractId: Long): Int
+    @Query("DELETE FROM contracts WHERE id = :contractId") suspend fun deleteContractRow(contractId: Long): Int
+    @Query("DELETE FROM expenses WHERE customerId = :customerId") suspend fun deleteCustomerExpenses(customerId: Long): Int
+    @Query("DELETE FROM cash_entries WHERE customerId = :customerId") suspend fun deleteCustomerCashEntries(customerId: Long): Int
+    @Query("DELETE FROM customers WHERE id = :customerId") suspend fun deleteCustomerRow(customerId: Long): Int
+    @Query("SELECT * FROM expenses WHERE id = :id LIMIT 1") suspend fun getExpenseById(id: Long): ExpenseEntity?
+    @Query("UPDATE expenses SET title = :title, amountPiasters = :amount, category = :category, note = :note, createdAt = :createdAt, paidFromCash = :paidFromCash, customerId = :customerId, contractId = :contractId WHERE id = :id")
+    suspend fun updateExpenseFields(id: Long, title: String, amount: Long, category: String, note: String?, createdAt: Long, paidFromCash: Boolean, customerId: Long?, contractId: Long?): Int
+    @Query("DELETE FROM expenses WHERE id = :id") suspend fun deleteExpenseById(id: Long): Int
+    @Query("SELECT * FROM cash_entries WHERE id = :id LIMIT 1") suspend fun getCashEntryById(id: Long): CashEntryEntity?
+    @Query("UPDATE cash_entries SET title = :title, amountPiasters = :amount, direction = :direction, createdAt = :createdAt, note = :note, customerId = :customerId, contractId = :contractId WHERE id = :id AND direction != 'OPENING_ADJUSTMENT'")
+    suspend fun updateCashEntryFields(id: Long, title: String, amount: Long, direction: String, createdAt: Long, note: String?, customerId: Long?, contractId: Long?): Int
+    @Query("DELETE FROM cash_entries WHERE id = :id AND direction != 'OPENING_ADJUSTMENT'") suspend fun deleteCashEntryById(id: Long): Int
+
+    @Transaction
+    suspend fun updatePaymentSafely(id: Long, amount: Long, paidAt: Long, note: String?): Boolean {
+        require(amount > 0L && paidAt > 0L) { "راجع مبلغ الدفعة وتاريخها." }
+        val payment = getPaymentById(id) ?: return false
+        val installment = getInstallment(payment.installmentId) ?: error("القسط المرتبط بالدفعة غير موجود.")
+        val others = sumPaymentsForInstallment(installment.id) - payment.amountPiasters
+        require(others + amount <= installment.amountPiasters) { "مجموع الدفعات سيتجاوز قيمة القسط." }
+        check(updatePaymentFields(id, amount, paidAt, note?.trim()?.ifBlank { null }) == 1)
+        check(recalculateInstallmentPaid(installment.id, sumPaymentsForInstallment(installment.id)) == 1)
+        return true
+    }
+
+    @Transaction
+    suspend fun deletePaymentSafely(id: Long): Boolean {
+        val payment = getPaymentById(id) ?: return false
+        val installment = getInstallment(payment.installmentId) ?: error("القسط المرتبط بالدفعة غير موجود.")
+        check(deletePaymentById(id) == 1)
+        check(recalculateInstallmentPaid(installment.id, sumPaymentsForInstallment(installment.id)) == 1)
+        val contract = getContract(installment.contractId)
+        if (contract != null && contract.status != "CANCELLED") updateContractStatus(contract.id, if (countUnpaidInstallments(contract.id) == 0) "COMPLETED" else "ACTIVE")
+        return true
+    }
+
+    @Transaction
+    suspend fun updateInstallmentSafely(id: Long, amount: Long, dueAt: Long): Boolean {
+        require(amount > 0L && dueAt > 0L) { "راجع قيمة القسط وتاريخه." }
+        val row = getInstallment(id) ?: return false
+        val paid = sumPaymentsForInstallment(id)
+        require(amount >= paid) { "قيمة القسط لا يمكن أن تقل عن إجمالي ما تم تحصيله." }
+        val contract = getContract(row.contractId) ?: error("العملية المرتبطة بالقسط غير موجودة.")
+        val newTotal = contract.totalInstallmentPiasters + amount - row.amountPiasters
+        require(newTotal >= contract.downPaymentPiasters) { "التعديل غير صالح." }
+        check(updateInstallmentFields(id, amount, dueAt) == 1)
+        check(updateContractTotals(contract.id, newTotal, contract.installmentCount) == 1)
+        if (contract.status != "CANCELLED") updateContractStatus(contract.id, if (countUnpaidInstallments(contract.id) == 0) "COMPLETED" else "ACTIVE")
+        return true
+    }
+
+    @Transaction
+    suspend fun deleteInstallmentSafely(id: Long): Boolean {
+        val row = getInstallment(id) ?: return false
+        val contract = getContract(row.contractId) ?: error("العملية المرتبطة بالقسط غير موجودة.")
+        val newTotal = contract.totalInstallmentPiasters - row.amountPiasters
+        require(newTotal >= contract.downPaymentPiasters) { "لا يمكن حذف هذا القسط دون تعديل المقدم." }
+        deletePaymentRowsForInstallment(id)
+        check(deleteInstallmentRow(id) == 1)
+        check(updateContractTotals(contract.id, newTotal, (contract.installmentCount - 1).coerceAtLeast(0)) == 1)
+        if (contract.status != "CANCELLED") updateContractStatus(contract.id, if (countUnpaidInstallments(contract.id) == 0) "COMPLETED" else "ACTIVE")
+        return true
+    }
+    @Query("DELETE FROM payments WHERE installmentId = :installmentId") suspend fun deletePaymentRowsForInstallment(installmentId: Long): Int
+    @Query("DELETE FROM installments WHERE id = :installmentId") suspend fun deleteInstallmentRow(installmentId: Long): Int
+
+    @Transaction
+    suspend fun deleteContractSafely(contractId: Long): Boolean {
+        if (getContract(contractId) == null) return false
+        deleteContractPayments(contractId); deleteContractInstallments(contractId)
+        deleteContractExpenses(contractId); deleteContractCashEntries(contractId)
+        check(deleteContractRow(contractId) == 1)
+        return true
+    }
+
+    @Transaction
+    suspend fun deleteCustomerSafely(customerId: Long): Boolean {
+        if (observeCustomerOnce(customerId) == null) return false
+        getCustomerContractsOnce(customerId).forEach { deleteContractSafely(it.id) }
+        deleteCustomerExpenses(customerId); deleteCustomerCashEntries(customerId)
+        return deleteCustomerRow(customerId) == 1
+    }
+
 }

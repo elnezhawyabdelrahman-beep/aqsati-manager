@@ -58,7 +58,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  val installments by dao.observeInstallments().collectAsState(initial=emptyList());val payments by dao.observePayments().collectAsState(initial=emptyList())
  var sid by remember{mutableStateOf<Long?>(null)};var pid by remember{mutableStateOf<Long?>(null)};var addSeller by remember{mutableStateOf(false)}
  var addProduct by remember{mutableStateOf(false)};var sellerInfo by remember{mutableStateOf(false)};var monthInfo by remember{mutableStateOf(false)}
- var payId by remember{mutableStateOf<Long?>(null)};var search by remember{mutableStateOf("")};var msg by remember{mutableStateOf("")}
+ var payId by remember{mutableStateOf<Long?>(null)};var deletingPurchase by remember{mutableStateOf<PersonalPurchaseEntity?>(null)};var deletingSeller by remember{mutableStateOf<PersonalSellerEntity?>(null)};var editingPurchaseName by remember{mutableStateOf<PersonalPurchaseEntity?>(null)};var deletingPersonalPayment by remember{mutableStateOf<PersonalPaymentEntity?>(null)};var search by remember{mutableStateOf("")};var msg by remember{mutableStateOf("")}
  val personalPrefs=remember(context){context.getSharedPreferences("aqsati_personal_settings",android.content.Context.MODE_PRIVATE)}
  var personalReminders by remember{mutableStateOf(personalPrefs.getBoolean("reminders_enabled",true))}
  var partialNotifications by remember{mutableStateOf(personalPrefs.getBoolean("partial_notifications_enabled",true))}
@@ -130,6 +130,8 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     Row(verticalAlignment=Alignment.CenterVertically){
      IconButton(onClick={pid=null}){Icon(Icons.Rounded.ArrowBack,null)}
      Column(Modifier.weight(1f)){Text(product.productName,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text(seller?.name.orEmpty(),style=MaterialTheme.typography.bodySmall)}
+     IconButton(onClick={editingPurchaseName=product}){Icon(Icons.Rounded.Edit,null)}
+     IconButton(onClick={deletingPurchase=product}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}
      BadgedBox(badge={if(personalUnread>0)Badge{Text(personalUnread.toString())}}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
      IconButton(onClick={showPersonalSettings=true}){Icon(Icons.Rounded.Settings,null)}
     }
@@ -160,6 +162,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
            Text(pMoney(payment.amountPiasters),fontWeight=FontWeight.Bold)
            Text("${pDate(payment.paidAt)} • ${SimpleDateFormat("hh:mm a",Locale.getDefault()).format(Date(payment.paidAt))}",style=MaterialTheme.typography.bodySmall)
            payment.note?.takeIf{it.isNotBlank()}?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+           TextButton(onClick={deletingPersonalPayment=payment}){Text("حذف الدفعة",color=MaterialTheme.colorScheme.error)}
           }
          }
         }
@@ -176,6 +179,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      BadgedBox(badge={if(personalUnread>0)Badge{Text(personalUnread.toString())}}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
      IconButton(onClick={showPersonalSettings=true}){Icon(Icons.Rounded.Settings,null)}
      IconButton(onClick={sellerInfo=true}){Icon(Icons.Rounded.Info,null)}
+     IconButton(onClick={deletingSeller=seller}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}
     }
     val monthly=sellerProducts.sumOf{p->monthRows.filter{it.purchaseId==p.id}.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}}
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("قسط الشهر",pMoney(monthly),Modifier.weight(1f));PCard("عدد المنتجات",sellerProducts.size.toString(),Modifier.weight(1f))}
@@ -184,7 +188,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      val rows=installments.filter{it.purchaseId==p.id};val pPaid=p.downPaymentPiasters+payments.filter{pay->rows.any{it.id==pay.installmentId}}.sumOf{it.amountPiasters};val left=(p.totalPiasters-pPaid).coerceAtLeast(0)
      val due=rows.filter{it.dueAt>=monthStart&&it.dueAt<monthEnd}.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}
      Card(Modifier.fillMaxWidth().clickable{pid=p.id},shape=RoundedCornerShape(18.dp),border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-      Row(verticalAlignment=Alignment.CenterVertically){Text(p.productName,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TextButton(onClick={pid=p.id}){Text("تفاصيل المنتج")}}
+      Row(verticalAlignment=Alignment.CenterVertically){Text(p.productName,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TextButton(onClick={pid=p.id}){Text("تفاصيل المنتج")};IconButton(onClick={editingPurchaseName=p}){Icon(Icons.Rounded.Edit,null)};IconButton(onClick={deletingPurchase=p}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}}
       PersonalPaymentProgress(pPaid.coerceAtMost(p.totalPiasters),p.totalPiasters,rows.count{it.dueAt<System.currentTimeMillis()&&it.paidPiasters<it.amountPiasters})
       Row(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){
        Surface(color=if(left==0L)Color(0xFFE3F5E8) else MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(30.dp)){Text(if(left==0L)"مكتمل" else "قيد السداد",modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)}
@@ -228,6 +232,16 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     if(r.paidPiasters>=r.amountPiasters){val next=dao.nextUnpaidInstallment(p.id);if(next!=null)PersonalReminderScheduler.schedule(context,p.id,next.id,next.dueAt,p.reminderDaysBefore,p.reminderHour,p.reminderMinute)}
    };payId=null;msg="تم تسجيل السداد."}.onFailure{msg="تعذر تسجيل السداد: ${it.message}"}}
  }}
+
+ if(editingPurchaseName!=null)PNameEditDialog("تعديل اسم المنتج",editingPurchaseName!!.productName,{editingPurchaseName=null}){newName->
+  val target=editingPurchaseName?:return@PNameEditDialog
+  scope.launch{runCatching{dao.updatePersonalPurchaseName(target.id,newName.trim())}.onSuccess{msg="تم تعديل اسم المنتج."}.onFailure{msg="تعذر تعديل المنتج: ${it.message}"}}
+  editingPurchaseName=null
+ }
+ deletingPurchase?.let{target->AlertDialog(onDismissRequest={deletingPurchase=null},title={Text("حذف المنتج")},text={Text("سيتم حذف «${target.productName}» وجدول أقساطه وسجل دفعاته الشخصي فقط. لن تتأثر بيانات النشاط التجاري.")},confirmButton={TextButton(onClick={scope.launch{runCatching{dao.deletePersonalPurchaseSafely(target.id)}.onSuccess{pid=null;msg="تم حذف المنتج وأقساطه ودفعاته الشخصية."}.onFailure{msg="تعذر الحذف: ${it.message}"};deletingPurchase=null}}){Text("حذف",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={deletingPurchase=null}){Text("إلغاء")}})}
+ deletingSeller?.let{target->AlertDialog(onDismissRequest={deletingSeller=null},title={Text("حذف البائع")},text={Text("سيتم حذف «${target.name}» وكل المنتجات والأقساط والدفعات المسجلة لهذا البائع داخل أقساطي الشخصية فقط.")},confirmButton={TextButton(onClick={scope.launch{runCatching{dao.deletePersonalSellerSafely(target.id)}.onSuccess{sid=null;pid=null;msg="تم حذف البائع وبياناته الشخصية."}.onFailure{msg="تعذر الحذف: ${it.message}"};deletingSeller=null}}){Text("حذف",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={deletingSeller=null}){Text("إلغاء")}})}
+ deletingPersonalPayment?.let{target->AlertDialog(onDismissRequest={deletingPersonalPayment=null},title={Text("حذف دفعة شخصية")},text={Text("سيتم حذف الدفعة وإعادة حساب المبلغ المدفوع والمتبقي للقسط والمنتج.")},confirmButton={TextButton(onClick={scope.launch{runCatching{dao.deletePersonalPaymentSafely(target.id)}.onSuccess{msg="تم حذف الدفعة وإعادة حساب السداد."}.onFailure{msg="تعذر حذف الدفعة: ${it.message}"};deletingPersonalPayment=null}}){Text("حذف",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={deletingPersonalPayment=null}){Text("إلغاء")}})}
+
  if(askPersonalPermission)AlertDialog(onDismissRequest={askPersonalPermission=false;personalPermissionDeclined=true},title={Text("السماح بإشعارات أقساطي الشخصية؟")},text={Text("هل تسمح بإشعارات الأقساط الشخصية؟ عند الموافقة سيطلب أندرويد الإذن ثم يفتح إعدادات إشعارات التطبيق.")},confirmButton={Button(onClick={askPersonalPermission=false;personalPermissionDeclined=false;onRequestNotificationPermission()}){Text("السماح")}},dismissButton={TextButton(onClick={askPersonalPermission=false;personalPermissionDeclined=true}){Text("عدم السماح")}})
  if(showPersonalSettings) AlertDialog(
   onDismissRequest={showPersonalSettings=false;settingsSection=null},
@@ -381,4 +395,9 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
 @Composable private fun PPaymentDialog(remaining:Long,close:()->Unit,save:(Long,String?)->Unit){
  var amount by remember{mutableStateOf((remaining/100.0).toString())};var note by remember{mutableStateOf("")}
  AlertDialog(onDismissRequest=close,title={Text("تسجيل سداد")},text={Column(verticalArrangement=Arrangement.spacedBy(7.dp)){Text("المتبقي: ${pMoney(remaining)}");OutlinedTextField(amount,{amount=it},label={Text("المبلغ المدفوع بالجنيه")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(note,{note=it},label={Text("ملاحظة (اختياري)")})}},confirmButton={TextButton(onClick={pParse(amount)?.takeIf{it>0&&it<=remaining}?.let{save(it,note.ifBlank{null})}}){Text("تأكيد السداد")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
+}
+
+@Composable private fun PNameEditDialog(title:String,initial:String,close:()->Unit,save:(String)->Unit){
+ var value by remember(initial){mutableStateOf(initial)}
+ AlertDialog(onDismissRequest=close,title={Text(title)},text={OutlinedTextField(value,{value=it},label={Text("الاسم الجديد")},singleLine=true)},confirmButton={TextButton(enabled=value.isNotBlank(),onClick={save(value)}){Text("حفظ")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
 }

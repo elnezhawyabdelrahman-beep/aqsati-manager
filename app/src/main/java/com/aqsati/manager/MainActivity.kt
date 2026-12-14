@@ -1703,6 +1703,9 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
     val contracts by vm.contracts.collectAsState()
     val extraExpenses by vm.expenses.collectAsState()
     var showAdd by remember { mutableStateOf(false) }
+    var editingExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
+    var deletingExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
+    var expenseMessage by remember { mutableStateOf("") }
     val allContracts = contracts.sortedWith(
         compareBy<ContractEntity> { customers.firstOrNull { customer -> customer.id == it.customerId }?.fullName.orEmpty().lowercase(Locale.ROOT) }
             .thenByDescending { it.createdAt }
@@ -1763,6 +1766,8 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AqsatiText(expense.title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
                         AqsatiText(money(expense.amountPiasters), fontWeight = FontWeight.Bold)
+                        IconButton(onClick = { editingExpense = expense }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل المصروف") }
+                        IconButton(onClick = { deletingExpense = expense }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف المصروف", tint = MaterialTheme.colorScheme.error) }
                     }
                     AqsatiText(listOfNotNull(customer?.fullName, product?.productName, expense.category).joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1781,37 +1786,68 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
             Icon(Icons.Rounded.Add, contentDescription = localizedAqsatiLabel("إضافة مصروف"))
         }
     }
-    if (showAdd) AddExpenseDialog(customers, activeContracts, onDismiss = { showAdd = false },
-        onSave = { title, amount, category, note, paidFromCash, customerId, contractId ->
-            vm.addExpense(title, amount, category, note, paidFromCash, customerId, contractId)
-            showAdd = false
+    if (showAdd || editingExpense != null) AddExpenseDialog(customers, activeContracts, initial = editingExpense,
+        onDismiss = { showAdd = false; editingExpense = null },
+        onSave = { title, amount, category, note, paidFromCash, customerId, contractId, createdAt ->
+            val current = editingExpense
+            if (current == null) vm.addExpense(title, amount, category, note, paidFromCash, customerId, contractId, createdAt)
+            else vm.updateExpense(current.copy(title = title, amountPiasters = amount, category = category,
+                note = note.ifBlank { null }, paidFromCash = paidFromCash, customerId = customerId,
+                contractId = contractId, createdAt = createdAt)) { result ->
+                expenseMessage = if (result.isSuccess) "تم تعديل المصروف وتحديث الصندوق." else "تعذر تعديل المصروف: ${result.exceptionOrNull()?.message}"
+            }
+            showAdd = false; editingExpense = null
         })
+    deletingExpense?.let { expense ->
+        AlertDialog(onDismissRequest = { deletingExpense = null }, title = { AqsatiText("حذف المصروف") },
+            text = { AqsatiText("سيتم حذف «${expense.title}»، وإذا كان مدفوعاً من الصندوق فسيتم تحديث الرصيد تلقائياً. هل تريد المتابعة؟") },
+            confirmButton = { Button(onClick = {
+                vm.deleteExpense(expense.id) { result ->
+                    expenseMessage = if (result.getOrDefault(false)) "تم حذف المصروف وتحديث الصندوق." else "تعذر حذف المصروف."
+                }
+                deletingExpense = null
+            }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("حذف") } },
+            dismissButton = { TextButton(onClick = { deletingExpense = null }) { AqsatiText("إلغاء") } })
+    }
+    if (expenseMessage.isNotBlank()) AlertDialog(onDismissRequest = { expenseMessage = "" }, title = { AqsatiText("المصروفات") },
+        text = { AqsatiText(expenseMessage) }, confirmButton = { TextButton(onClick = { expenseMessage = "" }) { AqsatiText("حسنًا") } })
 }
 
 @Composable
 private fun AddExpenseDialog(
     customers: List<CustomerEntity>, contracts: List<ContractEntity>,
-    onDismiss: () -> Unit, onSave: (String, Long, String, String, Boolean, Long?, Long?) -> Unit
+    initial: ExpenseEntity? = null, onDismiss: () -> Unit,
+    onSave: (String, Long, String, String, Boolean, Long?, Long?, Long) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("مصروفات عامة") }
-    var note by remember { mutableStateOf("") }
-    var paidFromCash by remember { mutableStateOf(false) }
-    var customerId by remember { mutableStateOf<Long?>(null) }
-    var contractId by remember { mutableStateOf<Long?>(null) }
+    val context = LocalContext.current
+    var title by remember(initial?.id) { mutableStateOf(initial?.title ?: "") }
+    var amount by remember(initial?.id) { mutableStateOf(initial?.let { String.format(Locale.US, "%.2f", it.amountPiasters / 100.0) } ?: "") }
+    var category by remember(initial?.id) { mutableStateOf(initial?.category ?: "مصروفات عامة") }
+    var note by remember(initial?.id) { mutableStateOf(initial?.note ?: "") }
+    var paidFromCash by remember(initial?.id) { mutableStateOf(initial?.paidFromCash ?: true) }
+    var customerId by remember(initial?.id) { mutableStateOf(initial?.customerId) }
+    var contractId by remember(initial?.id) { mutableStateOf(initial?.contractId) }
+    var createdAt by remember(initial?.id) { mutableLongStateOf(initial?.createdAt ?: System.currentTimeMillis()) }
     var customerMenu by remember { mutableStateOf(false) }
     var productMenu by remember { mutableStateOf(false) }
     val visibleContracts = contracts.filter { customerId == null || it.customerId == customerId }
-    AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("إضافة مصروف") },
+    AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText(if (initial == null) "إضافة مصروف" else "تعديل المصروف") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
                 OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("اسم المصروف") }, singleLine = true)
                 OutlinedTextField(amount, { amount = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("المبلغ بالجنيه") }, singleLine = true)
-                OutlinedTextField(category, { category = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("التصنيف") }, singleLine = true)
+                OutlinedTextField(category, { category = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("نوع المصروف") }, singleLine = true)
+                OutlinedButton(onClick = {
+                    val cal = Calendar.getInstance().apply { timeInMillis = createdAt }
+                    DatePickerDialog(context, { _, year, month, day ->
+                        createdAt = Calendar.getInstance().apply { set(year, month, day, 12, 0, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+                    }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.CalendarMonth, null); Spacer(Modifier.width(7.dp)); AqsatiText("تاريخ المصروف: " + date(createdAt))
+                }
                 Box {
                     OutlinedButton(onClick = { customerMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                        AqsatiText(customers.firstOrNull { it.id == customerId }?.fullName ?: "ربط بعميل (اختياري)")
+                        AqsatiText(customers.firstOrNull { it.id == customerId }?.fullName ?: "مصروف عام للنشاط")
                     }
                     DropdownMenu(expanded = customerMenu, onDismissRequest = { customerMenu = false }) {
                         DropdownMenuItem(text = { AqsatiText("مصروف عام للنشاط") }, onClick = { customerId = null; contractId = null; customerMenu = false })
@@ -1831,14 +1867,14 @@ private fun AddExpenseDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = paidFromCash, onCheckedChange = { paidFromCash = it })
                     Column(Modifier.weight(1f)) {
-                        AqsatiText("تم دفع المصروف من الصندوق")
-                        AqsatiText("فعّل الاختيار فقط إذا خرج المبلغ نقداً بالفعل.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        AqsatiText("خصم المبلغ من الصندوق")
+                        AqsatiText("مفعّل افتراضياً؛ أوقفه فقط إذا كان المصروف مسجلاً ولم يُدفع نقداً بعد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         },
-        confirmButton = { Button(onClick = { onSave(title.trim(), parseMoney(amount), category.trim().ifBlank { "مصروفات عامة" }, note.trim(), paidFromCash, customerId, contractId) },
-            enabled = title.isNotBlank() && parseMoney(amount) > 0L) { AqsatiText("حفظ المصروف") } },
+        confirmButton = { Button(onClick = { onSave(title.trim(), parseMoney(amount), category.trim().ifBlank { "مصروفات عامة" }, note.trim(), paidFromCash, customerId, contractId, createdAt) },
+            enabled = title.isNotBlank() && parseMoney(amount) > 0L) { AqsatiText(if (initial == null) "حفظ المصروف" else "حفظ التعديلات") } },
         dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } }
     )
 }
