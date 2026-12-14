@@ -114,6 +114,11 @@ import java.util.Calendar
   require(others+amount<=row.amountPiasters){"مجموع الدفعات سيتجاوز قيمة القسط."}
   check(updatePersonalPaymentFields(id,amount,paidAt,note?.trim()?.ifBlank{null})==1)
   check(recalcPersonalInstallment(row.id,sumPersonalPayments(row.id))==1)
+  val purchase=getPurchase(row.purchaseId)
+  if(purchase!=null){
+   val complete=installmentsForPurchase(purchase.id).all{it.paidPiasters>=it.amountPiasters}
+   updatePersonalPurchaseTotals(purchase.id,purchase.totalPiasters,purchase.installmentCount,if(complete)"COMPLETED" else "ACTIVE")
+  }
   return true
  }
  @Transaction suspend fun deletePersonalPaymentSafely(id:Long):Boolean {

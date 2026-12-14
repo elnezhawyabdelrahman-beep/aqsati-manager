@@ -554,6 +554,10 @@ interface AqsatiDao {
         require(others + amount <= installment.amountPiasters) { "مجموع الدفعات سيتجاوز قيمة القسط." }
         check(updatePaymentFields(id, amount, paidAt, note?.trim()?.ifBlank { null }) == 1)
         check(recalculateInstallmentPaid(installment.id, sumPaymentsForInstallment(installment.id)) == 1)
+        val contract = getContract(installment.contractId)
+        if (contract != null && contract.status != "CANCELLED") {
+            updateContractStatus(contract.id, if (countUnpaidInstallments(contract.id) == 0) "COMPLETED" else "ACTIVE")
+        }
         return true
     }
 
