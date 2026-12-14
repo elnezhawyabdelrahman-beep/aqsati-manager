@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -358,57 +361,111 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
             onResult(Result.failure(IllegalArgumentException("راجع اسم المصروف والمبلغ والتاريخ."))); return
         }
         viewModelScope.launch {
-            runCatching { check(dao.updateExpenseFields(item.id, item.title.trim(), item.amountPiasters, item.category.trim().ifBlank { "مصروفات عامة" },
-                item.note?.trim()?.ifBlank { null }, item.createdAt, item.paidFromCash, item.customerId, item.contractId) == 1) { "المصروف غير موجود." } }
-                .onSuccess { logActivity("expenses", "تعديل مصروف", "تم تعديل المصروف وطريقة تأثيره على الصندوق."); onResult(Result.success(Unit)) }
-                .onFailure { onResult(Result.failure(it)) }
+            runCatching {
+                val before = dao.getExpenseById(item.id) ?: error("المصروف غير موجود.")
+                check(dao.updateExpenseFields(item.id, item.title.trim(), item.amountPiasters, item.category.trim().ifBlank { "مصروفات عامة" },
+                    item.note?.trim()?.ifBlank { null }, item.createdAt, item.paidFromCash, item.customerId, item.contractId) == 1) { "المصروف غير موجود." }
+                before
+            }.onSuccess { before ->
+                logActivity("expenses", "تعديل مصروف", "${before.title}: ${before.amountPiasters / 100.0} ج.م ← ${item.title}: ${item.amountPiasters / 100.0} ج.م • ${if (item.paidFromCash) "من الصندوق" else "خارج الصندوق"}.")
+                onResult(Result.success(Unit))
+            }.onFailure { onResult(Result.failure(it)) }
         }
     }
     fun deleteExpense(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
-        viewModelScope.launch { runCatching { dao.deleteExpenseById(id) == 1 }
-            .onSuccess { if (it) logActivity("expenses", "حذف مصروف", "تم حذف المصروف وتحديث رصيد الصندوق تلقائياً."); onResult(Result.success(it)) }
-            .onFailure { onResult(Result.failure(it)) } }
+        viewModelScope.launch {
+            runCatching {
+                val before = dao.getExpenseById(id) ?: return@runCatching null
+                if (dao.deleteExpenseById(id) == 1) before else null
+            }.onSuccess { item ->
+                if (item != null) logActivity("expenses", "حذف مصروف", "${item.title} • ${item.amountPiasters / 100.0} ج.م • ${if (item.paidFromCash) "كان محسوبًا على الصندوق" else "لم يكن محسوبًا على الصندوق"}.")
+                onResult(Result.success(item != null))
+            }.onFailure { onResult(Result.failure(it)) }
+        }
     }
     fun updateCashEntry(item: CashEntryEntity, onResult: (Result<Unit>) -> Unit = {}) {
-        if (item.title.isBlank() || item.amountPiasters <= 0L || item.direction !in setOf("IN", "OUT")) {
+        if (item.title.isBlank() || item.amountPiasters <= 0L || item.direction !in setOf("IN", "OUT") || item.createdAt <= 0L) {
             onResult(Result.failure(IllegalArgumentException("راجع بيانات الحركة النقدية."))); return
         }
         viewModelScope.launch {
-            runCatching { check(dao.updateCashEntryFields(item.id, item.title.trim(), item.amountPiasters, item.direction, item.createdAt,
-                item.note?.trim()?.ifBlank { null }, item.customerId, item.contractId) == 1) { "الحركة غير موجودة أو لا يمكن تعديلها." } }
-                .onSuccess { logActivity("cash", "تعديل حركة نقدية", "تم تعديل الحركة وتحديث الرصيد."); onResult(Result.success(Unit)) }
-                .onFailure { onResult(Result.failure(it)) }
+            runCatching {
+                val before = dao.getCashEntryById(item.id) ?: error("الحركة غير موجودة.")
+                check(dao.updateCashEntryFields(item.id, item.title.trim(), item.amountPiasters, item.direction, item.createdAt,
+                    item.note?.trim()?.ifBlank { null }, item.customerId, item.contractId) == 1) { "الحركة غير موجودة أو لا يمكن تعديلها." }
+                before
+            }.onSuccess { before ->
+                logActivity("cash", "تعديل حركة نقدية", "${before.title} • ${before.amountPiasters / 100.0} ج.م (${before.direction}) ← ${item.title} • ${item.amountPiasters / 100.0} ج.م (${item.direction}).")
+                onResult(Result.success(Unit))
+            }.onFailure { onResult(Result.failure(it)) }
         }
     }
     fun deleteCashEntry(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
-        viewModelScope.launch { runCatching { dao.deleteCashEntryById(id) == 1 }
-            .onSuccess { if (it) logActivity("cash", "حذف حركة نقدية", "تم حذف الحركة وتحديث رصيد الصندوق."); onResult(Result.success(it)) }
-            .onFailure { onResult(Result.failure(it)) } }
+        viewModelScope.launch {
+            runCatching {
+                val before = dao.getCashEntryById(id) ?: return@runCatching null
+                if (dao.deleteCashEntryById(id) == 1) before else null
+            }.onSuccess { item ->
+                if (item != null) logActivity("cash", "حذف حركة نقدية", "${item.title} • ${item.amountPiasters / 100.0} ج.م • ${item.direction}.")
+                onResult(Result.success(item != null))
+            }.onFailure { onResult(Result.failure(it)) }
+        }
     }
     fun deleteContract(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
-        viewModelScope.launch { runCatching { dao.deleteContractSafely(id) }
-            .onSuccess { if (it) logActivity("contracts", "حذف عملية تقسيط", "تم حذف العملية وأقساطها ودفعاتها وحركاتها المرتبطة."); onResult(Result.success(it)) }
-            .onFailure { onResult(Result.failure(it)) } }
+        viewModelScope.launch {
+            runCatching {
+                val before = dao.getContract(id) ?: return@runCatching null
+                if (dao.deleteContractSafely(id)) before else null
+            }.onSuccess { contract ->
+                if (contract != null) logActivity("contracts", "حذف عملية تقسيط", "العملية: ${contract.productName} • السعر: ${contract.cashPricePiasters / 100.0} ج.م • إجمالي الأقساط: ${contract.totalInstallmentPiasters / 100.0} ج.م. تم حذف الأقساط والدفعات والحركات المرتبطة.")
+                onResult(Result.success(contract != null))
+            }.onFailure { onResult(Result.failure(it)) }
+        }
     }
     fun updateInstallment(id: Long, amount: Long, dueAt: Long, onResult: (Result<Boolean>) -> Unit = {}) {
-        viewModelScope.launch { runCatching { dao.updateInstallmentSafely(id, amount, dueAt) }
-            .onSuccess { if (it) logActivity("installments", "تعديل قسط", "تم تعديل القسط وإجمالي العملية."); onResult(Result.success(it)) }
-            .onFailure { onResult(Result.failure(it)) } }
+        viewModelScope.launch {
+            runCatching {
+                val before = dao.getInstallment(id) ?: return@runCatching null
+                if (dao.updateInstallmentSafely(id, amount, dueAt)) before else null
+            }.onSuccess { before ->
+                if (before != null) logActivity("installments", "تعديل قسط", "القسط #$id: ${before.amountPiasters / 100.0} ج.م بتاريخ ${auditDate(before.dueAt)} ← ${amount / 100.0} ج.م بتاريخ ${auditDate(dueAt)}.")
+                onResult(Result.success(before != null))
+            }.onFailure { onResult(Result.failure(it)) }
+        }
     }
     fun deleteInstallment(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
-        viewModelScope.launch { runCatching { dao.deleteInstallmentSafely(id) }
-            .onSuccess { if (it) logActivity("installments", "حذف قسط", "تم حذف القسط ودفعاته وتعديل إجمالي العملية."); onResult(Result.success(it)) }
-            .onFailure { onResult(Result.failure(it)) } }
+        viewModelScope.launch {
+            runCatching {
+                val before = dao.getInstallment(id) ?: return@runCatching null
+                if (dao.deleteInstallmentSafely(id)) before else null
+            }.onSuccess { before ->
+                if (before != null) logActivity("installments", "حذف قسط", "تم حذف القسط #$id بقيمة ${before.amountPiasters / 100.0} ج.م، والدفعات المرتبطة به، وتحديث إجمالي العملية.")
+                onResult(Result.success(before != null))
+            }.onFailure { onResult(Result.failure(it)) }
+        }
     }
     fun updatePayment(id: Long, amount: Long, paidAt: Long, note: String?, onResult: (Result<Boolean>) -> Unit = {}) {
-        viewModelScope.launch { runCatching { dao.updatePaymentSafely(id, amount, paidAt, note) }
-            .onSuccess { if (it) logActivity("payments", "تعديل دفعة", "تم تعديل الدفعة وإعادة حساب القسط والتحصيل."); onResult(Result.success(it)) }
-            .onFailure { onResult(Result.failure(it)) } }
+        viewModelScope.launch {
+            runCatching {
+                val before = dao.getPaymentById(id) ?: return@runCatching null
+                if (dao.updatePaymentSafely(id, amount, paidAt, note)) before else null
+            }.onSuccess { before ->
+                if (before != null) logActivity("payments", "تعديل دفعة", "الدفعة #$id: ${before.amountPiasters / 100.0} ج.م بتاريخ ${auditDate(before.paidAt)} ← ${amount / 100.0} ج.م بتاريخ ${auditDate(paidAt)}. أُعيد حساب القسط والتحصيل.")
+                onResult(Result.success(before != null))
+            }.onFailure { onResult(Result.failure(it)) }
+        }
     }
     fun deletePayment(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
-        viewModelScope.launch { runCatching { dao.deletePaymentSafely(id) }
-            .onSuccess { if (it) logActivity("payments", "حذف دفعة", "تم حذف الدفعة وإعادة حساب القسط والتحصيل."); onResult(Result.success(it)) }
-            .onFailure { onResult(Result.failure(it)) } }
+        viewModelScope.launch {
+            runCatching {
+                val before = dao.getPaymentById(id) ?: return@runCatching null
+                if (dao.deletePaymentSafely(id)) before else null
+            }.onSuccess { before ->
+                if (before != null) logActivity("payments", "حذف دفعة", "تم حذف الدفعة #$id بقيمة ${before.amountPiasters / 100.0} ج.م بتاريخ ${before.paidAt} وإعادة حساب القسط والتحصيل.")
+                onResult(Result.success(before != null))
+            }.onFailure { onResult(Result.failure(it)) }
+        }
     }
 
 }
+
+private fun auditDate(timestamp: Long): String = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(timestamp))
