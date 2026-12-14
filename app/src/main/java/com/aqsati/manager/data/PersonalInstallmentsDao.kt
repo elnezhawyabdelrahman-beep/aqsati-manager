@@ -54,6 +54,8 @@ import kotlinx.coroutines.flow.Flow
  @Query("DELETE FROM personal_purchases WHERE id=:purchaseId") suspend fun deletePurchaseRow(purchaseId:Long):Int
  @Query("DELETE FROM personal_purchases WHERE sellerId=:sellerId") suspend fun deleteSellerPurchases(sellerId:Long):Int
  @Query("DELETE FROM personal_sellers WHERE id=:sellerId") suspend fun deleteSellerRow(sellerId:Long):Int
+ @Query("SELECT * FROM personal_sellers WHERE id=:sellerId LIMIT 1") suspend fun getSeller(sellerId:Long):PersonalSellerEntity?
+ @Query("SELECT * FROM personal_purchases WHERE sellerId=:sellerId") suspend fun purchasesForSeller(sellerId:Long):List<PersonalPurchaseEntity>
  @Query("DELETE FROM personal_payments WHERE installmentId=:installmentId") suspend fun deletePersonalPaymentsForInstallment(installmentId:Long):Int
  @Query("DELETE FROM personal_installments WHERE id=:installmentId") suspend fun deletePersonalInstallmentRow(installmentId:Long):Int
 
@@ -111,8 +113,8 @@ import kotlinx.coroutines.flow.Flow
   return true
  }
  @Transaction suspend fun deletePersonalSellerSafely(id:Long):Boolean {
-  if(sellerForPurchase(id)!=null) return false
-  deleteSellerPurchases(id)
+  if(getSeller(id)==null)return false
+  purchasesForSeller(id).forEach{deletePersonalPurchaseSafely(it.id)}
   return deleteSellerRow(id)==1
  }
 

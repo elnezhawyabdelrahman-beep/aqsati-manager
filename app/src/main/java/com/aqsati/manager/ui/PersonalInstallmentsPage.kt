@@ -58,7 +58,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  val installments by dao.observeInstallments().collectAsState(initial=emptyList());val payments by dao.observePayments().collectAsState(initial=emptyList())
  var sid by remember{mutableStateOf<Long?>(null)};var pid by remember{mutableStateOf<Long?>(null)};var addSeller by remember{mutableStateOf(false)}
  var addProduct by remember{mutableStateOf(false)};var sellerInfo by remember{mutableStateOf(false)};var monthInfo by remember{mutableStateOf(false)}
- var payId by remember{mutableStateOf<Long?>(null)};var deletingPurchase by remember{mutableStateOf<PersonalPurchaseEntity?>(null)};var deletingSeller by remember{mutableStateOf<PersonalSellerEntity?>(null)};var editingPurchaseName by remember{mutableStateOf<PersonalPurchaseEntity?>(null)};var deletingPersonalPayment by remember{mutableStateOf<PersonalPaymentEntity?>(null)};var search by remember{mutableStateOf("")};var msg by remember{mutableStateOf("")}
+ var payId by remember{mutableStateOf<Long?>(null)};var deletingPurchase by remember{mutableStateOf<PersonalPurchaseEntity?>(null)};var deletingSeller by remember{mutableStateOf<PersonalSellerEntity?>(null)};var editingPurchaseName by remember{mutableStateOf<PersonalPurchaseEntity?>(null)};var editingSeller by remember{mutableStateOf<PersonalSellerEntity?>(null)};var editingPersonalInstallment by remember{mutableStateOf<PersonalInstallmentEntity?>(null)};var deletingPersonalInstallment by remember{mutableStateOf<PersonalInstallmentEntity?>(null)};var editingPersonalPayment by remember{mutableStateOf<PersonalPaymentEntity?>(null)};var deletingPersonalPayment by remember{mutableStateOf<PersonalPaymentEntity?>(null)};var search by remember{mutableStateOf("")};var msg by remember{mutableStateOf("")}
  val personalPrefs=remember(context){context.getSharedPreferences("aqsati_personal_settings",android.content.Context.MODE_PRIVATE)}
  var personalReminders by remember{mutableStateOf(personalPrefs.getBoolean("reminders_enabled",true))}
  var partialNotifications by remember{mutableStateOf(personalPrefs.getBoolean("partial_notifications_enabled",true))}
@@ -148,7 +148,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
       val left=row.amountPiasters-row.paidPiasters;val late=row.dueAt<System.currentTimeMillis()&&left>0
       val bg=when{left==0L->Color(0xFFE3F5E8);late->Color(0xFFFFE5E5);row.paidPiasters>0->Color(0xFFFFF2CC);else->MaterialTheme.colorScheme.surfaceVariant}
       Card(colors=CardDefaults.cardColors(containerColor=bg),shape=RoundedCornerShape(18.dp),border=androidx.compose.foundation.BorderStroke(1.dp,when{left==0L->Color(0xFF9DD9AC);late->Color(0xFFF2A0A0);row.paidPiasters>0->Color(0xFFE8C45D);else->MaterialTheme.colorScheme.outlineVariant})){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-       Row(verticalAlignment=Alignment.CenterVertically){Text("القسط ${productRows.indexOf(row)+1}",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Surface(color=when{left==0L->Color(0xFFBFE8C9);late->Color(0xFFFFCACA);row.paidPiasters>0->Color(0xFFFFDF8A);else->MaterialTheme.colorScheme.surfaceVariant},shape=RoundedCornerShape(30.dp)){Text(when{left==0L->"مدفوع";late->"متأخر";row.paidPiasters>0->"مدفوع جزئيًا";row.dueAt<System.currentTimeMillis()+86400000L->"مستحق قريبًا";else->"قادم"},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium,color=Color(0xFF28332D))}}
+       Row(verticalAlignment=Alignment.CenterVertically){Text("القسط ${productRows.indexOf(row)+1}",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));IconButton(onClick={editingPersonalInstallment=row}){Icon(Icons.Rounded.Edit,null)};IconButton(onClick={deletingPersonalInstallment=row}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)};Surface(color=when{left==0L->Color(0xFFBFE8C9);late->Color(0xFFFFCACA);row.paidPiasters>0->Color(0xFFFFDF8A);else->MaterialTheme.colorScheme.surfaceVariant},shape=RoundedCornerShape(30.dp)){Text(when{left==0L->"مدفوع";late->"متأخر";row.paidPiasters>0->"مدفوع جزئيًا";row.dueAt<System.currentTimeMillis()+86400000L->"مستحق قريبًا";else->"قادم"},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium,color=Color(0xFF28332D))}}
        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Rounded.CalendarMonth,null,tint=MaterialTheme.colorScheme.primary);Text("موعد الاستحقاق: ${pDate(row.dueAt)}",fontWeight=FontWeight.Medium)}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("قيمة القسط",pMoney(row.amountPiasters),Modifier.weight(1f));PCard("المتبقي",pMoney(left),Modifier.weight(1f))}
         if(row.paidPiasters>0)PCard("تم سداده",pMoney(row.paidPiasters))
@@ -162,7 +162,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
            Text(pMoney(payment.amountPiasters),fontWeight=FontWeight.Bold)
            Text("${pDate(payment.paidAt)} • ${SimpleDateFormat("hh:mm a",Locale.getDefault()).format(Date(payment.paidAt))}",style=MaterialTheme.typography.bodySmall)
            payment.note?.takeIf{it.isNotBlank()}?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-           TextButton(onClick={deletingPersonalPayment=payment}){Text("حذف الدفعة",color=MaterialTheme.colorScheme.error)}
+           Row{TextButton(onClick={editingPersonalPayment=payment}){Text("تعديل")};TextButton(onClick={deletingPersonalPayment=payment}){Text("حذف",color=MaterialTheme.colorScheme.error)}}
           }
          }
         }
@@ -179,6 +179,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      BadgedBox(badge={if(personalUnread>0)Badge{Text(personalUnread.toString())}}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
      IconButton(onClick={showPersonalSettings=true}){Icon(Icons.Rounded.Settings,null)}
      IconButton(onClick={sellerInfo=true}){Icon(Icons.Rounded.Info,null)}
+     IconButton(onClick={editingSeller=seller}){Icon(Icons.Rounded.Edit,null)}
      IconButton(onClick={deletingSeller=seller}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}
     }
     val monthly=sellerProducts.sumOf{p->monthRows.filter{it.purchaseId==p.id}.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}}
@@ -241,6 +242,24 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  deletingPurchase?.let{target->AlertDialog(onDismissRequest={deletingPurchase=null},title={Text("حذف المنتج")},text={Text("سيتم حذف «${target.productName}» وجدول أقساطه وسجل دفعاته الشخصي فقط. لن تتأثر بيانات النشاط التجاري.")},confirmButton={TextButton(onClick={scope.launch{runCatching{dao.deletePersonalPurchaseSafely(target.id)}.onSuccess{pid=null;msg="تم حذف المنتج وأقساطه ودفعاته الشخصية."}.onFailure{msg="تعذر الحذف: ${it.message}"};deletingPurchase=null}}){Text("حذف",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={deletingPurchase=null}){Text("إلغاء")}})}
  deletingSeller?.let{target->AlertDialog(onDismissRequest={deletingSeller=null},title={Text("حذف البائع")},text={Text("سيتم حذف «${target.name}» وكل المنتجات والأقساط والدفعات المسجلة لهذا البائع داخل أقساطي الشخصية فقط.")},confirmButton={TextButton(onClick={scope.launch{runCatching{dao.deletePersonalSellerSafely(target.id)}.onSuccess{sid=null;pid=null;msg="تم حذف البائع وبياناته الشخصية."}.onFailure{msg="تعذر الحذف: ${it.message}"};deletingSeller=null}}){Text("حذف",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={deletingSeller=null}){Text("إلغاء")}})}
  deletingPersonalPayment?.let{target->AlertDialog(onDismissRequest={deletingPersonalPayment=null},title={Text("حذف دفعة شخصية")},text={Text("سيتم حذف الدفعة وإعادة حساب المبلغ المدفوع والمتبقي للقسط والمنتج.")},confirmButton={TextButton(onClick={scope.launch{runCatching{dao.deletePersonalPaymentSafely(target.id)}.onSuccess{msg="تم حذف الدفعة وإعادة حساب السداد."}.onFailure{msg="تعذر حذف الدفعة: ${it.message}"};deletingPersonalPayment=null}}){Text("حذف",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={deletingPersonalPayment=null}){Text("إلغاء")}})}
+
+
+ if(editingSeller!=null)PSellerEditDialog(editingSeller!!,{editingSeller=null}){name,phone,address,notes->
+  val target=editingSeller?:return@PSellerEditDialog
+  scope.launch{runCatching{dao.updateSellerFields(target.id,name.trim(),phone.ifBlank{null},address.ifBlank{null},notes.ifBlank{null},target.photoUri)}.onSuccess{msg="تم تعديل بيانات البائع."}.onFailure{msg="تعذر تعديل البائع: ${it.message}"}}
+  editingSeller=null
+ }
+ if(editingPersonalInstallment!=null)PInstallmentEditDialog(editingPersonalInstallment!!,{editingPersonalInstallment=null}){amount,dueAt->
+  val target=editingPersonalInstallment?:return@PInstallmentEditDialog
+  scope.launch{runCatching{dao.updatePersonalInstallmentSafely(target.id,amount,dueAt)}.onSuccess{msg="تم تعديل القسط وإعادة حساب إجمالي المنتج."}.onFailure{msg="تعذر تعديل القسط: ${it.message}"}}
+  editingPersonalInstallment=null
+ }
+ deletingPersonalInstallment?.let{target->AlertDialog(onDismissRequest={deletingPersonalInstallment=null},title={Text("حذف القسط")},text={Text("سيتم حذف القسط وسجل دفعاته، وتعديل إجمالي المنتج تلقائياً.")},confirmButton={TextButton(onClick={scope.launch{runCatching{dao.deletePersonalInstallmentSafely(target.id)}.onSuccess{msg="تم حذف القسط وتحديث إجمالي المنتج."}.onFailure{msg="تعذر حذف القسط: ${it.message}"};deletingPersonalInstallment=null}}){Text("حذف",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={deletingPersonalInstallment=null}){Text("إلغاء")}})}
+ if(editingPersonalPayment!=null)PPersonalPaymentEditDialog(editingPersonalPayment!!,{editingPersonalPayment=null}){amount,paidAt,note->
+  val target=editingPersonalPayment?:return@PPersonalPaymentEditDialog
+  scope.launch{runCatching{dao.updatePersonalPaymentSafely(target.id,amount,paidAt,note)}.onSuccess{msg="تم تعديل الدفعة وإعادة حساب القسط."}.onFailure{msg="تعذر تعديل الدفعة: ${it.message}"}}
+  editingPersonalPayment=null
+ }
 
  if(askPersonalPermission)AlertDialog(onDismissRequest={askPersonalPermission=false;personalPermissionDeclined=true},title={Text("السماح بإشعارات أقساطي الشخصية؟")},text={Text("هل تسمح بإشعارات الأقساط الشخصية؟ عند الموافقة سيطلب أندرويد الإذن ثم يفتح إعدادات إشعارات التطبيق.")},confirmButton={Button(onClick={askPersonalPermission=false;personalPermissionDeclined=false;onRequestNotificationPermission()}){Text("السماح")}},dismissButton={TextButton(onClick={askPersonalPermission=false;personalPermissionDeclined=true}){Text("عدم السماح")}})
  if(showPersonalSettings) AlertDialog(
@@ -400,4 +419,25 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
 @Composable private fun PNameEditDialog(title:String,initial:String,close:()->Unit,save:(String)->Unit){
  var value by remember(initial){mutableStateOf(initial)}
  AlertDialog(onDismissRequest=close,title={Text(title)},text={OutlinedTextField(value,{value=it},label={Text("الاسم الجديد")},singleLine=true)},confirmButton={TextButton(enabled=value.isNotBlank(),onClick={save(value)}){Text("حفظ")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
+}
+
+@Composable private fun PSellerEditDialog(initial:PersonalSellerEntity,close:()->Unit,save:(String,String,String,String)->Unit){
+ var name by remember(initial.id){mutableStateOf(initial.name)}
+ var phone by remember(initial.id){mutableStateOf(initial.phone.orEmpty())}
+ var address by remember(initial.id){mutableStateOf(initial.address.orEmpty())}
+ var notes by remember(initial.id){mutableStateOf(initial.notes.orEmpty())}
+ AlertDialog(onDismissRequest=close,title={Text("تعديل بيانات البائع")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){OutlinedTextField(name,{name=it},label={Text("اسم البائع")});OutlinedTextField(phone,{phone=it},label={Text("رقم الهاتف")});OutlinedTextField(address,{address=it},label={Text("العنوان")});OutlinedTextField(notes,{notes=it},label={Text("ملاحظات")})}},confirmButton={TextButton(enabled=name.isNotBlank(),onClick={save(name,phone,address,notes)}){Text("حفظ")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
+}
+@Composable private fun PInstallmentEditDialog(initial:PersonalInstallmentEntity,close:()->Unit,save:(Long,Long)->Unit){
+ val ctx=LocalContext.current
+ var amount by remember(initial.id){mutableStateOf(String.format(Locale.US,"%.2f",initial.amountPiasters/100.0))}
+ var due by remember(initial.id){mutableLongStateOf(initial.dueAt)}
+ AlertDialog(onDismissRequest=close,title={Text("تعديل القسط")},text={Column(verticalArrangement=Arrangement.spacedBy(7.dp)){OutlinedTextField(amount,{amount=it},label={Text("قيمة القسط بالجنيه")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedButton(onClick={val c=Calendar.getInstance().apply{timeInMillis=due};DatePickerDialog(ctx,{_,y,m,d->due=Calendar.getInstance().apply{set(y,m,d,12,0,0);set(Calendar.MILLISECOND,0)}.timeInMillis},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show()}){Text("موعد الاستحقاق: ${pDate(due)}")}}},confirmButton={TextButton(onClick={pParse(amount)?.takeIf{it>0}?.let{save(it,due)}}){Text("حفظ")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
+}
+@Composable private fun PPersonalPaymentEditDialog(initial:PersonalPaymentEntity,close:()->Unit,save:(Long,Long,String?)->Unit){
+ val ctx=LocalContext.current
+ var amount by remember(initial.id){mutableStateOf(String.format(Locale.US,"%.2f",initial.amountPiasters/100.0))}
+ var paidAt by remember(initial.id){mutableLongStateOf(initial.paidAt)}
+ var note by remember(initial.id){mutableStateOf(initial.note.orEmpty())}
+ AlertDialog(onDismissRequest=close,title={Text("تعديل الدفعة الشخصية")},text={Column(verticalArrangement=Arrangement.spacedBy(7.dp)){OutlinedTextField(amount,{amount=it},label={Text("المبلغ بالجنيه")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedButton(onClick={val c=Calendar.getInstance().apply{timeInMillis=paidAt};DatePickerDialog(ctx,{_,y,m,d->paidAt=Calendar.getInstance().apply{set(y,m,d,12,0,0);set(Calendar.MILLISECOND,0)}.timeInMillis},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show()}){Text("تاريخ الدفعة: ${pDate(paidAt)}")};OutlinedTextField(note,{note=it},label={Text("ملاحظة")})}},confirmButton={TextButton(onClick={pParse(amount)?.takeIf{it>0}?.let{save(it,paidAt,note.ifBlank{null})}}){Text("حفظ")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
 }
