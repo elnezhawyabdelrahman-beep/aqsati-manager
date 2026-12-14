@@ -1551,6 +1551,7 @@ private fun CashPage(
 ) {
     var showOpeningDialog by remember { mutableStateOf(false) }
     var showCashDialog by remember { mutableStateOf(false) }
+    var showReconcileDialog by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var editingCashEntry by remember { mutableStateOf<CashEntryEntity?>(null) }
     var deletingCashEntry by remember { mutableStateOf<CashEntryEntity?>(null) }
@@ -1610,6 +1611,9 @@ private fun CashPage(
                     AqsatiText("الوارد " + money(inTotal) + " • الصادر " + money(outTotal))
                     OutlinedButton(onClick = { showOpeningDialog = true }, modifier = Modifier.fillMaxWidth()) {
                         AqsatiText(if (openingBalance == null) "إضافة رصيد افتتاحي اختياري" else "تعديل رصيد البداية")
+                    }
+                    OutlinedButton(onClick = { showReconcileDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.AccountBalanceWallet, null); Spacer(Modifier.width(7.dp)); AqsatiText("تسوية الرصيد الفعلي")
                     }
                 }
             }
@@ -1757,6 +1761,15 @@ private fun CashPage(
             }) { AqsatiText("حذف", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { deletingCashEntry = null }) { AqsatiText("إلغاء") } })
     }
+    if (showReconcileDialog) CashReconciliationDialog(balance, onDismiss = { showReconcileDialog = false }) { actual ->
+        vm.reconcileCashBalance(actual) { result ->
+            status = result.fold(
+                { if (it == 0L) "الرصيد الفعلي مطابق للرصيد المحسوب، لا توجد تسوية مطلوبة." else "تم تسجيل تسوية بقيمة ${money(kotlin.math.abs(it))} وتحديث الصندوق." },
+                { "تعذرت التسوية: ${it.message ?: "خطأ"}" }
+            )
+        }
+        showReconcileDialog = false
+    }
     if (showOpeningDialog) OpeningBalanceDialog(initialValue = openingBalance, onDismiss = { showOpeningDialog = false },
         onSave = { amount -> onSetOpeningBalance(amount) { result ->
             status = if (result.isSuccess) "تم حفظ رصيد البداية وتسجيل التعديل في سجل الصندوق."
@@ -1764,6 +1777,32 @@ private fun CashPage(
             if (result.isSuccess) showOpeningDialog = false
         } })
     status?.let { AqsatiText(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
+}
+
+@Composable
+private fun CashReconciliationDialog(currentBalance: Long, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
+    var actual by remember { mutableStateOf(String.format(Locale.US, "%.2f", currentBalance / 100.0)) }
+    val actualPiasters = parseMoney(actual)
+    val difference = actualPiasters - currentBalance
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { AqsatiText("تسوية الرصيد الفعلي للصندوق") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AqsatiText("الرصيد المحسوب حاليًا: " + money(currentBalance))
+            OutlinedTextField(actual, { actual = it }, modifier = Modifier.fillMaxWidth(),
+                label = { AqsatiText("الرصيد الفعلي الموجود بالجنيه") }, singleLine = true)
+            AqsatiText(
+                if (difference > 0L) "زيادة فعلية سيتم تسجيلها كإيراد تسوية: " + money(difference)
+                else if (difference < 0L) "عجز سيتم تسجيله كخروج تسوية: " + money(kotlin.math.abs(difference))
+                else "الرصيد الفعلي مطابق للرصيد المحسوب.",
+                color = if (difference < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodySmall
+            )
+            AqsatiText("سيُسجل الفرق كحركة مستقلة في سجل الصندوق، ولن تُحذف أي حركة سابقة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } },
+        confirmButton = { Button(onClick = { onSave(actualPiasters) }, enabled = actualPiasters >= 0L) { AqsatiText("تأكيد التسوية") } },
+        dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } }
+    )
 }
 
 @Composable

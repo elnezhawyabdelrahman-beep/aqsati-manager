@@ -324,6 +324,31 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         }
     }
 
+    fun reconcileCashBalance(actualBalancePiasters: Long, onResult: (Result<Long>) -> Unit = {}) {
+        if (actualBalancePiasters < 0L) {
+            onResult(Result.failure(IllegalArgumentException("الرصيد الفعلي لا يمكن أن يكون سالبًا.")))
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                val currentBalance = cashIn.value - cashOut.value + (openingBalance.value ?: 0L)
+                val difference = actualBalancePiasters - currentBalance
+                if (difference != 0L) {
+                    dao.addCashEntry(CashEntryEntity(
+                        title = "تسوية الصندوق",
+                        amountPiasters = kotlin.math.abs(difference),
+                        direction = if (difference > 0L) "IN" else "OUT",
+                        note = "تسوية الفرق بين الرصيد المحسوب والرصيد الفعلي."
+                    ))
+                }
+                difference
+            }.onSuccess { difference ->
+                if (difference != 0L) logActivity("cash", "تسوية الصندوق", "تم تسجيل فرق تسوية بقيمة ${kotlin.math.abs(difference) / 100.0} ج.م.")
+                onResult(Result.success(difference))
+            }.onFailure { onResult(Result.failure(it)) }
+        }
+    }
+
     fun addCashEntry(
         title: String, amountPiasters: Long, direction: String, note: String = "",
         customerId: Long? = null, contractId: Long? = null, createdAt: Long = System.currentTimeMillis()
