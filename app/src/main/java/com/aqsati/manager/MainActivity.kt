@@ -1491,6 +1491,8 @@ private fun CashPage(
     var showOpeningDialog by remember { mutableStateOf(false) }
     var showCashDialog by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var editingCashEntry by remember { mutableStateOf<CashEntryEntity?>(null) }
+    var deletingCashEntry by remember { mutableStateOf<CashEntryEntity?>(null) }
     val orderedContracts = contracts.sortedWith(
         compareBy<ContractEntity> { customers.firstOrNull { customer -> customer.id == it.customerId }?.fullName.orEmpty().lowercase(Locale.ROOT) }
             .thenByDescending { it.createdAt }
@@ -1597,10 +1599,15 @@ private fun CashPage(
         items(history, key = { it.id }) { movement ->
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val editableEntry = cashEntries.firstOrNull { "cash-${it.id}" == movement.id && it.direction != "OPENING_ADJUSTMENT" }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AqsatiText(movement.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                         AqsatiText((if (movement.direction == "IN") "+" else if (movement.direction == "OUT") "−" else "↔ ") + money(movement.amount),
                             fontWeight = FontWeight.Bold, color = if (movement.direction == "IN") Color(0xFF247A45) else MaterialTheme.colorScheme.error)
+                        if (editableEntry != null) {
+                            IconButton(onClick = { editingCashEntry = editableEntry }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل الحركة") }
+                            IconButton(onClick = { deletingCashEntry = editableEntry }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف الحركة", tint = MaterialTheme.colorScheme.error) }
+                        }
                     }
                     AqsatiText(date(movement.at) + " • " + SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(movement.at)),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1612,10 +1619,29 @@ private fun CashPage(
         }
     }
     if (showCashDialog) AddCashEntryDialog(customers, contracts, onDismiss = { showCashDialog = false },
-        onSave = { title, amount, direction, customerId, contractId ->
-            vm.addCashEntry(title, amount, direction, customerId = customerId, contractId = contractId)
+        onSave = { title, amount, direction, note, createdAt, customerId, contractId ->
+            vm.addCashEntry(title, amount, direction, note, customerId, contractId, createdAt)
             showCashDialog = false
         })
+    editingCashEntry?.let { entry ->
+        CashEntryEditDialog(entry, customers, contracts, onDismiss = { editingCashEntry = null }) { updated ->
+            vm.updateCashEntry(updated) { result ->
+                status = if (result.isSuccess) "تم تعديل الحركة وتحديث رصيد الصندوق." else "تعذر تعديل الحركة: ${result.exceptionOrNull()?.message}"
+            }
+            editingCashEntry = null
+        }
+    }
+    deletingCashEntry?.let { entry ->
+        AlertDialog(onDismissRequest = { deletingCashEntry = null }, title = { AqsatiText("حذف حركة الصندوق") },
+            text = { AqsatiText("سيتم حذف «${entry.title}» وإعادة حساب رصيد الصندوق.") },
+            confirmButton = { TextButton(onClick = {
+                vm.deleteCashEntry(entry.id) { result ->
+                    status = if (result.getOrDefault(false)) "تم حذف الحركة وتحديث رصيد الصندوق." else "تعذر حذف الحركة."
+                }
+                deletingCashEntry = null
+            }) { AqsatiText("حذف", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { deletingCashEntry = null }) { AqsatiText("إلغاء") } })
+    }
     if (showOpeningDialog) OpeningBalanceDialog(initialValue = openingBalance, onDismiss = { showOpeningDialog = false },
         onSave = { amount -> onSetOpeningBalance(amount) { result ->
             status = if (result.isSuccess) "تم حفظ رصيد البداية وتسجيل التعديل في سجل الصندوق."
@@ -1649,52 +1675,67 @@ private fun OpeningBalanceDialog(initialValue: Long?, onDismiss: () -> Unit, onS
 @Composable
 private fun AddCashEntryDialog(
     customers: List<CustomerEntity>, contracts: List<ContractEntity>,
-    onDismiss: () -> Unit, onSave: (String, Long, String, Long?, Long?) -> Unit
+    onDismiss: () -> Unit, onSave: (String, Long, String, String, Long, Long?, Long?) -> Unit
 ) {
+    val context = LocalContext.current
     var title by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var direction by remember { mutableStateOf("IN") }
+    var note by remember { mutableStateOf("") }
+    var createdAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var customerId by remember { mutableStateOf<Long?>(null) }
     var contractId by remember { mutableStateOf<Long?>(null) }
     var customerMenu by remember { mutableStateOf(false) }
     var productMenu by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { AqsatiText("تسجيل حركة نقدية") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it }, label = { AqsatiText("البيان") }, singleLine = true)
-                OutlinedTextField(amount, { amount = it }, label = { AqsatiText("المبلغ بالجنيه") }, singleLine = true)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = direction == "IN", onClick = { direction = "IN" }); AqsatiText("وارد")
-                    Spacer(Modifier.width(16.dp))
-                    RadioButton(selected = direction == "OUT", onClick = { direction = "OUT" }); AqsatiText("صادر")
-                }
-                Box {
-                    OutlinedButton(onClick = { customerMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                        AqsatiText(customers.firstOrNull { it.id == customerId }?.fullName ?: "ربط بعميل (اختياري)")
-                    }
-                    DropdownMenu(expanded = customerMenu, onDismissRequest = { customerMenu = false }) {
-                        DropdownMenuItem(text = { AqsatiText("حركة عامة للنشاط") }, onClick = { customerId = null; contractId = null; customerMenu = false })
-                        customers.forEach { c -> DropdownMenuItem(text = { AqsatiText(c.fullName) }, onClick = { customerId = c.id; contractId = null; customerMenu = false }) }
-                    }
-                }
-                Box {
-                    OutlinedButton(onClick = { productMenu = true }, modifier = Modifier.fillMaxWidth(), enabled = customerId != null) {
-                        AqsatiText(contracts.firstOrNull { it.id == contractId }?.productName ?: "ربط بمنتج (اختياري)")
-                    }
-                    DropdownMenu(expanded = productMenu, onDismissRequest = { productMenu = false }) {
-                        DropdownMenuItem(text = { AqsatiText("على العميل فقط") }, onClick = { contractId = null; productMenu = false })
-                        contracts.filter { customerId == null || it.customerId == customerId }.forEach { c ->
-                            DropdownMenuItem(text = { AqsatiText(c.productName) }, onClick = { customerId = c.customerId; contractId = c.id; productMenu = false })
-                        }
-                    }
+    AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("تسجيل حركة نقدية") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(max=540.dp).verticalScroll(rememberScrollState())) {
+            OutlinedTextField(title, { title = it }, label = { AqsatiText("البيان") }, singleLine = true)
+            OutlinedTextField(amount, { amount = it }, label = { AqsatiText("المبلغ بالجنيه") }, singleLine = true)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = direction == "IN", onClick = { direction = "IN" }); AqsatiText("وارد")
+                Spacer(Modifier.width(16.dp))
+                RadioButton(selected = direction == "OUT", onClick = { direction = "OUT" }); AqsatiText("صادر")
+            }
+            OutlinedButton(onClick = {
+                val cal=Calendar.getInstance().apply{timeInMillis=createdAt}
+                DatePickerDialog(context,{_,y,m,d->createdAt=Calendar.getInstance().apply{set(y,m,d,12,0,0);set(Calendar.MILLISECOND,0)}.timeInMillis},cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show()
+            },modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.CalendarMonth,null);Spacer(Modifier.width(6.dp));AqsatiText("تاريخ الحركة: "+date(createdAt))}
+            OutlinedTextField(note,{note=it},label={AqsatiText("ملاحظات")},modifier=Modifier.fillMaxWidth())
+            Box {
+                OutlinedButton(onClick = { customerMenu = true }, modifier = Modifier.fillMaxWidth()) { AqsatiText(customers.firstOrNull { it.id == customerId }?.fullName ?: "ربط بعميل (اختياري)") }
+                DropdownMenu(expanded = customerMenu, onDismissRequest = { customerMenu = false }) {
+                    DropdownMenuItem(text = { AqsatiText("حركة عامة للنشاط") }, onClick = { customerId = null; contractId = null; customerMenu = false })
+                    customers.forEach { c -> DropdownMenuItem(text = { AqsatiText(c.fullName) }, onClick = { customerId = c.id; contractId = null; customerMenu = false }) }
                 }
             }
-        },
-        confirmButton = { Button(onClick = { onSave(title.trim(), parseMoney(amount), direction, customerId, contractId) }, enabled = title.isNotBlank() && parseMoney(amount) > 0) { AqsatiText("حفظ الحركة") } },
-        dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } }
-    )
+            Box {
+                OutlinedButton(onClick = { productMenu = true }, modifier = Modifier.fillMaxWidth(), enabled = customerId != null) { AqsatiText(contracts.firstOrNull { it.id == contractId }?.productName ?: "ربط بمنتج (اختياري)") }
+                DropdownMenu(expanded = productMenu, onDismissRequest = { productMenu = false }) {
+                    DropdownMenuItem(text = { AqsatiText("على العميل فقط") }, onClick = { contractId = null; productMenu = false })
+                    contracts.filter { customerId == null || it.customerId == customerId }.forEach { c -> DropdownMenuItem(text = { AqsatiText(c.productName) }, onClick = { customerId = c.customerId; contractId = c.id; productMenu = false }) }
+                }
+            }
+        } },
+        confirmButton = { Button(onClick = { onSave(title.trim(), parseMoney(amount), direction, note, createdAt, customerId, contractId) }, enabled = title.isNotBlank() && parseMoney(amount) > 0) { AqsatiText("حفظ الحركة") } },
+        dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } })
+}
+
+@Composable
+private fun CashEntryEditDialog(initial: CashEntryEntity, customers: List<CustomerEntity>, contracts: List<ContractEntity>, onDismiss: () -> Unit, onSave: (CashEntryEntity) -> Unit) {
+    val context = LocalContext.current
+    var title by remember(initial.id) { mutableStateOf(initial.title) }
+    var amount by remember(initial.id) { mutableStateOf(String.format(Locale.US,"%.2f",initial.amountPiasters/100.0)) }
+    var direction by remember(initial.id) { mutableStateOf(initial.direction) }
+    var note by remember(initial.id) { mutableStateOf(initial.note.orEmpty()) }
+    var createdAt by remember(initial.id) { mutableLongStateOf(initial.createdAt) }
+    AlertDialog(onDismissRequest=onDismiss,title={AqsatiText("تعديل حركة الصندوق")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        OutlinedTextField(title,{title=it},label={AqsatiText("البيان")})
+        OutlinedTextField(amount,{amount=it},label={AqsatiText("المبلغ بالجنيه")})
+        Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=direction=="IN",onClick={direction="IN"});AqsatiText("وارد");RadioButton(selected=direction=="OUT",onClick={direction="OUT"});AqsatiText("صادر")}
+        OutlinedButton(onClick={val c=Calendar.getInstance().apply{timeInMillis=createdAt};DatePickerDialog(context,{_,y,m,d->createdAt=Calendar.getInstance().apply{set(y,m,d,12,0,0);set(Calendar.MILLISECOND,0)}.timeInMillis},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show()}){AqsatiText("تاريخ الحركة: "+date(createdAt))}
+        OutlinedTextField(note,{note=it},label={AqsatiText("ملاحظات")})
+        AqsatiText("العميل والمنتج المرتبطان بالحركة يظلان كما هما.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }},confirmButton={Button(onClick={val v=parseMoney(amount);if(title.isNotBlank()&&v>0)onSave(initial.copy(title=title.trim(),amountPiasters=v,direction=direction,note=note.ifBlank{null},createdAt=createdAt))}){AqsatiText("حفظ التعديلات")}},dismissButton={TextButton(onClick=onDismiss){AqsatiText("إلغاء")}})
 }
 
 @Composable

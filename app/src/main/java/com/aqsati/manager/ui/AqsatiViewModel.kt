@@ -312,13 +312,13 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
 
     fun addCashEntry(
         title: String, amountPiasters: Long, direction: String, note: String = "",
-        customerId: Long? = null, contractId: Long? = null
+        customerId: Long? = null, contractId: Long? = null, createdAt: Long = System.currentTimeMillis()
     ) {
         if (title.isBlank() || amountPiasters <= 0 || direction !in setOf("IN", "OUT")) return
         viewModelScope.launch {
             dao.addCashEntry(CashEntryEntity(
                 title = title.trim(), amountPiasters = amountPiasters,
-                direction = direction, note = note.trim().ifBlank { null },
+                direction = direction, createdAt = createdAt, note = note.trim().ifBlank { null },
                 customerId = customerId, contractId = contractId
             ))
             logActivity("cash", "إضافة حركة للصندوق", title + " • " + (amountPiasters / 100.0) + " ج.م")
