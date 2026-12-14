@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.aqsati.manager.data.CustomerEntity
+import com.aqsati.manager.data.ContractEntity
 import com.aqsati.manager.ui.AqsatiViewModel
 import java.io.File
 import java.io.FileOutputStream
