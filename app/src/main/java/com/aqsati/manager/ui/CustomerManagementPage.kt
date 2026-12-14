@@ -408,9 +408,21 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
     }
 
     editingContract?.let { contract ->
-        ContractDetailsEditDialog(contract.productName, contract.notes.orEmpty(), onDismiss = { editingContract = null }) { name, notes ->
-            vm.updateContractDetails(contract.id, name, notes) { result ->
-                actionMessage = if (result.isSuccess) "تم تعديل بيانات العملية." else "تعذر تعديل العملية: ${result.exceptionOrNull()?.message}"
+        val contractRows = vm.installments.value.filter { it.contractId == contract.id && it.status != "CANCELLED" }
+        val firstDue = contractRows.filter { it.paidPiasters < it.amountPiasters }.minByOrNull { it.dueAt }?.dueAt ?: contract.firstDueAt
+        ContractFinancialEditDialog(contract, vm.purchaseCostPiasters(contract) ?: 0L, firstDue, contractRows.sumOf { it.paidPiasters },
+            onDismiss = { editingContract = null }) { name, notes, cashPrice, increase, down, count, due, purchaseCost, paidFromCash ->
+            vm.reviseContractFinancials(
+                contractId = contract.id, productName = name, notes = notes,
+                cashPricePiasters = cashPrice, increasePercent = increase,
+                downPaymentPiasters = down, installmentCount = count,
+                firstDueAt = due, scheduleType = "MONTHLY",
+                newPurchaseCostPiasters = purchaseCost, purchaseCostPaidFromCash = paidFromCash
+            ) { result ->
+                actionMessage = result.fold(
+                    { "تم تعديل بيانات المنتج والأسعار والمقدم والتكلفة وجدول الأقساط." },
+                    { "تعذر تعديل العملية: ${it.message ?: "خطأ"}" }
+                )
             }
             editingContract = null
         }
@@ -847,6 +859,71 @@ private fun CustomerFormDialog(
 
 private fun moneyText(piasters: Long): String = "%,.2f ج.م".format(Locale.US, piasters / 100.0)
 
+@Composable
+private fun ContractFinancialEditDialog(
+    initial: ContractEntity, initialPurchaseCost: Long, initialFirstDueAt: Long, initialPaidSoFar: Long,
+    onDismiss: () -> Unit,
+    onSave: (String, String, Long, Double, Long, Int, Long, Long, Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    var name by remember(initial.id) { mutableStateOf(initial.productName) }
+    var notes by remember(initial.id) { mutableStateOf(initial.notes.orEmpty()) }
+    var cashPrice by remember(initial.id) { mutableStateOf(String.format(Locale.US, "%.2f", initial.cashPricePiasters / 100.0)) }
+    var purchaseCost by remember(initial.id) { mutableStateOf(String.format(Locale.US, "%.2f", initialPurchaseCost / 100.0)) }
+    var percent by remember(initial.id) { mutableStateOf(initial.increasePercent.toString()) }
+    var down by remember(initial.id) { mutableStateOf(String.format(Locale.US, "%.2f", initial.downPaymentPiasters / 100.0)) }
+    var count by remember(initial.id) { mutableStateOf(initial.installmentCount.toString()) }
+    var due by remember(initial.id) { mutableLongStateOf(initialFirstDueAt) }
+    var paidFromCash by remember(initial.id) { mutableStateOf(initial.purchaseCostPaidFromCash) }
+    var validation by remember { mutableStateOf("") }
+    val price = parseMoneyLocal(cashPrice)
+    val cost = parseMoneyLocal(purchaseCost)
+    val downPayment = parseMoneyLocal(down)
+    val increase = percent.trim().replace(',', '.').toDoubleOrNull()
+    val installmentCount = count.toIntOrNull()
+    val total = if (price > 0 && downPayment in 0..price && increase != null && increase.isFinite() && increase >= 0.0) {
+        runCatching {
+            java.math.BigDecimal.valueOf(price - downPayment)
+                .multiply(java.math.BigDecimal.ONE.add(java.math.BigDecimal.valueOf(increase).divide(java.math.BigDecimal.valueOf(100), 12, java.math.RoundingMode.HALF_UP)))
+                .add(java.math.BigDecimal.valueOf(downPayment)).setScale(0, java.math.RoundingMode.HALF_UP).longValueExact()
+        }.getOrNull()
+    } else null
+    AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("تعديل اتفاق العملية بالكامل") },
+        text = { Column(Modifier.heightIn(max = 570.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AqsatiText("بيانات المنتج", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            OutlinedTextField(name, { name = it; validation = "" }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("اسم المنتج") })
+            OutlinedTextField(notes, { notes = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("ملاحظات") }, minLines = 2)
+            AqsatiText("الأسعار والحسابات", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            OutlinedTextField(cashPrice, { cashPrice = it; validation = "" }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("سعر البيع النقدي") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            OutlinedTextField(purchaseCost, { purchaseCost = it; validation = "" }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("تكلفة الشراء") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = paidFromCash, onCheckedChange = { paidFromCash = it })
+                AqsatiText("تكلفة الشراء مدفوعة من الصندوق")
+            }
+            OutlinedTextField(percent, { percent = it; validation = "" }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("نسبة الزيادة على المتبقي بعد المقدم %") })
+            OutlinedTextField(down, { down = it; validation = "" }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("مقدم العميل") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            OutlinedTextField(count, { count = it; validation = "" }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("عدد الأقساط") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            if (total != null && installmentCount != null && installmentCount > 0) {
+                AqsatiText("إجمالي الاتفاق الجديد: ${moneyText(total)}")
+                AqsatiText("المتبقي بعد المقدم والتحصيلات: ${moneyText((total - downPayment - initialPaidSoFar).coerceAtLeast(0L))}")
+                AqsatiText("متوسط القسط الجديد: ${moneyText((total - downPayment - initialPaidSoFar).coerceAtLeast(0L) / installmentCount)}")
+            }
+            OutlinedButton(onClick = {
+                val cal = Calendar.getInstance().apply { timeInMillis = due }
+                DatePickerDialog(context, { _, y, m, d -> due = Calendar.getInstance().apply { set(y, m, d, 9, 0, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis },
+                    cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+            }, modifier = Modifier.fillMaxWidth()) { AqsatiText("موعد أول قسط متبقٍ: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(due))) }
+            if (validation.isNotBlank()) AqsatiText(validation, color = MaterialTheme.colorScheme.error)
+            AqsatiText("سيتم الحفاظ على التحصيلات السابقة وتسجيل فرق المقدم أو تكلفة الشراء كحركة تسوية في الصندوق.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } },
+        confirmButton = { Button(enabled = name.isNotBlank() && price > 0L && cost > 0L && downPayment in 0..price &&
+            increase != null && increase.isFinite() && increase >= 0.0 && installmentCount != null && installmentCount > 0,
+            onClick = { if (increase != null && installmentCount != null) onSave(name.trim(), notes, price, increase, downPayment, installmentCount, due, cost, paidFromCash) }) {
+            AqsatiText("حفظ التعديلات")
+        } },
+        dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } }
+    )
+}
 @Composable
 private fun ContractDetailsEditDialog(initialName: String, initialNotes: String, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
     var name by remember(initialName) { mutableStateOf(initialName) }
