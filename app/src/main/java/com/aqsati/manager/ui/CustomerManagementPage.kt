@@ -339,6 +339,12 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
     var selectingContracts by remember { mutableStateOf(false) }
     var selectedContractIds by remember { mutableStateOf(setOf<Long>()) }
     var confirmBulkContractDelete by remember { mutableStateOf(false) }
+    var selectingInstallments by remember { mutableStateOf(false) }
+    var selectedInstallmentIds by remember { mutableStateOf(setOf<Long>()) }
+    var confirmBulkInstallmentDelete by remember { mutableStateOf(false) }
+    var selectingPayments by remember { mutableStateOf(false) }
+    var selectedPaymentIds by remember { mutableStateOf(setOf<Long>()) }
+    var confirmBulkPaymentDelete by remember { mutableStateOf(false) }
     val allInstallments by vm.installments.collectAsState()
     val allExpenses by vm.expenses.collectAsState()
     val allCashEntries by vm.cashEntries.collectAsState()
@@ -361,6 +367,28 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
             Button(onClick = onAddProduct, modifier = Modifier.weight(1f)) { AqsatiText("إضافة منتج لهذا العميل") }
             OutlinedButton(onClick = { selectingContracts = !selectingContracts; selectedContractIds = emptySet() }) {
                 AqsatiText(if (selectingContracts) "إلغاء التحديد" else "تحديد")
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            TextButton(onClick = { selectingInstallments = !selectingInstallments; selectedInstallmentIds = emptySet(); if (selectingInstallments) selectingPayments = false }) {
+                AqsatiText(if (selectingInstallments) "إلغاء تحديد الأقساط" else "تحديد الأقساط")
+            }
+            TextButton(onClick = { selectingPayments = !selectingPayments; selectedPaymentIds = emptySet(); if (selectingPayments) selectingInstallments = false }) {
+                AqsatiText(if (selectingPayments) "إلغاء تحديد الدفعات" else "تحديد الدفعات")
+            }
+        }
+        if (selectingInstallments) {
+            val visibleIds = allInstallments.filter { row -> contracts.any { it.id == row.contractId } && row.status != "CANCELLED" }.map { it.id }.toSet()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { selectedInstallmentIds = if (selectedInstallmentIds.containsAll(visibleIds)) selectedInstallmentIds - visibleIds else selectedInstallmentIds + visibleIds }, modifier = Modifier.weight(1f)) { AqsatiText("تحديد / إلغاء الكل") }
+                Button(onClick = { confirmBulkInstallmentDelete = true }, enabled = selectedInstallmentIds.isNotEmpty(), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("حذف الأقساط (${selectedInstallmentIds.size})") }
+            }
+        }
+        if (selectingPayments) {
+            val visiblePaymentIds = payments.filter { payment -> allInstallments.any { row -> row.id == payment.installmentId && contracts.any { it.id == row.contractId } } }.map { it.id }.toSet()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { selectedPaymentIds = if (selectedPaymentIds.containsAll(visiblePaymentIds)) selectedPaymentIds - visiblePaymentIds else selectedPaymentIds + visiblePaymentIds }, modifier = Modifier.weight(1f)) { AqsatiText("تحديد / إلغاء الكل") }
+                Button(onClick = { confirmBulkPaymentDelete = true }, enabled = selectedPaymentIds.isNotEmpty(), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("حذف الدفعات (${selectedPaymentIds.size})") }
             }
         }
         if (selectingContracts) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -450,15 +478,20 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                 Surface(color = rowColor, shape = MaterialTheme.shapes.medium) {
                                     Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (selectingInstallments) Checkbox(checked = installment.id in selectedInstallmentIds, onCheckedChange = { checked ->
+                                                selectedInstallmentIds = if (checked) selectedInstallmentIds + installment.id else selectedInstallmentIds - installment.id
+                                            })
                                             Column(Modifier.weight(1f)) {
                                                 AqsatiText("القسط " + (index + 1), fontWeight = FontWeight.Bold)
                                                 AqsatiText("موعده: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(installment.dueAt)),
                                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             AqsatiText(moneyText(installment.amountPiasters), fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-                                            IconButton(onClick = { editingInstallment = installment }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل القسط") }
-                                            IconButton(onClick = { deletingInstallment = installment }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف القسط", tint = MaterialTheme.colorScheme.error) }
-                                            if (installment.paidPiasters < installment.amountPiasters) OutlinedButton(onClick = { paying = installment }) { AqsatiText("تحصيل") }
+                                            if (!selectingInstallments) {
+                                                IconButton(onClick = { editingInstallment = installment }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل القسط") }
+                                                IconButton(onClick = { deletingInstallment = installment }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف القسط", tint = MaterialTheme.colorScheme.error) }
+                                                if (installment.paidPiasters < installment.amountPiasters) OutlinedButton(onClick = { paying = installment }) { AqsatiText("تحصيل") }
+                                            }
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                             CustomerStatCard("المدفوع", moneyText(installment.paidPiasters), Modifier.weight(1f))
@@ -470,12 +503,17 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                             AqsatiText("سجل الدفعات", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
                                             installmentPayments.forEach { payment ->
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    if (selectingPayments) Checkbox(checked = payment.id in selectedPaymentIds, onCheckedChange = { checked ->
+                                                        selectedPaymentIds = if (checked) selectedPaymentIds + payment.id else selectedPaymentIds - payment.id
+                                                    })
                                                     AqsatiText(moneyText(payment.amountPiasters) + " • " +
                                                         SimpleDateFormat("yyyy/MM/dd - hh:mm a", Locale.getDefault()).format(Date(payment.paidAt)) +
                                                         (payment.note?.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""),
                                                         modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    IconButton(onClick = { editingPayment = payment }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل الدفعة") }
-                                                    IconButton(onClick = { deletingPayment = payment }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف الدفعة", tint = MaterialTheme.colorScheme.error) }
+                                                    if (!selectingPayments) {
+                                                        IconButton(onClick = { editingPayment = payment }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل الدفعة") }
+                                                        IconButton(onClick = { deletingPayment = payment }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف الدفعة", tint = MaterialTheme.colorScheme.error) }
+                                                    }
                                                 }
                                             }
                                         }
@@ -489,6 +527,38 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
         }
     }
 
+    if (confirmBulkInstallmentDelete) {
+        val selectedRows = allInstallments.filter { it.id in selectedInstallmentIds }
+        val selectedPaymentRows = payments.filter { payment -> payment.installmentId in selectedRows.map { it.id }.toSet() }
+        AlertDialog(onDismissRequest = { confirmBulkInstallmentDelete = false },
+            title = { AqsatiText("مراجعة حذف الأقساط المحددة") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AqsatiText("عدد الأقساط: ${selectedRows.size}")
+                AqsatiText("إجمالي قيم الأقساط: ${moneyText(selectedRows.sumOf { it.amountPiasters })}")
+                AqsatiText("المبالغ المحصلة التي ستُحذف سجلاتها: ${moneyText(selectedPaymentRows.sumOf { it.amountPiasters })}")
+                AqsatiText("سيتم تعديل إجمالي العملية وعدد أقساطها وإعادة حساب حالتها تلقائيًا.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { Button(onClick = {
+                vm.deleteInstallments(selectedInstallmentIds) { result -> result.fold({ actionMessage = "تم حذف $it قسط وتحديث إجماليات العمليات." }, { actionMessage = "تعذر الحذف: ${it.message}" }) }
+                confirmBulkInstallmentDelete = false; selectingInstallments = false; selectedInstallmentIds = emptySet()
+            }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("تأكيد الحذف") } },
+            dismissButton = { TextButton(onClick = { confirmBulkInstallmentDelete = false }) { AqsatiText("إلغاء") } })
+    }
+    if (confirmBulkPaymentDelete) {
+        val selectedRows = payments.filter { it.id in selectedPaymentIds }
+        AlertDialog(onDismissRequest = { confirmBulkPaymentDelete = false },
+            title = { AqsatiText("مراجعة حذف الدفعات المحددة") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AqsatiText("عدد الدفعات: ${selectedRows.size}")
+                AqsatiText("إجمالي المبلغ المحصل: ${moneyText(selectedRows.sumOf { it.amountPiasters })}")
+                AqsatiText("سيتم إعادة حساب الأقساط وحالة كل عملية بعد الحذف.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { Button(onClick = {
+                vm.deletePayments(selectedPaymentIds) { result -> result.fold({ actionMessage = "تم حذف $it دفعة وإعادة حساب حالات السداد." }, { actionMessage = "تعذر الحذف: ${it.message}" }) }
+                confirmBulkPaymentDelete = false; selectingPayments = false; selectedPaymentIds = emptySet()
+            }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("تأكيد الحذف") } },
+            dismissButton = { TextButton(onClick = { confirmBulkPaymentDelete = false }) { AqsatiText("إلغاء") } })
+    }
     if (confirmBulkContractDelete) {
         val targets = contracts.filter { it.id in selectedContractIds }
         val rows = allInstallments.filter { it.contractId in selectedContractIds }

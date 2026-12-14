@@ -499,6 +499,32 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
             }.onFailure { onResult(Result.failure(it)) }
         }
     }
+    fun deleteInstallments(ids: Set<Long>, onResult: (Result<Int>) -> Unit = {}) {
+        if (ids.isEmpty()) { onResult(Result.success(0)); return }
+        viewModelScope.launch {
+            runCatching {
+                val before = installments.value.filter { it.id in ids }
+                val deleted = dao.deleteInstallmentsSafely(before.map { it.id })
+                if (deleted > 0) logActivity("installments", "حذف أقساط متعددة",
+                    "تم حذف $deleted قسط بإجمالي ${before.sumOf { it.amountPiasters } / 100.0} ج.م، والتحصيلات التابعة لها ${before.sumOf { it.paidPiasters } / 100.0} ج.م.")
+                deleted
+            }.onSuccess { onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
+        }
+    }
+
+    fun deletePayments(ids: Set<Long>, onResult: (Result<Int>) -> Unit = {}) {
+        if (ids.isEmpty()) { onResult(Result.success(0)); return }
+        viewModelScope.launch {
+            runCatching {
+                val before = payments.value.filter { it.id in ids }
+                val deleted = dao.deletePaymentsSafely(before.map { it.id })
+                if (deleted > 0) logActivity("payments", "حذف دفعات متعددة",
+                    "تم حذف $deleted دفعة بإجمالي ${before.sumOf { it.amountPiasters } / 100.0} ج.م وإعادة حساب حالات الأقساط والعمليات.")
+                deleted
+            }.onSuccess { onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
+        }
+    }
+
     fun deleteContracts(ids: Set<Long>, onResult: (Result<Int>) -> Unit = {}) {
         if (ids.isEmpty()) { onResult(Result.success(0)); return }
         viewModelScope.launch {

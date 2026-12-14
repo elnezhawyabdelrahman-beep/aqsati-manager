@@ -603,6 +603,20 @@ interface AqsatiDao {
     @Query("DELETE FROM installments WHERE id = :installmentId") suspend fun deleteInstallmentRow(installmentId: Long): Int
 
     @Transaction
+    suspend fun deleteInstallmentsSafely(ids: List<Long>): Int {
+        var deleted = 0
+        ids.distinct().forEach { id -> if (deleteInstallmentSafely(id)) deleted++ }
+        return deleted
+    }
+
+    @Transaction
+    suspend fun deletePaymentsSafely(ids: List<Long>): Int {
+        var deleted = 0
+        ids.distinct().forEach { id -> if (deletePaymentSafely(id)) deleted++ }
+        return deleted
+    }
+
+    @Transaction
     suspend fun deleteContractSafely(contractId: Long): Boolean {
         if (getContract(contractId) == null) return false
         deleteContractPayments(contractId); deleteContractInstallments(contractId)
