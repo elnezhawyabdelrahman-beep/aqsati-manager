@@ -394,6 +394,17 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
             }.onFailure { onResult(Result.failure(it)) }
         }
     }
+    fun deleteExpenses(ids: Set<Long>, onResult: (Result<Int>) -> Unit = {}) {
+        if (ids.isEmpty()) { onResult(Result.success(0)); return }
+        viewModelScope.launch {
+            runCatching {
+                val selected = expenses.value.filter { it.id in ids }
+                val deleted = dao.deleteExpensesByIds(selected.map { it.id })
+                if (deleted > 0) logActivity("expenses", "حذف مصروفات متعددة", "تم حذف $deleted مصروف بإجمالي ${selected.sumOf { it.amountPiasters } / 100.0} ج.م: ${selected.joinToString("، ") { it.title }}. تم تحديث رصيد الصندوق تلقائيًا حسب طريقة الدفع.")
+                deleted
+            }.onSuccess { onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
+        }
+    }
     fun updateCashEntry(item: CashEntryEntity, onResult: (Result<Unit>) -> Unit = {}) {
         if (item.title.isBlank() || item.amountPiasters <= 0L || item.direction !in setOf("IN", "OUT") || item.createdAt <= 0L) {
             onResult(Result.failure(IllegalArgumentException("راجع بيانات الحركة النقدية."))); return
@@ -419,6 +430,17 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                 if (item != null) logActivity("cash", "حذف حركة نقدية", "${item.title} • ${item.amountPiasters / 100.0} ج.م • ${item.direction}.")
                 onResult(Result.success(item != null))
             }.onFailure { onResult(Result.failure(it)) }
+        }
+    }
+    fun deleteCashEntries(ids: Set<Long>, onResult: (Result<Int>) -> Unit = {}) {
+        if (ids.isEmpty()) { onResult(Result.success(0)); return }
+        viewModelScope.launch {
+            runCatching {
+                val selected = cashEntries.value.filter { it.id in ids && it.direction != "OPENING_ADJUSTMENT" }
+                val deleted = dao.deleteCashEntriesByIds(selected.map { it.id })
+                if (deleted > 0) logActivity("cash", "حذف حركات نقدية متعددة", "تم حذف $deleted حركة بإجمالي ${selected.sumOf { it.amountPiasters } / 100.0} ج.م: ${selected.joinToString("، ") { it.title }}.")
+                deleted
+            }.onSuccess { onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
         }
     }
     fun deleteContract(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {

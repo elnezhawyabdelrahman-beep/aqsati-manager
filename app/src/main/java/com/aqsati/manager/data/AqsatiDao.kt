@@ -538,10 +538,12 @@ interface AqsatiDao {
     @Query("UPDATE expenses SET title = :title, amountPiasters = :amount, category = :category, note = :note, createdAt = :createdAt, paidFromCash = :paidFromCash, customerId = :customerId, contractId = :contractId WHERE id = :id")
     suspend fun updateExpenseFields(id: Long, title: String, amount: Long, category: String, note: String?, createdAt: Long, paidFromCash: Boolean, customerId: Long?, contractId: Long?): Int
     @Query("DELETE FROM expenses WHERE id = :id") suspend fun deleteExpenseById(id: Long): Int
+    @Query("DELETE FROM expenses WHERE id IN (:ids)") suspend fun deleteExpensesByIds(ids: List<Long>): Int
     @Query("SELECT * FROM cash_entries WHERE id = :id LIMIT 1") suspend fun getCashEntryById(id: Long): CashEntryEntity?
     @Query("UPDATE cash_entries SET title = :title, amountPiasters = :amount, direction = :direction, createdAt = :createdAt, note = :note, customerId = :customerId, contractId = :contractId WHERE id = :id AND direction != 'OPENING_ADJUSTMENT'")
     suspend fun updateCashEntryFields(id: Long, title: String, amount: Long, direction: String, createdAt: Long, note: String?, customerId: Long?, contractId: Long?): Int
     @Query("DELETE FROM cash_entries WHERE id = :id AND direction != 'OPENING_ADJUSTMENT'") suspend fun deleteCashEntryById(id: Long): Int
+    @Query("DELETE FROM cash_entries WHERE id IN (:ids) AND direction != 'OPENING_ADJUSTMENT'") suspend fun deleteCashEntriesByIds(ids: List<Long>): Int
 
     @Transaction
     suspend fun updatePaymentSafely(id: Long, amount: Long, paidAt: Long, note: String?): Boolean {

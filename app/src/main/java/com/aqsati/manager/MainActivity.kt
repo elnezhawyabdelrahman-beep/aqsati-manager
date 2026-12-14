@@ -1554,6 +1554,9 @@ private fun CashPage(
     var status by remember { mutableStateOf<String?>(null) }
     var editingCashEntry by remember { mutableStateOf<CashEntryEntity?>(null) }
     var deletingCashEntry by remember { mutableStateOf<CashEntryEntity?>(null) }
+    var selectingCashEntries by remember { mutableStateOf(false) }
+    var selectedCashEntryIds by remember { mutableStateOf(setOf<Long>()) }
+    var confirmBulkCashDelete by remember { mutableStateOf(false) }
     val orderedContracts = contracts.sortedWith(
         compareBy<ContractEntity> { customers.firstOrNull { customer -> customer.id == it.customerId }?.fullName.orEmpty().lowercase(Locale.ROOT) }
             .thenByDescending { it.createdAt }
@@ -1655,7 +1658,26 @@ private fun CashPage(
                 }
             }
         }
-        item { AqsatiText("سجل الحركات النقدية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AqsatiText("سجل الحركات النقدية", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { selectingCashEntries = !selectingCashEntries; selectedCashEntryIds = emptySet() }) {
+                    AqsatiText(if (selectingCashEntries) "إلغاء التحديد" else "تحديد")
+                }
+            }
+            if (selectingCashEntries) {
+                val editableIds = cashEntries.filter { it.direction != "OPENING_ADJUSTMENT" }.map { it.id }.toSet()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        selectedCashEntryIds = if (selectedCashEntryIds == editableIds) emptySet() else editableIds
+                    }, modifier = Modifier.weight(1f)) { AqsatiText(if (selectedCashEntryIds == editableIds) "إلغاء تحديد الكل" else "تحديد الكل") }
+                    Button(onClick = { confirmBulkCashDelete = true }, enabled = selectedCashEntryIds.isNotEmpty(),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error), modifier = Modifier.weight(1f)) {
+                        AqsatiText("حذف المحدد (" + selectedCashEntryIds.size + ")")
+                    }
+                }
+            }
+        }
         if (history.isEmpty()) item { EmptyState("لا توجد حركات مسجلة", "ستظهر هنا التحصيلات والمصروفات والحركات النقدية بالتاريخ والوقت.") }
         items(history, key = { it.id }) { movement ->
             Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
@@ -1667,10 +1689,14 @@ private fun CashPage(
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val editableEntry = cashEntries.firstOrNull { "cash-${it.id}" == movement.id && it.direction != "OPENING_ADJUSTMENT" }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (selectingCashEntries && editableEntry != null) Checkbox(
+                            checked = editableEntry.id in selectedCashEntryIds,
+                            onCheckedChange = { checked -> selectedCashEntryIds = if (checked) selectedCashEntryIds + editableEntry.id else selectedCashEntryIds - editableEntry.id }
+                        )
                         AqsatiText(movement.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                         AqsatiText((if (movement.direction == "IN") "+" else if (movement.direction == "OUT") "−" else "↔ ") + money(movement.amount),
                             fontWeight = FontWeight.Bold, color = if (movement.direction == "IN") Color(0xFF247A45) else MaterialTheme.colorScheme.error)
-                        if (editableEntry != null) {
+                        if (editableEntry != null && !selectingCashEntries) {
                             IconButton(onClick = { editingCashEntry = editableEntry }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل الحركة") }
                             IconButton(onClick = { deletingCashEntry = editableEntry }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف الحركة", tint = MaterialTheme.colorScheme.error) }
                         }
@@ -1696,6 +1722,29 @@ private fun CashPage(
             }
             editingCashEntry = null
         }
+    }
+    if (confirmBulkCashDelete) {
+        val selected = cashEntries.filter { it.id in selectedCashEntryIds && it.direction != "OPENING_ADJUSTMENT" }
+        AlertDialog(
+            onDismissRequest = { confirmBulkCashDelete = false },
+            title = { AqsatiText("مراجعة حذف حركات الصندوق") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AqsatiText("عدد الحركات: " + selected.size)
+                AqsatiText("إجمالي القيم: " + money(selected.sumOf { it.amountPiasters }))
+                AqsatiText("الوارد: " + money(selected.filter { it.direction == "IN" }.sumOf { it.amountPiasters }))
+                AqsatiText("الصادر: " + money(selected.filter { it.direction == "OUT" }.sumOf { it.amountPiasters }))
+                AqsatiText("لن يتم حذف رصيد البداية. سيُعاد حساب رصيد الصندوق بعد الحذف.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { Button(onClick = {
+                vm.deleteCashEntries(selectedCashEntryIds) { result ->
+                    status = result.fold({ "تم حذف " + it + " حركة وتحديث رصيد الصندوق." }, { "تعذر الحذف: " + (it.message ?: "خطأ") })
+                }
+                confirmBulkCashDelete = false
+                selectingCashEntries = false
+                selectedCashEntryIds = emptySet()
+            }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("تأكيد الحذف") } },
+            dismissButton = { TextButton(onClick = { confirmBulkCashDelete = false }) { AqsatiText("إلغاء") } }
+        )
     }
     deletingCashEntry?.let { entry ->
         AlertDialog(onDismissRequest = { deletingCashEntry = null }, title = { AqsatiText("حذف حركة الصندوق") },
@@ -1813,6 +1862,9 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
     var editingExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
     var deletingExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
     var expenseMessage by remember { mutableStateOf("") }
+    var selectingExpenses by remember { mutableStateOf(false) }
+    var selectedExpenseIds by remember { mutableStateOf(setOf<Long>()) }
+    var confirmBulkExpenseDelete by remember { mutableStateOf(false) }
     val allContracts = contracts.sortedWith(
         compareBy<ContractEntity> { customers.firstOrNull { customer -> customer.id == it.customerId }?.fullName.orEmpty().lowercase(Locale.ROOT) }
             .thenByDescending { it.createdAt }
@@ -1822,6 +1874,24 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
     val extraTotal = extraExpenses.sumOf { it.amountPiasters }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AqsatiText("إدارة المصروفات", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                TextButton(onClick = {
+                    selectingExpenses = !selectingExpenses
+                    selectedExpenseIds = emptySet()
+                }) { AqsatiText(if (selectingExpenses) "إلغاء التحديد" else "تحديد") }
+            }
+            if (selectingExpenses) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    selectedExpenseIds = if (selectedExpenseIds.size == extraExpenses.size) emptySet() else extraExpenses.map { it.id }.toSet()
+                }, modifier = Modifier.weight(1f)) { AqsatiText(if (selectedExpenseIds.size == extraExpenses.size) "إلغاء تحديد الكل" else "تحديد الكل") }
+                Button(onClick = { confirmBulkExpenseDelete = true }, enabled = selectedExpenseIds.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error), modifier = Modifier.weight(1f)) {
+                    AqsatiText("حذف المحدد (" + selectedExpenseIds.size + ")")
+                }
+            }
+        }
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1871,17 +1941,22 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (selectingExpenses) Checkbox(checked = expense.id in selectedExpenseIds, onCheckedChange = { checked ->
+                            selectedExpenseIds = if (checked) selectedExpenseIds + expense.id else selectedExpenseIds - expense.id
+                        })
                         AqsatiText(expense.title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
                         AqsatiText(money(expense.amountPiasters), fontWeight = FontWeight.Bold)
-                        IconButton(onClick = { editingExpense = expense }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل المصروف") }
-                        IconButton(onClick = { deletingExpense = expense }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف المصروف", tint = MaterialTheme.colorScheme.error) }
+                        if (!selectingExpenses) {
+                            IconButton(onClick = { editingExpense = expense }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل المصروف") }
+                            IconButton(onClick = { deletingExpense = expense }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف المصروف", tint = MaterialTheme.colorScheme.error) }
+                        }
                     }
                     AqsatiText(listOfNotNull(customer?.fullName, product?.productName, expense.category).joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     AqsatiText(if (expense.paidFromCash) "مدفوع من الصندوق" else "غير مدفوع من الصندوق",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (expense.paidFromCash) Color(0xFF247A45) else Color(0xFF8A6100))
-                    if (!expense.paidFromCash) OutlinedButton(onClick = { vm.markExpensePaidFromCash(expense.id) }, modifier = Modifier.fillMaxWidth()) {
+                    if (!selectingExpenses && !expense.paidFromCash) OutlinedButton(onClick = { vm.markExpensePaidFromCash(expense.id) }, modifier = Modifier.fillMaxWidth()) {
                         AqsatiText("تسجيل دفعه من الصندوق")
                     }
                 }
@@ -1905,6 +1980,28 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
             }
             showAdd = false; editingExpense = null
         })
+    if (confirmBulkExpenseDelete) {
+        val selected = extraExpenses.filter { it.id in selectedExpenseIds }
+        AlertDialog(
+            onDismissRequest = { confirmBulkExpenseDelete = false },
+            title = { AqsatiText("مراجعة حذف المصروفات المحددة") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AqsatiText("عدد المصروفات: " + selected.size)
+                AqsatiText("إجمالي المبلغ: " + money(selected.sumOf { it.amountPiasters }))
+                AqsatiText("المدفوع من الصندوق: " + money(selected.filter { it.paidFromCash }.sumOf { it.amountPiasters }))
+                AqsatiText("سيتم تحديث رصيد الصندوق والإجماليات تلقائيًا بعد الحذف.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { Button(onClick = {
+                vm.deleteExpenses(selectedExpenseIds) { result ->
+                    expenseMessage = result.fold({ "تم حذف " + it + " مصروفات وتحديث الإجماليات." }, { "تعذر الحذف: " + (it.message ?: "خطأ") })
+                }
+                confirmBulkExpenseDelete = false
+                selectingExpenses = false
+                selectedExpenseIds = emptySet()
+            }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("تأكيد الحذف") } },
+            dismissButton = { TextButton(onClick = { confirmBulkExpenseDelete = false }) { AqsatiText("إلغاء") } }
+        )
+    }
     deletingExpense?.let { expense ->
         AlertDialog(onDismissRequest = { deletingExpense = null }, title = { AqsatiText("حذف المصروف") },
             text = { AqsatiText("سيتم حذف «${expense.title}»، وإذا كان مدفوعاً من الصندوق فسيتم تحديث الرصيد تلقائياً. هل تريد المتابعة؟") },
