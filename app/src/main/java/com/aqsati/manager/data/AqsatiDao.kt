@@ -233,9 +233,9 @@ interface AqsatiDao {
     @Query("SELECT COUNT(*) FROM cash_entries WHERE contractId = :contractId AND direction = 'OUT' AND title = 'تكلفة شراء المنتج'")
     suspend fun countContractPurchaseCostEntries(contractId: Long): Int
 
-    @Query("UPDATE contracts SET productName = :productName, notes = :notes, cashPricePiasters = :cashPrice, increasePercent = :increasePercent, downPaymentPiasters = :downPayment, totalInstallmentPiasters = :total, installmentCount = :installmentCount, firstDueAt = :firstDueAt, scheduleType = :scheduleType WHERE id = :contractId AND status = 'ACTIVE'")
+    @Query("UPDATE contracts SET productName = :productName, notes = :notes, productPhotoUri = :productPhotoUri, cashPricePiasters = :cashPrice, increasePercent = :increasePercent, downPaymentPiasters = :downPayment, totalInstallmentPiasters = :total, installmentCount = :installmentCount, firstDueAt = :firstDueAt, scheduleType = :scheduleType WHERE id = :contractId AND status = 'ACTIVE'")
     suspend fun updateContractFinancialFields(
-        contractId: Long, productName: String, notes: String?, cashPrice: Long, increasePercent: Double, downPayment: Long,
+        contractId: Long, productName: String, notes: String?, productPhotoUri: String?, cashPrice: Long, increasePercent: Double, downPayment: Long,
         total: Long, installmentCount: Int, firstDueAt: Long, scheduleType: String
     ): Int
 
@@ -257,6 +257,7 @@ interface AqsatiDao {
         installmentCount: Int,
         firstDueAt: Long,
         scheduleType: String,
+        productPhotoUri: String? = null,
         manualInstallmentPiasters: Long? = null,
         purchaseCostCiphertext: String? = null,
         purchaseCostPaidFromCash: Boolean? = null,
@@ -295,7 +296,7 @@ interface AqsatiDao {
         }
 
         check(updateContractFinancialFields(
-            contractId, productName.trim(), notes?.trim()?.ifBlank { null }, cashPrice, increasePercent, downPayment, total,
+            contractId, productName.trim(), notes?.trim()?.ifBlank { null }, productPhotoUri, cashPrice, increasePercent, downPayment, total,
             installmentCount, firstDueAt, scheduleType
         ) == 1) { "تعذر تحديث بيانات العملية" }
 

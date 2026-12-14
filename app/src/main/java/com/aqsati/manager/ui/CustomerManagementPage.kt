@@ -589,12 +589,12 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
         val contractRows = vm.installments.value.filter { it.contractId == contract.id && it.status != "CANCELLED" }
         val firstDue = contractRows.filter { it.paidPiasters < it.amountPiasters }.minByOrNull { it.dueAt }?.dueAt ?: contract.firstDueAt
         ContractFinancialEditDialog(contract, vm.purchaseCostPiasters(contract) ?: 0L, firstDue, contractRows.sumOf { it.paidPiasters },
-            onDismiss = { editingContract = null }) { name, notes, cashPrice, increase, down, count, due, purchaseCost, paidFromCash ->
+            onDismiss = { editingContract = null }) { name, notes, cashPrice, increase, down, count, due, purchaseCost, paidFromCash, photoUri ->
             vm.reviseContractFinancials(
                 contractId = contract.id, productName = name, notes = notes,
                 cashPricePiasters = cashPrice, increasePercent = increase,
                 downPaymentPiasters = down, installmentCount = count,
-                firstDueAt = due, scheduleType = "MONTHLY",
+                firstDueAt = due, scheduleType = "MONTHLY", productPhotoUri = photoUri,
                 newPurchaseCostPiasters = purchaseCost, purchaseCostPaidFromCash = paidFromCash
             ) { result ->
                 actionMessage = result.fold(
@@ -1041,11 +1041,12 @@ private fun moneyText(piasters: Long): String = "%,.2f ج.م".format(Locale.US, 
 private fun ContractFinancialEditDialog(
     initial: ContractEntity, initialPurchaseCost: Long, initialFirstDueAt: Long, initialPaidSoFar: Long,
     onDismiss: () -> Unit,
-    onSave: (String, String, Long, Double, Long, Int, Long, Long, Boolean) -> Unit
+    onSave: (String, String, Long, Double, Long, Int, Long, Long, Boolean, String?) -> Unit
 ) {
     val context = LocalContext.current
     var name by remember(initial.id) { mutableStateOf(initial.productName) }
     var notes by remember(initial.id) { mutableStateOf(initial.notes.orEmpty()) }
+    var photoUri by remember(initial.id) { mutableStateOf(initial.productPhotoUri) }
     var cashPrice by remember(initial.id) { mutableStateOf(String.format(Locale.US, "%.2f", initial.cashPricePiasters / 100.0)) }
     var purchaseCost by remember(initial.id) { mutableStateOf(String.format(Locale.US, "%.2f", initialPurchaseCost / 100.0)) }
     var percent by remember(initial.id) { mutableStateOf(initial.increasePercent.toString()) }
@@ -1071,6 +1072,7 @@ private fun ContractFinancialEditDialog(
             AqsatiText("بيانات المنتج", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             OutlinedTextField(name, { name = it; validation = "" }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("اسم المنتج") })
             OutlinedTextField(notes, { notes = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("ملاحظات") }, minLines = 2)
+            PhotoPickerRow(photoUri, { photoUri = it })
             AqsatiText("الأسعار والحسابات", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             OutlinedTextField(cashPrice, { cashPrice = it; validation = "" }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("سعر البيع النقدي") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             OutlinedTextField(purchaseCost, { purchaseCost = it; validation = "" }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("تكلفة الشراء") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
@@ -1096,7 +1098,7 @@ private fun ContractFinancialEditDialog(
         } },
         confirmButton = { Button(enabled = name.isNotBlank() && price > 0L && cost > 0L && downPayment in 0..price &&
             increase != null && increase.isFinite() && increase >= 0.0 && installmentCount != null && installmentCount > 0,
-            onClick = { if (increase != null && installmentCount != null) onSave(name.trim(), notes, price, increase, downPayment, installmentCount, due, cost, paidFromCash) }) {
+            onClick = { if (increase != null && installmentCount != null) onSave(name.trim(), notes, price, increase, downPayment, installmentCount, due, cost, paidFromCash, photoUri) }) {
             AqsatiText("حفظ التعديلات")
         } },
         dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } }
