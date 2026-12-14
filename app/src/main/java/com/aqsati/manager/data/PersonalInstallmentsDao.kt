@@ -164,5 +164,15 @@ import java.util.Calendar
   purchasesForSeller(id).forEach{deletePersonalPurchaseSafely(it.id)}
   return deleteSellerRow(id)==1
  }
+ @Transaction suspend fun deletePersonalPurchasesSafely(ids:List<Long>):Int {
+  var count=0
+  ids.distinct().forEach { if(deletePersonalPurchaseSafely(it)) count++ }
+  return count
+ }
+ @Transaction suspend fun deletePersonalSellersSafely(ids:List<Long>):Int {
+  var count=0
+  ids.distinct().forEach { if(deletePersonalSellerSafely(it)) count++ }
+  return count
+ }
 
 }

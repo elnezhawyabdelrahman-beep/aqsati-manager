@@ -58,6 +58,8 @@ fun CustomerManagementPage(
     val contracts by vm.contracts.collectAsState()
     val installments by vm.installments.collectAsState()
     val payments by vm.payments.collectAsState()
+    val expenses by vm.expenses.collectAsState()
+    val cashEntries by vm.cashEntries.collectAsState()
     val now = System.currentTimeMillis()
     val filteredCustomerIds = remember(customers, contracts, installments, payments, customerFilter) {
         when (customerFilter) {
@@ -91,6 +93,9 @@ fun CustomerManagementPage(
     var editing by remember { mutableStateOf<CustomerEntity?>(null) }
     var deleting by remember { mutableStateOf<CustomerEntity?>(null) }
     var message by remember { mutableStateOf("") }
+    var selectingCustomers by remember { mutableStateOf(false) }
+    var selectedCustomerIds by remember { mutableStateOf(setOf<Long>()) }
+    var confirmBulkCustomerDelete by remember { mutableStateOf(false) }
     val filtered = remember(customers, search, sortMode, filteredCustomerIds) {
         val q = search.trim().lowercase(Locale.ROOT)
         customers.filter { customer ->
@@ -140,10 +145,15 @@ fun CustomerManagementPage(
                     )
                     AqsatiText("${filtered.size} عميل", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Button(onClick = { editing = null; showForm = true }) {
-                    Icon(Icons.Rounded.PersonAdd, null)
-                    Spacer(Modifier.width(6.dp))
-                    AqsatiText("إضافة عميل")
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Button(onClick = { editing = null; showForm = true }) {
+                        Icon(Icons.Rounded.PersonAdd, null)
+                        Spacer(Modifier.width(6.dp))
+                        AqsatiText("إضافة عميل")
+                    }
+                    TextButton(onClick = { selectingCustomers = !selectingCustomers; selectedCustomerIds = emptySet() }) {
+                        AqsatiText(if (selectingCustomers) "إلغاء التحديد" else "تحديد العملاء")
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -155,6 +165,18 @@ fun CustomerManagementPage(
                 trailingIcon = { if (search.isNotEmpty()) IconButton(onClick = { search = "" }) { Icon(Icons.Rounded.Close, "مسح البحث") } },
                 singleLine = true, shape = RoundedCornerShape(16.dp)
             )
+            if (selectingCustomers) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val visible = filtered.map { it.id }.toSet()
+                        selectedCustomerIds = if (selectedCustomerIds.containsAll(visible) && visible.isNotEmpty()) selectedCustomerIds - visible else selectedCustomerIds + visible
+                    }, modifier = Modifier.weight(1f)) { AqsatiText("تحديد / إلغاء الظاهر") }
+                    Button(onClick = { confirmBulkCustomerDelete = true }, enabled = selectedCustomerIds.isNotEmpty(),
+                        modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
+                        AqsatiText("حذف المحدد (${selectedCustomerIds.size})")
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = {
                     sortMode = (sortMode + 1) % 3
@@ -187,7 +209,10 @@ fun CustomerManagementPage(
             } else {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                     items(filtered, key = { it.id }) { customer ->
-                        CustomerListCard(customer = customer, onClick = { selectedId = customer.id }, onDetailsClick = { detailsId = customer.id })
+                        CustomerListCard(customer = customer, onClick = { if (!selectingCustomers) selectedId = customer.id },
+                            onDetailsClick = { if (!selectingCustomers) detailsId = customer.id },
+                            selecting = selectingCustomers, checked = customer.id in selectedCustomerIds,
+                            onToggle = { checked -> selectedCustomerIds = if (checked) selectedCustomerIds + customer.id else selectedCustomerIds - customer.id })
                     }
                 }
             }
@@ -225,6 +250,33 @@ fun CustomerManagementPage(
         )
     }
 
+    if (confirmBulkCustomerDelete) {
+        val targets = customers.filter { it.id in selectedCustomerIds }
+        val targetContracts = contracts.filter { it.customerId in selectedCustomerIds }
+        val targetInstallments = installments.filter { row -> targetContracts.any { it.id == row.contractId } }
+        val targetPayments = payments.filter { it.installmentId in targetInstallments.map { row -> row.id }.toSet() }
+        val targetContractIds = targetContracts.map { it.id }.toSet()
+        val targetExpenses = expenses.filter { it.customerId in selectedCustomerIds || it.contractId in targetContractIds }
+        val targetCash = cashEntries.filter { it.customerId in selectedCustomerIds || it.contractId in targetContractIds }
+        AlertDialog(onDismissRequest = { confirmBulkCustomerDelete = false },
+            title = { AqsatiText("مراجعة حذف العملاء المحددين") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AqsatiText("عدد العملاء: ${targets.size}")
+                AqsatiText("العمليات المرتبطة: ${targetContracts.size}")
+                AqsatiText("الأقساط: ${targetInstallments.size} • الدفعات: ${targetPayments.size}")
+                AqsatiText("المصروفات: ${targetExpenses.size} • حركات الصندوق: ${targetCash.size}")
+                AqsatiText("سيتم حذف هذه السجلات التجارية المرتبطة فقط. أقساطي الشخصية لن تتأثر.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { Button(onClick = {
+                vm.deleteCustomers(selectedCustomerIds) { result ->
+                    result.fold({ message = "تم حذف $it عميل وسجلاتهم التجارية المرتبطة." }, { message = "تعذر الحذف: ${it.message}" })
+                }
+                confirmBulkCustomerDelete = false
+                selectingCustomers = false
+                selectedCustomerIds = emptySet()
+            }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("تأكيد الحذف") } },
+            dismissButton = { TextButton(onClick = { confirmBulkCustomerDelete = false }) { AqsatiText("إلغاء") } })
+    }
     deleting?.let { customer ->
         val contracts by vm.observeCustomerContracts(customer.id).collectAsState(initial = emptyList())
         AlertDialog(
@@ -252,10 +304,14 @@ fun CustomerManagementPage(
 }
 
 @Composable
-private fun CustomerListCard(customer: CustomerEntity, onClick: () -> Unit, onDetailsClick: () -> Unit) {
+private fun CustomerListCard(
+    customer: CustomerEntity, onClick: () -> Unit, onDetailsClick: () -> Unit,
+    selecting: Boolean = false, checked: Boolean = false, onToggle: (Boolean) -> Unit = {}
+) {
     Surface(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (selecting) Checkbox(checked = checked, onCheckedChange = onToggle)
             CustomerAvatar(customer.photoUri, customer.fullName)
             Spacer(Modifier.width(12.dp))
             AqsatiText(customer.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.ExtraBold,

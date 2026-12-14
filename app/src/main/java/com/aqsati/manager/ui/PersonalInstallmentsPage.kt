@@ -59,6 +59,8 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  var sid by remember{mutableStateOf<Long?>(null)};var pid by remember{mutableStateOf<Long?>(null)};var addSeller by remember{mutableStateOf(false)}
  var addProduct by remember{mutableStateOf(false)};var sellerInfo by remember{mutableStateOf(false)};var monthInfo by remember{mutableStateOf(false)}
  var payId by remember{mutableStateOf<Long?>(null)};var deletingPurchase by remember{mutableStateOf<PersonalPurchaseEntity?>(null)};var deletingSeller by remember{mutableStateOf<PersonalSellerEntity?>(null)};var editingPurchaseDetails by remember{mutableStateOf<PersonalPurchaseEntity?>(null)};var editingSeller by remember{mutableStateOf<PersonalSellerEntity?>(null)};var editingPersonalInstallment by remember{mutableStateOf<PersonalInstallmentEntity?>(null)};var deletingPersonalInstallment by remember{mutableStateOf<PersonalInstallmentEntity?>(null)};var editingPersonalPayment by remember{mutableStateOf<PersonalPaymentEntity?>(null)};var deletingPersonalPayment by remember{mutableStateOf<PersonalPaymentEntity?>(null)};var search by remember{mutableStateOf("")};var msg by remember{mutableStateOf("")}
+ var selectingSellers by remember{mutableStateOf(false)};var selectedSellerIds by remember{mutableStateOf(setOf<Long>())};var confirmBulkSellerDelete by remember{mutableStateOf(false)}
+ var selectingPurchases by remember{mutableStateOf(false)};var selectedPurchaseIds by remember{mutableStateOf(setOf<Long>())};var confirmBulkPurchaseDelete by remember{mutableStateOf(false)}
  val personalPrefs=remember(context){context.getSharedPreferences("aqsati_personal_settings",android.content.Context.MODE_PRIVATE)}
  var personalReminders by remember{mutableStateOf(personalPrefs.getBoolean("reminders_enabled",true))}
  var partialNotifications by remember{mutableStateOf(personalPrefs.getBoolean("partial_notifications_enabled",true))}
@@ -184,12 +186,23 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     }
     val monthly=sellerProducts.sumOf{p->monthRows.filter{it.purchaseId==p.id}.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}}
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("قسط الشهر",pMoney(monthly),Modifier.weight(1f));PCard("عدد المنتجات",sellerProducts.size.toString(),Modifier.weight(1f))}
-    Button(onClick={addProduct=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.Add,null);Text("إضافة منتج")}
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+     Button(onClick={addProduct=true},modifier=Modifier.weight(1f)){Icon(Icons.Rounded.Add,null);Text("إضافة منتج")}
+     OutlinedButton(onClick={selectingPurchases=!selectingPurchases;selectedPurchaseIds=emptySet()}){Text(if(selectingPurchases)"إلغاء التحديد" else "تحديد")}
+    }
+    if(selectingPurchases) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+     OutlinedButton(onClick={val visible=sellerProducts.map{it.id}.toSet();selectedPurchaseIds=if(selectedPurchaseIds.containsAll(visible))selectedPurchaseIds-visible else selectedPurchaseIds+visible},modifier=Modifier.weight(1f)){Text("تحديد / إلغاء الكل")}
+     Button(onClick={confirmBulkPurchaseDelete=true},enabled=selectedPurchaseIds.isNotEmpty(),modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("حذف المحدد (${selectedPurchaseIds.size})")}
+    }
     LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)){items(sellerProducts,key={it.id}){p->
      val rows=installments.filter{it.purchaseId==p.id};val pPaid=p.downPaymentPiasters+payments.filter{pay->rows.any{it.id==pay.installmentId}}.sumOf{it.amountPiasters};val left=(p.totalPiasters-pPaid).coerceAtLeast(0)
      val due=rows.filter{it.dueAt>=monthStart&&it.dueAt<monthEnd}.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}
      Card(Modifier.fillMaxWidth().clickable{pid=p.id},shape=RoundedCornerShape(18.dp),border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-      Row(verticalAlignment=Alignment.CenterVertically){Text(p.productName,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TextButton(onClick={pid=p.id}){Text("تفاصيل المنتج")};IconButton(onClick={editingPurchaseDetails=p}){Icon(Icons.Rounded.Edit,null)};IconButton(onClick={deletingPurchase=p}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}}
+      Row(verticalAlignment=Alignment.CenterVertically){
+       if(selectingPurchases)Checkbox(checked=p.id in selectedPurchaseIds,onCheckedChange={checked->selectedPurchaseIds=if(checked)selectedPurchaseIds+p.id else selectedPurchaseIds-p.id})
+       Text(p.productName,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+       if(!selectingPurchases){TextButton(onClick={pid=p.id}){Text("تفاصيل المنتج")};IconButton(onClick={editingPurchaseDetails=p}){Icon(Icons.Rounded.Edit,null)};IconButton(onClick={deletingPurchase=p}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}}
+      }
       PersonalPaymentProgress(pPaid.coerceAtMost(p.totalPiasters),p.totalPiasters,rows.count{it.dueAt<System.currentTimeMillis()&&it.paidPiasters<it.amountPiasters})
       Row(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){
        Surface(color=if(left==0L)Color(0xFFE3F5E8) else MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(30.dp)){Text(if(left==0L)"مكتمل" else "قيد السداد",modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)}
@@ -204,14 +217,25 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     Card(Modifier.fillMaxWidth().clickable{monthInfo=true},colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer),shape=RoundedCornerShape(18.dp)){Column(Modifier.padding(16.dp)){Text("إجمالي أقساط جميع البائعين هذا الشهر",fontWeight=FontWeight.SemiBold);Text(pMoney(monthTotal),style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.ExtraBold);Text("اضغط لعرض تفاصيل كل بائع ومنتجاته",style=MaterialTheme.typography.bodySmall)}}
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("إجمالي المدفوع",pMoney(allPaid),Modifier.weight(1f));PCard("إجمالي المتبقي",pMoney(allRemain),Modifier.weight(1f))}
     OutlinedTextField(search,{search=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("ابحث عن بائع")},leadingIcon={Icon(Icons.Rounded.Search,null)})
-    Button(onClick={addSeller=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.Add,null);Text("إضافة بائع")}
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+     Button(onClick={addSeller=true},modifier=Modifier.weight(1f)){Icon(Icons.Rounded.Add,null);Text("إضافة بائع")}
+     OutlinedButton(onClick={selectingSellers=!selectingSellers;selectedSellerIds=emptySet()}){Text(if(selectingSellers)"إلغاء التحديد" else "تحديد")}
+    }
+    if(selectingSellers) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+     OutlinedButton(onClick={val visible=sortedSellers.filter{it.name.contains(search,true)||it.phone.orEmpty().contains(search,true)}.map{it.id}.toSet();selectedSellerIds=if(selectedSellerIds.containsAll(visible))selectedSellerIds-visible else selectedSellerIds+visible},modifier=Modifier.weight(1f)){Text("تحديد / إلغاء الظاهر")}
+     Button(onClick={confirmBulkSellerDelete=true},enabled=selectedSellerIds.isNotEmpty(),modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("حذف المحدد (${selectedSellerIds.size})")}
+    }
     LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)){val filtered=sortedSellers.filter{it.name.contains(search,true)||it.phone.orEmpty().contains(search,true)}
      if(filtered.isEmpty())item{PEmpty()}
      items(filtered,key={it.id}){s->
       val ps=purchases.filter{it.sellerId==s.id};val ids=ps.map{it.id}.toSet();val rows=installments.filter{it.purchaseId in ids}
       val paid=ps.sumOf{it.downPaymentPiasters}+payments.filter{pay->rows.any{it.id==pay.installmentId}}.sumOf{it.amountPiasters};val left=(ps.sumOf{it.totalPiasters}-paid).coerceAtLeast(0);val due=monthRows.filter{it.purchaseId in ids}.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}
       Card(Modifier.fillMaxWidth().clickable{sid=s.id},shape=RoundedCornerShape(17.dp)){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-       Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Rounded.Storefront,null,tint=MaterialTheme.colorScheme.primary);Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)){Text(s.name,fontWeight=FontWeight.Bold);if(showSellerPhoneOnCard)Text(s.phone?:"رقم الهاتف غير مسجل",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};TextButton(onClick={sid=s.id;sellerInfo=true}){Text("عرض التفاصيل")}}
+       Row(verticalAlignment=Alignment.CenterVertically){
+       if(selectingSellers)Checkbox(checked=s.id in selectedSellerIds,onCheckedChange={checked->selectedSellerIds=if(checked)selectedSellerIds+s.id else selectedSellerIds-s.id})
+       Icon(Icons.Rounded.Storefront,null,tint=MaterialTheme.colorScheme.primary);Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)){Text(s.name,fontWeight=FontWeight.Bold);if(showSellerPhoneOnCard)Text(s.phone?:"رقم الهاتف غير مسجل",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+       if(!selectingSellers)TextButton(onClick={sid=s.id;sellerInfo=true}){Text("عرض التفاصيل")}
+      }
        HorizontalDivider();Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){PValue("المنتجات",ps.size.toString(),Modifier.weight(1f));PValue("المتبقي",pMoney(left),Modifier.weight(1f));PValue("قسط الشهر",pMoney(due),Modifier.weight(1f))}
       }}
      }
@@ -247,6 +271,41 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
    msg="تم تعديل اتفاق الشراء وإعادة توزيع الأقساط مع الحفاظ على الدفعات السابقة."
   }.onFailure{msg="تعذر تعديل اتفاق الشراء: ${it.message}"}}
   editingPurchaseDetails=null
+ }
+ if(confirmBulkSellerDelete){
+  val targets=sellers.filter{it.id in selectedSellerIds}
+  val targetPurchases=purchases.filter{it.sellerId in selectedSellerIds}
+  val purchaseIds=targetPurchases.map{it.id}.toSet()
+  val targetRows=installments.filter{it.purchaseId in purchaseIds}
+  val rowIds=targetRows.map{it.id}.toSet()
+  val targetPayments=payments.filter{it.installmentId in rowIds}
+  AlertDialog(onDismissRequest={confirmBulkSellerDelete=false},title={Text("مراجعة حذف البائعين المحددين")},
+   text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+    Text("عدد البائعين: ${targets.size}")
+    Text("المنتجات المرتبطة: ${targetPurchases.size}")
+    Text("الأقساط: ${targetRows.size} • الدفعات: ${targetPayments.size}")
+    Text("إجمالي المبالغ المتبقية: ${pMoney(targetRows.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0L)})}")
+    Text("سيتم حذف هذه البيانات من أقساطي الشخصية فقط، دون المساس بالنشاط التجاري.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+   }},
+   confirmButton={TextButton(onClick={scope.launch{runCatching{dao.deletePersonalSellersSafely(selectedSellerIds.toList())}.onSuccess{msg="تم حذف $it بائع وبياناتهم الشخصية المرتبطة."}.onFailure{msg="تعذر الحذف: ${it.message}"};confirmBulkSellerDelete=false;selectingSellers=false;selectedSellerIds=emptySet()}}){Text("تأكيد الحذف",color=MaterialTheme.colorScheme.error)}},
+   dismissButton={TextButton(onClick={confirmBulkSellerDelete=false}){Text("إلغاء")}})
+ }
+ if(confirmBulkPurchaseDelete){
+  val targets=sellerProducts.filter{it.id in selectedPurchaseIds}
+  val ids=targets.map{it.id}.toSet()
+  val rows=installments.filter{it.purchaseId in ids}
+  val rowIds=rows.map{it.id}.toSet()
+  val payRows=payments.filter{it.installmentId in rowIds}
+  AlertDialog(onDismissRequest={confirmBulkPurchaseDelete=false},title={Text("مراجعة حذف المنتجات المحددة")},
+   text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+    Text("عدد المنتجات: ${targets.size}")
+    Text("الأقساط المرتبطة: ${rows.size} • الدفعات: ${payRows.size}")
+    Text("المبالغ المسددة المسجلة: ${pMoney(rows.sumOf{it.paidPiasters})}")
+    Text("المتبقي في الجداول: ${pMoney(rows.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0L)})}")
+    Text("سيتم حذف المنتجات وأقساطها ودفعاتها من الحساب الشخصي فقط.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+   }},
+   confirmButton={TextButton(onClick={scope.launch{runCatching{dao.deletePersonalPurchasesSafely(selectedPurchaseIds.toList())}.onSuccess{msg="تم حذف $it منتج وجداولها ودفعاتها."}.onFailure{msg="تعذر الحذف: ${it.message}"};confirmBulkPurchaseDelete=false;selectingPurchases=false;selectedPurchaseIds=emptySet()}}){Text("تأكيد الحذف",color=MaterialTheme.colorScheme.error)}},
+   dismissButton={TextButton(onClick={confirmBulkPurchaseDelete=false}){Text("إلغاء")}})
  }
  deletingPurchase?.let{target->AlertDialog(onDismissRequest={deletingPurchase=null},title={Text("حذف المنتج")},text={Text("سيتم حذف «${target.productName}» وجدول أقساطه وسجل دفعاته الشخصي فقط. لن تتأثر بيانات النشاط التجاري.")},confirmButton={TextButton(onClick={scope.launch{runCatching{dao.deletePersonalPurchaseSafely(target.id)}.onSuccess{pid=null;msg="تم حذف المنتج وأقساطه ودفعاته الشخصية."}.onFailure{msg="تعذر الحذف: ${it.message}"};deletingPurchase=null}}){Text("حذف",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={deletingPurchase=null}){Text("إلغاء")}})}
  deletingSeller?.let{target->AlertDialog(onDismissRequest={deletingSeller=null},title={Text("حذف البائع")},text={Text("سيتم حذف «${target.name}» وكل المنتجات والأقساط والدفعات المسجلة لهذا البائع داخل أقساطي الشخصية فقط.")},confirmButton={TextButton(onClick={scope.launch{runCatching{dao.deletePersonalSellerSafely(target.id)}.onSuccess{sid=null;pid=null;msg="تم حذف البائع وبياناته الشخصية."}.onFailure{msg="تعذر الحذف: ${it.message}"};deletingSeller=null}}){Text("حذف",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={deletingSeller=null}){Text("إلغاء")}})}

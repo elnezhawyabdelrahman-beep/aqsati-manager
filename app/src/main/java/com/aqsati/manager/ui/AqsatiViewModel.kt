@@ -90,6 +90,26 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         }
     }
 
+    fun deleteCustomers(customerIds: Set<Long>, onResult: (Result<Int>) -> Unit = {}) {
+        if (customerIds.isEmpty()) { onResult(Result.success(0)); return }
+        viewModelScope.launch {
+            runCatching {
+                var deleted = 0
+                val names = mutableListOf<String>()
+                customerIds.forEach { id ->
+                    val customer = dao.observeCustomerOnce(id)
+                    if (customer != null && dao.deleteCustomerSafely(id)) {
+                        deleted++
+                        names += customer.fullName
+                    }
+                }
+                if (deleted > 0) logActivity("customers", "حذف عملاء متعددين",
+                    "تم حذف $deleted عميل مع سجلاتهم التجارية المرتبطة: ${names.joinToString("، ")}.")
+                deleted
+            }.onSuccess { onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
+        }
+    }
+
     fun addContract(
         customerId: Long, productName: String, cashPricePiasters: Long,
         increasePercent: Double, downPaymentPiasters: Long, installmentCount: Int,
