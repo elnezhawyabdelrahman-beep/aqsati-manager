@@ -1,6 +1,7 @@
 package com.aqsati.manager.data
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
+import java.util.Calendar
 @Dao interface PersonalInstallmentsDao{
  @Query("SELECT * FROM personal_sellers ORDER BY createdAt") fun observeSellers():Flow<List<PersonalSellerEntity>>
  @Query("SELECT * FROM personal_purchases ORDER BY createdAt DESC") fun observePurchases():Flow<List<PersonalPurchaseEntity>>
@@ -49,6 +50,52 @@ import kotlinx.coroutines.flow.Flow
  @Query("UPDATE personal_installments SET amountPiasters=:amount,dueAt=:dueAt,status=CASE WHEN paidPiasters>=:amount THEN 'PAID' WHEN paidPiasters>0 THEN 'PARTIAL' ELSE 'UPCOMING' END WHERE id=:id") suspend fun updatePersonalInstallmentFields(id:Long,amount:Long,dueAt:Long):Int
  @Query("UPDATE personal_purchases SET totalPiasters=:total,installmentCount=:count,status=:status WHERE id=:id") suspend fun updatePersonalPurchaseTotals(id:Long,total:Long,count:Int,status:String):Int
  @Query("UPDATE personal_purchases SET productName=:name WHERE id=:id") suspend fun updatePersonalPurchaseName(id:Long,name:String):Int
+ @Query("UPDATE personal_purchases SET sellerId=:sellerId,productName=:name,totalPiasters=:total,downPaymentPiasters=:down,installmentCount=:count,firstDueAt=:firstDueAt,reminderDaysBefore=:days,reminderHour=:hour,reminderMinute=:minute,status=:status WHERE id=:id")
+ suspend fun updatePersonalPurchaseFields(id:Long,sellerId:Long,name:String,total:Long,down:Long,count:Int,firstDueAt:Long,days:Int,hour:Int,minute:Int,status:String):Int
+ @Query("UPDATE personal_installments SET amountPiasters=:amount,dueAt=:dueAt,status=:status WHERE id=:id")
+ suspend fun updatePersonalInstallmentScheduleRow(id:Long,amount:Long,dueAt:Long,status:String):Int
+ @Query("DELETE FROM personal_installments WHERE id=:id AND paidPiasters=0")
+ suspend fun deleteUnusedPersonalInstallment(id:Long):Int
+ @Transaction suspend fun revisePersonalPurchase(id:Long,sellerId:Long,name:String,total:Long,down:Long,count:Int,firstDueAt:Long,days:Int,hour:Int,minute:Int):Int {
+  require(name.isNotBlank()){"اسم المنتج مطلوب."}
+  require(total>0L&&down>=0L&&down<=total){"راجع السعر الإجمالي والمقدم."}
+  require(count in 1..120){"عدد الأقساط يجب أن يكون بين 1 و120."}
+  require(firstDueAt>0L&&days in 0..30&&hour in 0..23&&minute in 0..59){"راجع تاريخ أول قسط وموعد التذكير."}
+  getPurchase(id)?:error("المنتج غير موجود.")
+  getSeller(sellerId)?:error("البائع المحدد غير موجود.")
+  val current=installmentsForPurchase(id).sortedBy{it.dueAt}
+  val fullyPaid=current.filter{it.paidPiasters>=it.amountPiasters}
+  val partiallyPaid=current.filter{it.paidPiasters>0L&&it.paidPiasters<it.amountPiasters}
+  val unpaid=current.filter{it.paidPiasters==0L}
+  require(count>=fullyPaid.size+partiallyPaid.size){"لا يمكن تقليل عدد الأقساط عن الأقساط التي تم سدادها أو بدأ سدادها."}
+  val paidSoFar=current.sumOf{it.paidPiasters}
+  val remaining=total-down-paidSoFar
+  require(remaining>=0L){"المقدم والسعر الجديدان أقل من المبالغ التي تم سدادها بالفعل."}
+  val slots=count-fullyPaid.size
+  require(slots>=partiallyPaid.size){"عدد الأقساط الجديد لا يكفي الأقساط التي لها دفعات جزئية."}
+  check(updatePersonalPurchaseFields(id,sellerId,name.trim(),total,down,count,firstDueAt,days,hour,minute,if(remaining==0L)"COMPLETED" else "ACTIVE")==1)
+  if(remaining==0L){
+   partiallyPaid.forEach{check(updatePersonalInstallmentScheduleRow(it.id,it.paidPiasters,it.dueAt,"PAID")==1)}
+   unpaid.forEach{check(deleteUnusedPersonalInstallment(it.id)==1)}
+   return 0
+  }
+  require(slots>0&&remaining>=slots.toLong()){"المبلغ المتبقي لا يكفي لعدد الأقساط المحدد."}
+  val reusable=partiallyPaid+unpaid
+  val base=remaining/slots
+  var remainder=remaining%slots
+  val calendar=Calendar.getInstance().apply{timeInMillis=firstDueAt}
+  for(index in 0 until slots){
+   if(index>0)calendar.add(Calendar.MONTH,1)
+   val old=reusable.getOrNull(index)
+   val paid=old?.paidPiasters?:0L
+   val amount=paid+base+(if(remainder-->0L)1L else 0L)
+   val status=when{amount<=paid->"PAID";paid>0L->"PARTIAL";else->"UPCOMING"}
+   if(old!=null)check(updatePersonalInstallmentScheduleRow(old.id,amount,calendar.timeInMillis,status)==1)
+   else addInstallments(listOf(PersonalInstallmentEntity(purchaseId=id,amountPiasters=amount,dueAt=calendar.timeInMillis)))
+  }
+  reusable.drop(slots).forEach{check(it.paidPiasters==0L&&deleteUnusedPersonalInstallment(it.id)==1)}
+  return slots
+ }
  @Query("DELETE FROM personal_payments WHERE installmentId IN (SELECT id FROM personal_installments WHERE purchaseId=:purchaseId)") suspend fun deletePurchasePayments(purchaseId:Long):Int
  @Query("DELETE FROM personal_installments WHERE purchaseId=:purchaseId") suspend fun deletePurchaseInstallments(purchaseId:Long):Int
  @Query("DELETE FROM personal_purchases WHERE id=:purchaseId") suspend fun deletePurchaseRow(purchaseId:Long):Int
