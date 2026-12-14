@@ -303,7 +303,15 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                 val paidCount = schedule.count { it.paidPiasters >= it.amountPiasters }
                 val paidTotal = schedule.sumOf { it.paidPiasters }
                 val remaining = (contract.totalInstallmentPiasters - contract.downPaymentPiasters - paidTotal).coerceAtLeast(0)
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                val overdueCount = schedule.count { it.paidPiasters < it.amountPiasters && it.dueAt < System.currentTimeMillis() }
+                val contractCardColor = when {
+                    contract.status == "CANCELLED" -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
+                    remaining == 0L -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.34f)
+                    overdueCount > 0 -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.30f)
+                    paidTotal > 0L -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.30f)
+                    else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.20f)
+                }
+                Surface(shape = MaterialTheme.shapes.large, color = contractCardColor, tonalElevation = 2.dp) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             AqsatiText(contract.productName, Modifier.weight(1f), fontWeight = FontWeight.ExtraBold,
@@ -351,7 +359,13 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                             }
                             AqsatiText("جدول الأقساط وسجل الدفعات", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             schedule.forEachIndexed { index, installment ->
-                                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f), shape = RoundedCornerShape(13.dp)) {
+                                val rowColor = when {
+                                    installment.paidPiasters >= installment.amountPiasters -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.42f)
+                                    installment.dueAt < System.currentTimeMillis() -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.34f)
+                                    installment.paidPiasters > 0L -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.36f)
+                                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                }
+                                Surface(color = rowColor, shape = MaterialTheme.shapes.medium) {
                                     Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
@@ -402,8 +416,23 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
         }
     }
     deletingContract?.let { contract ->
-        AlertDialog(onDismissRequest = { deletingContract = null }, title = { AqsatiText("حذف العملية بالكامل") },
-            text = { AqsatiText("سيتم حذف عملية «${contract.productName}» وأقساطها ودفعاتها ومصروفاتها وحركاتها النقدية المرتبطة.") },
+        val linkedInstallments = vm.installments.value.filter { it.contractId == contract.id }
+        val linkedInstallmentIds = linkedInstallments.map { it.id }.toSet()
+        val linkedPayments = payments.filter { it.installmentId in linkedInstallmentIds }
+        val linkedExpenses = vm.expenses.value.filter { it.contractId == contract.id }
+        val linkedCash = vm.cashEntries.value.filter { it.contractId == contract.id }
+        val collectedForDelete = contract.downPaymentPiasters + linkedPayments.sumOf { it.amountPiasters }
+        val outstandingForDelete = linkedInstallments.sumOf { (it.amountPiasters - it.paidPiasters).coerceAtLeast(0L) }
+        AlertDialog(onDismissRequest = { deletingContract = null }, title = { AqsatiText("مراجعة حذف العملية") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                AqsatiText("العملية: «${contract.productName}»")
+                AqsatiText("إجمالي الأقساط: ${moneyText(contract.totalInstallmentPiasters)}")
+                AqsatiText("المقدم والتحصيلات المسجلة: ${moneyText(collectedForDelete)}")
+                AqsatiText("المتبقي على العميل: ${moneyText(outstandingForDelete)}")
+                HorizontalDivider()
+                AqsatiText("سيتم حذف ${linkedInstallments.size} قسط، و${linkedPayments.size} دفعة، و${linkedExpenses.size} مصروف مرتبط، و${linkedCash.size} حركة نقدية مرتبطة.")
+                AqsatiText("الحذف نهائي لهذه السجلات المرتبطة؛ راجع الأرقام قبل التأكيد.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            } },
             confirmButton = { Button(onClick = {
                 vm.deleteContract(contract.id) { result ->
                     result.onSuccess { actionMessage = if (it) "تم حذف العملية وكل سجلاتها المرتبطة." else "العملية غير موجودة." }
@@ -422,8 +451,15 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
         }
     }
     deletingInstallment?.let { row ->
-        AlertDialog(onDismissRequest = { deletingInstallment = null }, title = { AqsatiText("حذف القسط") },
-            text = { AqsatiText("سيتم حذف القسط وسجل دفعاته، وتقليل إجمالي العملية بمقدار قيمة القسط.") },
+        val linkedRows = payments.filter { it.installmentId == row.id }
+        AlertDialog(onDismissRequest = { deletingInstallment = null }, title = { AqsatiText("مراجعة حذف القسط") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AqsatiText("قيمة القسط: ${moneyText(row.amountPiasters)}")
+                AqsatiText("المحصل المسجل: ${moneyText(row.paidPiasters)}")
+                AqsatiText("المتبقي: ${moneyText((row.amountPiasters - row.paidPiasters).coerceAtLeast(0L))}")
+                AqsatiText("عدد الدفعات المرتبطة التي ستُحذف: ${linkedRows.size}")
+                AqsatiText("سيتم تقليل إجمالي العملية بقيمة القسط وإعادة حساب حالتها.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            } },
             confirmButton = { TextButton(onClick = {
                 vm.deleteInstallment(row.id) { result ->
                     actionMessage = if (result.getOrDefault(false)) "تم حذف القسط وتحديث إجمالي العملية." else "تعذر حذف القسط: ${result.exceptionOrNull()?.message}"
@@ -441,8 +477,17 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
         }
     }
     deletingPayment?.let { payment ->
-        AlertDialog(onDismissRequest = { deletingPayment = null }, title = { AqsatiText("حذف الدفعة") },
-            text = { AqsatiText("سيتم حذف الدفعة وإعادة حساب المدفوع والمتبقي وحالة القسط ورصيد التحصيل.") },
+        val parentInstallment = vm.installments.value.firstOrNull { it.id == payment.installmentId }
+        AlertDialog(onDismissRequest = { deletingPayment = null }, title = { AqsatiText("مراجعة حذف الدفعة") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AqsatiText("مبلغ الدفعة: ${moneyText(payment.amountPiasters)}")
+                AqsatiText("تاريخها: ${SimpleDateFormat("yyyy/MM/dd - hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}")
+                if (parentInstallment != null) {
+                    AqsatiText("القسط المرتبط: ${moneyText(parentInstallment.amountPiasters)}")
+                    AqsatiText("المدفوع حاليًا من القسط: ${moneyText(parentInstallment.paidPiasters)}")
+                }
+                AqsatiText("سيتم حذف الدفعة وإعادة حساب المدفوع والمتبقي وحالة القسط.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            } },
             confirmButton = { TextButton(onClick = {
                 vm.deletePayment(payment.id) { result ->
                     actionMessage = if (result.getOrDefault(false)) "تم حذف الدفعة وإعادة حساب الرصيد." else "تعذر حذف الدفعة: ${result.exceptionOrNull()?.message}"
