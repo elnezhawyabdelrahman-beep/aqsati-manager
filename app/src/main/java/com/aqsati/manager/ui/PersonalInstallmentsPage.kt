@@ -83,6 +83,14 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  var showPersonalSettings by remember{mutableStateOf(false)};var showPersonalNotifications by remember{mutableStateOf(false)}
  var pendingPersonalRestore by remember{mutableStateOf<String?>(null)}
  var seenPersonalIds by remember{mutableStateOf(personalPrefs.getStringSet("seen_installment_ids", emptySet())?.toSet().orEmpty())}
+ LaunchedEffect(sid,pid) {
+  selectingSellers=false;selectedSellerIds=emptySet()
+  selectingPurchases=false;selectedPurchaseIds=emptySet()
+  selectingPersonalInstallments=false;selectedPersonalInstallmentIds=emptySet()
+  selectingPersonalPayments=false;selectedPersonalPaymentIds=emptySet()
+  confirmBulkSellerDelete=false;confirmBulkPurchaseDelete=false
+  confirmBulkPersonalInstallmentDelete=false;confirmBulkPersonalPaymentDelete=false
+ }
  val now=System.currentTimeMillis()
  val pendingPersonal=installments.filter{it.paidPiasters<it.amountPiasters}.sortedBy{it.dueAt}
  val actionablePersonal=pendingPersonal.filter{it.dueAt<=now}
