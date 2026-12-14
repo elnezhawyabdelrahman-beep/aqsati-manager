@@ -272,6 +272,13 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
     val payments by vm.payments.collectAsState()
     var expandedId by remember(openContractId) { mutableStateOf(openContractId) }
     var paying by remember { mutableStateOf<com.aqsati.manager.data.InstallmentEntity?>(null) }
+    var editingContract by remember { mutableStateOf<ContractEntity?>(null) }
+    var deletingContract by remember { mutableStateOf<ContractEntity?>(null) }
+    var editingInstallment by remember { mutableStateOf<com.aqsati.manager.data.InstallmentEntity?>(null) }
+    var deletingInstallment by remember { mutableStateOf<com.aqsati.manager.data.InstallmentEntity?>(null) }
+    var editingPayment by remember { mutableStateOf<com.aqsati.manager.data.PaymentEntity?>(null) }
+    var deletingPayment by remember { mutableStateOf<com.aqsati.manager.data.PaymentEntity?>(null) }
+    var actionMessage by remember { mutableStateOf("") }
     LaunchedEffect(openPaymentId, openContractId, payments) {
         if (openPaymentId != null && openContractId != null) {
             val targetPayment = payments.firstOrNull { it.id == openPaymentId }
@@ -303,6 +310,8 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                             TextButton(onClick = { expandedId = if (expandedId == contract.id) null else contract.id }) {
                                 AqsatiText(if (expandedId == contract.id) "إخفاء" else "تفاصيل الأقساط")
                             }
+                            IconButton(onClick = { editingContract = contract }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل العملية") }
+                            IconButton(onClick = { deletingContract = contract }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف العملية", tint = MaterialTheme.colorScheme.error) }
                         }
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f), shape = RoundedCornerShape(14.dp)) {
                             Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -350,6 +359,8 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             AqsatiText(moneyText(installment.amountPiasters), fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                                            IconButton(onClick = { editingInstallment = installment }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل القسط") }
+                                            IconButton(onClick = { deletingInstallment = installment }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف القسط", tint = MaterialTheme.colorScheme.error) }
                                             if (installment.paidPiasters < installment.amountPiasters) OutlinedButton(onClick = { paying = installment }) { AqsatiText("تحصيل") }
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -361,10 +372,14 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                             HorizontalDivider()
                                             AqsatiText("سجل الدفعات", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
                                             installmentPayments.forEach { payment ->
-                                                AqsatiText(moneyText(payment.amountPiasters) + " • " +
-                                                    SimpleDateFormat("yyyy/MM/dd - hh:mm a", Locale.getDefault()).format(Date(payment.paidAt)) +
-                                                    (payment.note?.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""),
-                                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    AqsatiText(moneyText(payment.amountPiasters) + " • " +
+                                                        SimpleDateFormat("yyyy/MM/dd - hh:mm a", Locale.getDefault()).format(Date(payment.paidAt)) +
+                                                        (payment.note?.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""),
+                                                        modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    IconButton(onClick = { editingPayment = payment }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل الدفعة") }
+                                                    IconButton(onClick = { deletingPayment = payment }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف الدفعة", tint = MaterialTheme.colorScheme.error) }
+                                                }
                                             }
                                         }
                                     }
@@ -376,6 +391,68 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
             }
         }
     }
+
+    editingContract?.let { contract ->
+        ContractDetailsEditDialog(contract.productName, contract.notes.orEmpty(), onDismiss = { editingContract = null }) { name, notes ->
+            vm.updateContractDetails(contract.id, name, notes) { result ->
+                actionMessage = if (result.isSuccess) "تم تعديل بيانات العملية." else "تعذر تعديل العملية: ${result.exceptionOrNull()?.message}"
+            }
+            editingContract = null
+        }
+    }
+    deletingContract?.let { contract ->
+        AlertDialog(onDismissRequest = { deletingContract = null }, title = { AqsatiText("حذف العملية بالكامل") },
+            text = { AqsatiText("سيتم حذف عملية «${contract.productName}» وأقساطها ودفعاتها ومصروفاتها وحركاتها النقدية المرتبطة.") },
+            confirmButton = { Button(onClick = {
+                vm.deleteContract(contract.id) { result ->
+                    result.onSuccess { actionMessage = if (it) "تم حذف العملية وكل سجلاتها المرتبطة." else "العملية غير موجودة." }
+                        .onFailure { actionMessage = "تعذر الحذف: ${it.message}" }
+                }
+                deletingContract = null
+            }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("حذف العملية") } },
+            dismissButton = { TextButton(onClick = { deletingContract = null }) { AqsatiText("إلغاء") } })
+    }
+    editingInstallment?.let { row ->
+        InstallmentEditDialog(row.amountPiasters, row.dueAt, onDismiss = { editingInstallment = null }) { amount, dueAt ->
+            vm.updateInstallment(row.id, amount, dueAt) { result ->
+                actionMessage = if (result.getOrDefault(false)) "تم تعديل القسط وإجمالي العملية." else "تعذر تعديل القسط: ${result.exceptionOrNull()?.message}"
+            }
+            editingInstallment = null
+        }
+    }
+    deletingInstallment?.let { row ->
+        AlertDialog(onDismissRequest = { deletingInstallment = null }, title = { AqsatiText("حذف القسط") },
+            text = { AqsatiText("سيتم حذف القسط وسجل دفعاته، وتقليل إجمالي العملية بمقدار قيمة القسط.") },
+            confirmButton = { TextButton(onClick = {
+                vm.deleteInstallment(row.id) { result ->
+                    actionMessage = if (result.getOrDefault(false)) "تم حذف القسط وتحديث إجمالي العملية." else "تعذر حذف القسط: ${result.exceptionOrNull()?.message}"
+                }
+                deletingInstallment = null
+            }) { AqsatiText("حذف", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { deletingInstallment = null }) { AqsatiText("إلغاء") } })
+    }
+    editingPayment?.let { payment ->
+        PaymentEditDialog(payment.amountPiasters, payment.paidAt, payment.note.orEmpty(), onDismiss = { editingPayment = null }) { amount, paidAt, note ->
+            vm.updatePayment(payment.id, amount, paidAt, note) { result ->
+                actionMessage = if (result.getOrDefault(false)) "تم تعديل الدفعة وإعادة حساب القسط." else "تعذر تعديل الدفعة: ${result.exceptionOrNull()?.message}"
+            }
+            editingPayment = null
+        }
+    }
+    deletingPayment?.let { payment ->
+        AlertDialog(onDismissRequest = { deletingPayment = null }, title = { AqsatiText("حذف الدفعة") },
+            text = { AqsatiText("سيتم حذف الدفعة وإعادة حساب المدفوع والمتبقي وحالة القسط ورصيد التحصيل.") },
+            confirmButton = { TextButton(onClick = {
+                vm.deletePayment(payment.id) { result ->
+                    actionMessage = if (result.getOrDefault(false)) "تم حذف الدفعة وإعادة حساب الرصيد." else "تعذر حذف الدفعة: ${result.exceptionOrNull()?.message}"
+                }
+                deletingPayment = null
+            }) { AqsatiText("حذف", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { deletingPayment = null }) { AqsatiText("إلغاء") } })
+    }
+    if (actionMessage.isNotBlank()) AlertDialog(onDismissRequest = { actionMessage = "" }, title = { AqsatiText("إدارة العملية") },
+        text = { AqsatiText(actionMessage) }, confirmButton = { TextButton(onClick = { actionMessage = "" }) { AqsatiText("حسنًا") } })
+
     paying?.let { installment ->
         var amount by remember(installment.id) { mutableStateOf(String.format(Locale.US, "%.2f", (installment.amountPiasters - installment.paidPiasters) / 100.0)) }
         AlertDialog(onDismissRequest = { paying = null }, title = { AqsatiText("تسجيل تحصيل") },
@@ -723,3 +800,54 @@ private fun CustomerFormDialog(
 }
 
 private fun moneyText(piasters: Long): String = "%,.2f ج.م".format(Locale.US, piasters / 100.0)
+
+@Composable
+private fun ContractDetailsEditDialog(initialName: String, initialNotes: String, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    var notes by remember(initialName) { mutableStateOf(initialNotes) }
+    AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("تعديل بيانات العملية") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(name, { name = it }, label = { AqsatiText("اسم المنتج") }, singleLine = true)
+            OutlinedTextField(notes, { notes = it }, label = { AqsatiText("ملاحظات") }, minLines = 2)
+        } },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name, notes) }) { AqsatiText("حفظ") } },
+        dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } })
+}
+
+@Composable
+private fun InstallmentEditDialog(initialAmount: Long, initialDueAt: Long, onDismiss: () -> Unit, onSave: (Long, Long) -> Unit) {
+    val context = LocalContext.current
+    var amount by remember(initialDueAt) { mutableStateOf(String.format(Locale.US, "%.2f", initialAmount / 100.0)) }
+    var dueAt by remember(initialDueAt) { mutableLongStateOf(initialDueAt) }
+    AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("تعديل القسط") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(amount, { amount = it }, label = { AqsatiText("قيمة القسط بالجنيه") }, singleLine = true)
+            OutlinedButton(onClick = {
+                val cal = Calendar.getInstance().apply { timeInMillis = dueAt }
+                DatePickerDialog(context, { _, y, m, d -> dueAt = Calendar.getInstance().apply { set(y,m,d,12,0,0); set(Calendar.MILLISECOND,0) }.timeInMillis },
+                    cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+            }) { AqsatiText("موعد الاستحقاق: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(dueAt))) }
+        } },
+        confirmButton = { TextButton(onClick = { parseMoneyLocal(amount).takeIf { it > 0L }?.let { onSave(it, dueAt) } }) { AqsatiText("حفظ") } },
+        dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } })
+}
+
+@Composable
+private fun PaymentEditDialog(initialAmount: Long, initialPaidAt: Long, initialNote: String, onDismiss: () -> Unit, onSave: (Long, Long, String?) -> Unit) {
+    val context = LocalContext.current
+    var amount by remember(initialPaidAt) { mutableStateOf(String.format(Locale.US, "%.2f", initialAmount / 100.0)) }
+    var paidAt by remember(initialPaidAt) { mutableLongStateOf(initialPaidAt) }
+    var note by remember(initialPaidAt) { mutableStateOf(initialNote) }
+    AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("تعديل الدفعة") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(amount, { amount = it }, label = { AqsatiText("المبلغ بالجنيه") }, singleLine = true)
+            OutlinedButton(onClick = {
+                val cal = Calendar.getInstance().apply { timeInMillis = paidAt }
+                DatePickerDialog(context, { _, y, m, d -> paidAt = Calendar.getInstance().apply { set(y,m,d,12,0,0); set(Calendar.MILLISECOND,0) }.timeInMillis },
+                    cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+            }) { AqsatiText("تاريخ الدفعة: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(paidAt))) }
+            OutlinedTextField(note, { note = it }, label = { AqsatiText("ملاحظة") })
+        } },
+        confirmButton = { TextButton(onClick = { parseMoneyLocal(amount).takeIf { it > 0L }?.let { onSave(it, paidAt, note.ifBlank { null }) } }) { AqsatiText("حفظ") } },
+        dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } })
+}
