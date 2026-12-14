@@ -519,10 +519,10 @@ interface AqsatiDao {
 
     @Query("SELECT * FROM payments WHERE id = :id LIMIT 1") suspend fun getPaymentById(id: Long): PaymentEntity?
     @Query("SELECT COALESCE(SUM(amountPiasters), 0) FROM payments WHERE installmentId = :installmentId") suspend fun sumPaymentsForInstallment(installmentId: Long): Long
-    @Query("UPDATE payments SET amountPiasters = :amount, paidAt = :paidAt, note = :note WHERE id = :id") suspend fun updatePaymentFields(id: Long, amount: Long, paidAt: Long, note: String?): Int
+    @Query("UPDATE payments SET amountPiasters = :amount, paidAt = :paidAt, note = :note, receiptNumber = :receiptNumber WHERE id = :id") suspend fun updatePaymentFields(id: Long, amount: Long, paidAt: Long, note: String?, receiptNumber: String?): Int
     @Query("DELETE FROM payments WHERE id = :id") suspend fun deletePaymentById(id: Long): Int
     @Query("UPDATE installments SET paidPiasters = :paid, status = CASE WHEN :paid >= amountPiasters THEN 'PAID' WHEN :paid > 0 THEN 'PARTIAL' ELSE 'UPCOMING' END WHERE id = :id") suspend fun recalculateInstallmentPaid(id: Long, paid: Long): Int
-    @Query("UPDATE installments SET amountPiasters = :amount, dueAt = :dueAt, status = CASE WHEN paidPiasters >= :amount THEN 'PAID' WHEN paidPiasters > 0 THEN 'PARTIAL' ELSE 'UPCOMING' END WHERE id = :id") suspend fun updateInstallmentFields(id: Long, amount: Long, dueAt: Long): Int
+    @Query("UPDATE installments SET amountPiasters = :amount, dueAt = :dueAt, note = :note, status = CASE WHEN paidPiasters >= :amount THEN 'PAID' WHEN paidPiasters > 0 THEN 'PARTIAL' ELSE 'UPCOMING' END WHERE id = :id") suspend fun updateInstallmentFields(id: Long, amount: Long, dueAt: Long, note: String?): Int
     @Query("UPDATE contracts SET totalInstallmentPiasters = :total, installmentCount = :count WHERE id = :id") suspend fun updateContractTotals(id: Long, total: Long, count: Int): Int
     @Query("SELECT * FROM contracts WHERE customerId = :customerId") suspend fun getCustomerContractsOnce(customerId: Long): List<ContractEntity>
     @Query("SELECT * FROM customers WHERE id = :id LIMIT 1") suspend fun observeCustomerOnce(id: Long): CustomerEntity?
@@ -546,13 +546,13 @@ interface AqsatiDao {
     @Query("DELETE FROM cash_entries WHERE id IN (:ids) AND direction != 'OPENING_ADJUSTMENT'") suspend fun deleteCashEntriesByIds(ids: List<Long>): Int
 
     @Transaction
-    suspend fun updatePaymentSafely(id: Long, amount: Long, paidAt: Long, note: String?): Boolean {
+    suspend fun updatePaymentSafely(id: Long, amount: Long, paidAt: Long, note: String?, receiptNumber: String? = null): Boolean {
         require(amount > 0L && paidAt > 0L) { "راجع مبلغ الدفعة وتاريخها." }
         val payment = getPaymentById(id) ?: return false
         val installment = getInstallment(payment.installmentId) ?: error("القسط المرتبط بالدفعة غير موجود.")
         val others = sumPaymentsForInstallment(installment.id) - payment.amountPiasters
         require(others + amount <= installment.amountPiasters) { "مجموع الدفعات سيتجاوز قيمة القسط." }
-        check(updatePaymentFields(id, amount, paidAt, note?.trim()?.ifBlank { null }) == 1)
+        check(updatePaymentFields(id, amount, paidAt, note?.trim()?.ifBlank { null }, receiptNumber?.trim()?.ifBlank { null }) == 1)
         check(recalculateInstallmentPaid(installment.id, sumPaymentsForInstallment(installment.id)) == 1)
         val contract = getContract(installment.contractId)
         if (contract != null && contract.status != "CANCELLED") {
@@ -573,7 +573,7 @@ interface AqsatiDao {
     }
 
     @Transaction
-    suspend fun updateInstallmentSafely(id: Long, amount: Long, dueAt: Long): Boolean {
+    suspend fun updateInstallmentSafely(id: Long, amount: Long, dueAt: Long, note: String? = null): Boolean {
         require(amount > 0L && dueAt > 0L) { "راجع قيمة القسط وتاريخه." }
         val row = getInstallment(id) ?: return false
         val paid = sumPaymentsForInstallment(id)
@@ -581,7 +581,7 @@ interface AqsatiDao {
         val contract = getContract(row.contractId) ?: error("العملية المرتبطة بالقسط غير موجودة.")
         val newTotal = contract.totalInstallmentPiasters + amount - row.amountPiasters
         require(newTotal >= contract.downPaymentPiasters) { "التعديل غير صالح." }
-        check(updateInstallmentFields(id, amount, dueAt) == 1)
+        check(updateInstallmentFields(id, amount, dueAt, note?.trim()?.ifBlank { null }) == 1)
         check(updateContractTotals(contract.id, newTotal, contract.installmentCount) == 1)
         if (contract.status != "CANCELLED") updateContractStatus(contract.id, if (countUnpaidInstallments(contract.id) == 0) "COMPLETED" else "ACTIVE")
         return true

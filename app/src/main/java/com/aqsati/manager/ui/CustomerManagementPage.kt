@@ -633,8 +633,8 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
             dismissButton = { TextButton(onClick = { deletingContract = null }) { AqsatiText("إلغاء") } })
     }
     editingInstallment?.let { row ->
-        InstallmentEditDialog(row.amountPiasters, row.dueAt, onDismiss = { editingInstallment = null }) { amount, dueAt ->
-            vm.updateInstallment(row.id, amount, dueAt) { result ->
+        InstallmentEditDialog(row.amountPiasters, row.dueAt, row.note.orEmpty(), onDismiss = { editingInstallment = null }) { amount, dueAt, note ->
+            vm.updateInstallment(row.id, amount, dueAt, note) { result ->
                 actionMessage = if (result.getOrDefault(false)) "تم تعديل القسط وإجمالي العملية." else "تعذر تعديل القسط: ${result.exceptionOrNull()?.message}"
             }
             editingInstallment = null
@@ -659,8 +659,8 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
             dismissButton = { TextButton(onClick = { deletingInstallment = null }) { AqsatiText("إلغاء") } })
     }
     editingPayment?.let { payment ->
-        PaymentEditDialog(payment.amountPiasters, payment.paidAt, payment.note.orEmpty(), onDismiss = { editingPayment = null }) { amount, paidAt, note ->
-            vm.updatePayment(payment.id, amount, paidAt, note) { result ->
+        PaymentEditDialog(payment.amountPiasters, payment.paidAt, payment.note.orEmpty(), payment.receiptNumber.orEmpty(), onDismiss = { editingPayment = null }) { amount, paidAt, note, receiptNumber ->
+            vm.updatePayment(payment.id, amount, paidAt, note, receiptNumber) { result ->
                 actionMessage = if (result.getOrDefault(false)) "تم تعديل الدفعة وإعادة حساب القسط." else "تعذر تعديل الدفعة: ${result.exceptionOrNull()?.message}"
             }
             editingPayment = null
@@ -1116,10 +1116,11 @@ private fun ContractDetailsEditDialog(initialName: String, initialNotes: String,
 }
 
 @Composable
-private fun InstallmentEditDialog(initialAmount: Long, initialDueAt: Long, onDismiss: () -> Unit, onSave: (Long, Long) -> Unit) {
+private fun InstallmentEditDialog(initialAmount: Long, initialDueAt: Long, initialNote: String, onDismiss: () -> Unit, onSave: (Long, Long, String) -> Unit) {
     val context = LocalContext.current
     var amount by remember(initialDueAt) { mutableStateOf(String.format(Locale.US, "%.2f", initialAmount / 100.0)) }
     var dueAt by remember(initialDueAt) { mutableLongStateOf(initialDueAt) }
+    var note by remember(initialDueAt) { mutableStateOf(initialNote) }
     AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("تعديل القسط") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(amount, { amount = it }, label = { AqsatiText("قيمة القسط بالجنيه") }, singleLine = true)
@@ -1128,17 +1129,19 @@ private fun InstallmentEditDialog(initialAmount: Long, initialDueAt: Long, onDis
                 DatePickerDialog(context, { _, y, m, d -> dueAt = Calendar.getInstance().apply { set(y,m,d,12,0,0); set(Calendar.MILLISECOND,0) }.timeInMillis },
                     cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
             }) { AqsatiText("موعد الاستحقاق: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(dueAt))) }
+            OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("ملاحظات القسط") }, minLines = 2)
         } },
-        confirmButton = { TextButton(onClick = { parseMoneyLocal(amount).takeIf { it > 0L }?.let { onSave(it, dueAt) } }) { AqsatiText("حفظ") } },
+        confirmButton = { TextButton(onClick = { parseMoneyLocal(amount).takeIf { it > 0L }?.let { onSave(it, dueAt, note) } }) { AqsatiText("حفظ") } },
         dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } })
 }
 
 @Composable
-private fun PaymentEditDialog(initialAmount: Long, initialPaidAt: Long, initialNote: String, onDismiss: () -> Unit, onSave: (Long, Long, String?) -> Unit) {
+private fun PaymentEditDialog(initialAmount: Long, initialPaidAt: Long, initialNote: String, initialReceiptNumber: String, onDismiss: () -> Unit, onSave: (Long, Long, String?, String?) -> Unit) {
     val context = LocalContext.current
     var amount by remember(initialPaidAt) { mutableStateOf(String.format(Locale.US, "%.2f", initialAmount / 100.0)) }
     var paidAt by remember(initialPaidAt) { mutableLongStateOf(initialPaidAt) }
     var note by remember(initialPaidAt) { mutableStateOf(initialNote) }
+    var receiptNumber by remember(initialPaidAt) { mutableStateOf(initialReceiptNumber) }
     AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("تعديل الدفعة") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(amount, { amount = it }, label = { AqsatiText("المبلغ بالجنيه") }, singleLine = true)
@@ -1148,7 +1151,8 @@ private fun PaymentEditDialog(initialAmount: Long, initialPaidAt: Long, initialN
                     cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
             }) { AqsatiText("تاريخ الدفعة: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(paidAt))) }
             OutlinedTextField(note, { note = it }, label = { AqsatiText("ملاحظة") })
+            OutlinedTextField(receiptNumber, { receiptNumber = it }, label = { AqsatiText("رقم الإيصال (اختياري)") }, singleLine = true)
         } },
-        confirmButton = { TextButton(onClick = { parseMoneyLocal(amount).takeIf { it > 0L }?.let { onSave(it, paidAt, note.ifBlank { null }) } }) { AqsatiText("حفظ") } },
+        confirmButton = { TextButton(onClick = { parseMoneyLocal(amount).takeIf { it > 0L }?.let { onSave(it, paidAt, note.ifBlank { null }, receiptNumber.ifBlank { null }) } }) { AqsatiText("حفظ") } },
         dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } })
 }

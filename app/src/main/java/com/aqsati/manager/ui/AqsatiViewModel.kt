@@ -542,11 +542,11 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         }
     }
 
-    fun updateInstallment(id: Long, amount: Long, dueAt: Long, onResult: (Result<Boolean>) -> Unit = {}) {
+    fun updateInstallment(id: Long, amount: Long, dueAt: Long, note: String? = null, onResult: (Result<Boolean>) -> Unit = {}) {
         viewModelScope.launch {
             runCatching {
                 val before = dao.getInstallment(id) ?: return@runCatching null
-                if (dao.updateInstallmentSafely(id, amount, dueAt)) before else null
+                if (dao.updateInstallmentSafely(id, amount, dueAt, note)) before else null
             }.onSuccess { before ->
                 if (before != null) logActivity("installments", "تعديل قسط", "القسط #$id: ${before.amountPiasters / 100.0} ج.م بتاريخ ${auditDate(before.dueAt)} ← ${amount / 100.0} ج.م بتاريخ ${auditDate(dueAt)}.")
                 onResult(Result.success(before != null))
@@ -564,11 +564,11 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
             }.onFailure { onResult(Result.failure(it)) }
         }
     }
-    fun updatePayment(id: Long, amount: Long, paidAt: Long, note: String?, onResult: (Result<Boolean>) -> Unit = {}) {
+    fun updatePayment(id: Long, amount: Long, paidAt: Long, note: String?, receiptNumber: String? = null, onResult: (Result<Boolean>) -> Unit = {}) {
         viewModelScope.launch {
             runCatching {
                 val before = dao.getPaymentById(id) ?: return@runCatching null
-                if (dao.updatePaymentSafely(id, amount, paidAt, note)) before else null
+                if (dao.updatePaymentSafely(id, amount, paidAt, note, receiptNumber)) before else null
             }.onSuccess { before ->
                 if (before != null) logActivity("payments", "تعديل دفعة", "الدفعة #$id: ${before.amountPiasters / 100.0} ج.م بتاريخ ${auditDate(before.paidAt)} ← ${amount / 100.0} ج.م بتاريخ ${auditDate(paidAt)}. أُعيد حساب القسط والتحصيل.")
                 onResult(Result.success(before != null))
