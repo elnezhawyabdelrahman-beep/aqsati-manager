@@ -158,6 +158,16 @@ import java.util.Calendar
   updatePersonalPurchaseTotals(purchase.id,total,count,if(remain)"ACTIVE" else "COMPLETED")
   return true
  }
+ @Transaction suspend fun deletePersonalInstallmentsSafely(ids:List<Long>):Int {
+  var deleted=0
+  ids.distinct().forEach{if(deletePersonalInstallmentSafely(it))deleted++}
+  return deleted
+ }
+ @Transaction suspend fun deletePersonalPaymentsSafely(ids:List<Long>):Int {
+  var deleted=0
+  ids.distinct().forEach{if(deletePersonalPaymentSafely(it))deleted++}
+  return deleted
+ }
  @Transaction suspend fun deletePersonalPurchaseSafely(id:Long):Boolean {
   if(getPurchase(id)==null)return false
   deletePurchasePayments(id);deletePurchaseInstallments(id)

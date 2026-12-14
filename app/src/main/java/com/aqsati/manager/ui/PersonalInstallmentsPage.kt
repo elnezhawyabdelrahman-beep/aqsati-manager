@@ -61,6 +61,8 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  var payId by remember{mutableStateOf<Long?>(null)};var deletingPurchase by remember{mutableStateOf<PersonalPurchaseEntity?>(null)};var deletingSeller by remember{mutableStateOf<PersonalSellerEntity?>(null)};var editingPurchaseDetails by remember{mutableStateOf<PersonalPurchaseEntity?>(null)};var editingSeller by remember{mutableStateOf<PersonalSellerEntity?>(null)};var editingPersonalInstallment by remember{mutableStateOf<PersonalInstallmentEntity?>(null)};var deletingPersonalInstallment by remember{mutableStateOf<PersonalInstallmentEntity?>(null)};var editingPersonalPayment by remember{mutableStateOf<PersonalPaymentEntity?>(null)};var deletingPersonalPayment by remember{mutableStateOf<PersonalPaymentEntity?>(null)};var search by remember{mutableStateOf("")};var msg by remember{mutableStateOf("")}
  var selectingSellers by remember{mutableStateOf(false)};var selectedSellerIds by remember{mutableStateOf(setOf<Long>())};var confirmBulkSellerDelete by remember{mutableStateOf(false)}
  var selectingPurchases by remember{mutableStateOf(false)};var selectedPurchaseIds by remember{mutableStateOf(setOf<Long>())};var confirmBulkPurchaseDelete by remember{mutableStateOf(false)}
+ var selectingPersonalInstallments by remember{mutableStateOf(false)};var selectedPersonalInstallmentIds by remember{mutableStateOf(setOf<Long>())};var confirmBulkPersonalInstallmentDelete by remember{mutableStateOf(false)}
+ var selectingPersonalPayments by remember{mutableStateOf(false)};var selectedPersonalPaymentIds by remember{mutableStateOf(setOf<Long>())};var confirmBulkPersonalPaymentDelete by remember{mutableStateOf(false)}
  val personalPrefs=remember(context){context.getSharedPreferences("aqsati_personal_settings",android.content.Context.MODE_PRIVATE)}
  var personalReminders by remember{mutableStateOf(personalPrefs.getBoolean("reminders_enabled",true))}
  var partialNotifications by remember{mutableStateOf(personalPrefs.getBoolean("partial_notifications_enabled",true))}
@@ -142,6 +144,23 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     val overdueCount=productRows.count{it.dueAt<System.currentTimeMillis()&&it.paidPiasters<it.amountPiasters}
     LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)){
      item{PersonalPaymentProgress(paid,product.totalPiasters,overdueCount)}
+     item{
+      Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
+       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+        OutlinedButton(onClick={selectingPersonalInstallments=!selectingPersonalInstallments;selectedPersonalInstallmentIds=emptySet();if(selectingPersonalInstallments)selectingPersonalPayments=false},modifier=Modifier.weight(1f)){Text(if(selectingPersonalInstallments)"إلغاء تحديد الأقساط" else "تحديد الأقساط")}
+        OutlinedButton(onClick={selectingPersonalPayments=!selectingPersonalPayments;selectedPersonalPaymentIds=emptySet();if(selectingPersonalPayments)selectingPersonalInstallments=false},modifier=Modifier.weight(1f)){Text(if(selectingPersonalPayments)"إلغاء تحديد الدفعات" else "تحديد الدفعات")}
+       }
+       if(selectingPersonalInstallments)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+        OutlinedButton(onClick={val ids=productRows.map{it.id}.toSet();selectedPersonalInstallmentIds=if(selectedPersonalInstallmentIds.containsAll(ids))selectedPersonalInstallmentIds-ids else selectedPersonalInstallmentIds+ids},modifier=Modifier.weight(1f)){Text("تحديد / إلغاء الكل")}
+        Button(onClick={confirmBulkPersonalInstallmentDelete=true},enabled=selectedPersonalInstallmentIds.isNotEmpty(),modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("حذف المحدد (${selectedPersonalInstallmentIds.size})")}
+       }
+       if(selectingPersonalPayments)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+        val ids=payments.filter{pay->productRows.any{it.id==pay.installmentId}}.map{it.id}.toSet()
+        OutlinedButton(onClick={selectedPersonalPaymentIds=if(selectedPersonalPaymentIds.containsAll(ids))selectedPersonalPaymentIds-ids else selectedPersonalPaymentIds+ids},modifier=Modifier.weight(1f)){Text("تحديد / إلغاء الكل")}
+        Button(onClick={confirmBulkPersonalPaymentDelete=true},enabled=selectedPersonalPaymentIds.isNotEmpty(),modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("حذف المحدد (${selectedPersonalPaymentIds.size})")}
+       }
+      }
+     }
      item{Text("تفاصيل المبلغ",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)}
      item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("السعر الإجمالي",pMoney(product.totalPiasters),Modifier.weight(1f));PCard("المقدم",pMoney(product.downPaymentPiasters),Modifier.weight(1f))}}
      item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("إجمالي المدفوع",pMoney(paid),Modifier.weight(1f));PCard("المتبقي",pMoney(remaining),Modifier.weight(1f))}}
@@ -150,7 +169,11 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
       val left=row.amountPiasters-row.paidPiasters;val late=row.dueAt<System.currentTimeMillis()&&left>0
       val bg=when{left==0L->Color(0xFFE3F5E8);late->Color(0xFFFFE5E5);row.paidPiasters>0->Color(0xFFFFF2CC);else->MaterialTheme.colorScheme.surfaceVariant}
       Card(colors=CardDefaults.cardColors(containerColor=bg),shape=RoundedCornerShape(18.dp),border=androidx.compose.foundation.BorderStroke(1.dp,when{left==0L->Color(0xFF9DD9AC);late->Color(0xFFF2A0A0);row.paidPiasters>0->Color(0xFFE8C45D);else->MaterialTheme.colorScheme.outlineVariant})){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-       Row(verticalAlignment=Alignment.CenterVertically){Text("القسط ${productRows.indexOf(row)+1}",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));IconButton(onClick={editingPersonalInstallment=row}){Icon(Icons.Rounded.Edit,null)};IconButton(onClick={deletingPersonalInstallment=row}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)};Surface(color=when{left==0L->Color(0xFFBFE8C9);late->Color(0xFFFFCACA);row.paidPiasters>0->Color(0xFFFFDF8A);else->MaterialTheme.colorScheme.surfaceVariant},shape=RoundedCornerShape(30.dp)){Text(when{left==0L->"مدفوع";late->"متأخر";row.paidPiasters>0->"مدفوع جزئيًا";row.dueAt<System.currentTimeMillis()+86400000L->"مستحق قريبًا";else->"قادم"},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium,color=Color(0xFF28332D))}}
+       Row(verticalAlignment=Alignment.CenterVertically){
+        if(selectingPersonalInstallments)Checkbox(checked=row.id in selectedPersonalInstallmentIds,onCheckedChange={checked->selectedPersonalInstallmentIds=if(checked)selectedPersonalInstallmentIds+row.id else selectedPersonalInstallmentIds-row.id})
+        Text("القسط ${productRows.indexOf(row)+1}",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+        if(!selectingPersonalInstallments){IconButton(onClick={editingPersonalInstallment=row}){Icon(Icons.Rounded.Edit,null)};IconButton(onClick={deletingPersonalInstallment=row}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}}
+        Surface(color=when{left==0L->Color(0xFFBFE8C9);late->Color(0xFFFFCACA);row.paidPiasters>0->Color(0xFFFFDF8A);else->MaterialTheme.colorScheme.surfaceVariant},shape=RoundedCornerShape(30.dp)){Text(when{left==0L->"مدفوع";late->"متأخر";row.paidPiasters>0->"مدفوع جزئيًا";row.dueAt<System.currentTimeMillis()+86400000L->"مستحق قريبًا";else->"قادم"},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium,color=Color(0xFF28332D))}}
        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Rounded.CalendarMonth,null,tint=MaterialTheme.colorScheme.primary);Text("موعد الاستحقاق: ${pDate(row.dueAt)}",fontWeight=FontWeight.Medium)}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("قيمة القسط",pMoney(row.amountPiasters),Modifier.weight(1f));PCard("المتبقي",pMoney(left),Modifier.weight(1f))}
         if(row.paidPiasters>0)PCard("تم سداده",pMoney(row.paidPiasters))
@@ -164,12 +187,15 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
            Text(pMoney(payment.amountPiasters),fontWeight=FontWeight.Bold)
            Text("${pDate(payment.paidAt)} • ${SimpleDateFormat("hh:mm a",Locale.getDefault()).format(Date(payment.paidAt))}",style=MaterialTheme.typography.bodySmall)
            payment.note?.takeIf{it.isNotBlank()}?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-           Row{TextButton(onClick={editingPersonalPayment=payment}){Text("تعديل")};TextButton(onClick={deletingPersonalPayment=payment}){Text("حذف",color=MaterialTheme.colorScheme.error)}}
+           Row(verticalAlignment=Alignment.CenterVertically){
+            if(selectingPersonalPayments)Checkbox(checked=payment.id in selectedPersonalPaymentIds,onCheckedChange={checked->selectedPersonalPaymentIds=if(checked)selectedPersonalPaymentIds+payment.id else selectedPersonalPaymentIds-payment.id})
+            if(!selectingPersonalPayments){TextButton(onClick={editingPersonalPayment=payment}){Text("تعديل")};TextButton(onClick={deletingPersonalPayment=payment}){Text("حذف",color=MaterialTheme.colorScheme.error)}}
+           }
           }
          }
         }
        }
-       if(left>0)Button(onClick={payId=row.id},modifier=Modifier.fillMaxWidth()){Text("تسجيل سداد")}
+       if(left>0 && !selectingPersonalInstallments && !selectingPersonalPayments)Button(onClick={payId=row.id},modifier=Modifier.fillMaxWidth()){Text("تسجيل سداد")}
       }}
      }
     }
@@ -271,6 +297,30 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
    msg="تم تعديل اتفاق الشراء وإعادة توزيع الأقساط مع الحفاظ على الدفعات السابقة."
   }.onFailure{msg="تعذر تعديل اتفاق الشراء: ${it.message}"}}
   editingPurchaseDetails=null
+ }
+ if(confirmBulkPersonalInstallmentDelete){
+  val rows=productRows.filter{it.id in selectedPersonalInstallmentIds}
+  val paymentRows=payments.filter{pay->rows.any{it.id==pay.installmentId}}
+  AlertDialog(onDismissRequest={confirmBulkPersonalInstallmentDelete=false},title={Text("مراجعة حذف الأقساط الشخصية")},
+   text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+    Text("عدد الأقساط: ${rows.size}")
+    Text("إجمالي قيمة الأقساط: ${pMoney(rows.sumOf{it.amountPiasters})}")
+    Text("سجلات الدفعات التابعة التي ستُحذف: ${paymentRows.size} • ${pMoney(paymentRows.sumOf{it.amountPiasters})}")
+    Text("سيُعاد حساب إجمالي المنتج وعدد الأقساط والمتبقي تلقائيًا. لن تتأثر بيانات النشاط التجاري.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+   }},
+   confirmButton={TextButton(onClick={scope.launch{runCatching{dao.deletePersonalInstallmentsSafely(selectedPersonalInstallmentIds.toList())}.onSuccess{msg="تم حذف $it قسط وإعادة حساب اتفاق الشراء."}.onFailure{msg="تعذر الحذف: ${it.message}"};confirmBulkPersonalInstallmentDelete=false;selectingPersonalInstallments=false;selectedPersonalInstallmentIds=emptySet()}}){Text("تأكيد الحذف",color=MaterialTheme.colorScheme.error)}},
+   dismissButton={TextButton(onClick={confirmBulkPersonalInstallmentDelete=false}){Text("إلغاء")}})
+ }
+ if(confirmBulkPersonalPaymentDelete){
+  val rows=payments.filter{it.id in selectedPersonalPaymentIds}
+  AlertDialog(onDismissRequest={confirmBulkPersonalPaymentDelete=false},title={Text("مراجعة حذف الدفعات الشخصية")},
+   text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+    Text("عدد الدفعات: ${rows.size}")
+    Text("إجمالي المبالغ: ${pMoney(rows.sumOf{it.amountPiasters})}")
+    Text("سيُعاد حساب المدفوع والمتبقي وحالة الأقساط والمنتج تلقائيًا.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+   }},
+   confirmButton={TextButton(onClick={scope.launch{runCatching{dao.deletePersonalPaymentsSafely(selectedPersonalPaymentIds.toList())}.onSuccess{msg="تم حذف $it دفعة وإعادة حساب حالة السداد."}.onFailure{msg="تعذر الحذف: ${it.message}"};confirmBulkPersonalPaymentDelete=false;selectingPersonalPayments=false;selectedPersonalPaymentIds=emptySet()}}){Text("تأكيد الحذف",color=MaterialTheme.colorScheme.error)}},
+   dismissButton={TextButton(onClick={confirmBulkPersonalPaymentDelete=false}){Text("إلغاء")}})
  }
  if(confirmBulkSellerDelete){
   val targets=sellers.filter{it.id in selectedSellerIds}
