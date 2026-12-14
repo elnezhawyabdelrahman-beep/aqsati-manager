@@ -1038,6 +1038,27 @@ private fun CustomerFormDialog(
 private fun moneyText(piasters: Long): String = "%,.2f ج.م".format(Locale.US, piasters / 100.0)
 
 @Composable
+private fun ContractPhotoPickerRow(selectedUri: String?, onSelected: (String?) -> Unit) {
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val file = File(context.filesDir, "aqsati_product_${System.currentTimeMillis()}.img")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("تعذر قراءة الصورة.")
+                onSelected(Uri.fromFile(file).toString())
+            }
+        }
+    }
+    OutlinedButton(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Rounded.AddPhotoAlternate, null)
+        Spacer(Modifier.width(7.dp))
+        AqsatiText(if (selectedUri.isNullOrBlank()) "إضافة صورة المنتج (اختياري)" else "تغيير صورة المنتج")
+    }
+}
+
+@Composable
 private fun ContractFinancialEditDialog(
     initial: ContractEntity, initialPurchaseCost: Long, initialFirstDueAt: Long, initialPaidSoFar: Long,
     onDismiss: () -> Unit,
@@ -1072,7 +1093,7 @@ private fun ContractFinancialEditDialog(
             AqsatiText("بيانات المنتج", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             OutlinedTextField(name, { name = it; validation = "" }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("اسم المنتج") })
             OutlinedTextField(notes, { notes = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("ملاحظات") }, minLines = 2)
-            PhotoPickerRow(photoUri, { photoUri = it })
+            ContractPhotoPickerRow(photoUri, { photoUri = it })
             AqsatiText("الأسعار والحسابات", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             OutlinedTextField(cashPrice, { cashPrice = it; validation = "" }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("سعر البيع النقدي") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             OutlinedTextField(purchaseCost, { purchaseCost = it; validation = "" }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("تكلفة الشراء") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
