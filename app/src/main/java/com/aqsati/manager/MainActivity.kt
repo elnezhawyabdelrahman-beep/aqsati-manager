@@ -1882,14 +1882,32 @@ private fun CashEntryEditDialog(initial: CashEntryEntity, customers: List<Custom
     var direction by remember(initial.id) { mutableStateOf(initial.direction) }
     var note by remember(initial.id) { mutableStateOf(initial.note.orEmpty()) }
     var createdAt by remember(initial.id) { mutableLongStateOf(initial.createdAt) }
-    AlertDialog(onDismissRequest=onDismiss,title={AqsatiText("تعديل حركة الصندوق")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+    var customerId by remember(initial.id) { mutableStateOf(initial.customerId) }
+    var contractId by remember(initial.id) { mutableStateOf(initial.contractId) }
+    var customerMenu by remember { mutableStateOf(false) }
+    var contractMenu by remember { mutableStateOf(false) }
+    val visibleContracts = contracts.filter { customerId == null || it.customerId == customerId }
+    AlertDialog(onDismissRequest=onDismiss,title={AqsatiText("تعديل حركة الصندوق")},text={Column(Modifier.heightIn(max=560.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
         OutlinedTextField(title,{title=it},label={AqsatiText("البيان")})
         OutlinedTextField(amount,{amount=it},label={AqsatiText("المبلغ بالجنيه")})
         Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=direction=="IN",onClick={direction="IN"});AqsatiText("وارد");RadioButton(selected=direction=="OUT",onClick={direction="OUT"});AqsatiText("صادر")}
         OutlinedButton(onClick={val c=Calendar.getInstance().apply{timeInMillis=createdAt};DatePickerDialog(context,{_,y,m,d->createdAt=Calendar.getInstance().apply{set(y,m,d,12,0,0);set(Calendar.MILLISECOND,0)}.timeInMillis},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show()}){AqsatiText("تاريخ الحركة: "+date(createdAt))}
         OutlinedTextField(note,{note=it},label={AqsatiText("ملاحظات")})
-        AqsatiText("العميل والمنتج المرتبطان بالحركة يظلان كما هما.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-    }},confirmButton={Button(onClick={val v=parseMoney(amount);if(title.isNotBlank()&&v>0)onSave(initial.copy(title=title.trim(),amountPiasters=v,direction=direction,note=note.ifBlank{null},createdAt=createdAt))}){AqsatiText("حفظ التعديلات")}},dismissButton={TextButton(onClick=onDismiss){AqsatiText("إلغاء")}})
+        Box {
+            OutlinedButton(onClick={customerMenu=true},modifier=Modifier.fillMaxWidth()) { AqsatiText(customers.firstOrNull{it.id==customerId}?.fullName ?: "حركة عامة للنشاط") }
+            DropdownMenu(expanded=customerMenu,onDismissRequest={customerMenu=false}) {
+                DropdownMenuItem(text={AqsatiText("حركة عامة للنشاط")},onClick={customerId=null;contractId=null;customerMenu=false})
+                customers.forEach { c -> DropdownMenuItem(text={AqsatiText(c.fullName)},onClick={customerId=c.id;contractId=null;customerMenu=false}) }
+            }
+        }
+        Box {
+            OutlinedButton(onClick={contractMenu=true},modifier=Modifier.fillMaxWidth(),enabled=customerId!=null) { AqsatiText(contracts.firstOrNull{it.id==contractId}?.productName ?: "ربط بمنتج (اختياري)") }
+            DropdownMenu(expanded=contractMenu,onDismissRequest={contractMenu=false}) {
+                DropdownMenuItem(text={AqsatiText("على العميل فقط")},onClick={contractId=null;contractMenu=false})
+                visibleContracts.forEach { c -> DropdownMenuItem(text={AqsatiText(c.productName)},onClick={contractId=c.id;customerId=c.customerId;contractMenu=false}) }
+            }
+        }
+    }},confirmButton={Button(onClick={val v=parseMoney(amount);if(title.isNotBlank()&&v>0)onSave(initial.copy(title=title.trim(),amountPiasters=v,direction=direction,note=note.ifBlank{null},createdAt=createdAt,customerId=customerId,contractId=contractId))}){AqsatiText("حفظ التعديلات")}},dismissButton={TextButton(onClick=onDismiss){AqsatiText("إلغاء")}})
 }
 
 @Composable
