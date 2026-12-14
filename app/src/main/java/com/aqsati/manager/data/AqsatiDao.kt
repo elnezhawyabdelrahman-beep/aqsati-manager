@@ -634,4 +634,18 @@ interface AqsatiDao {
         return deleteCustomerRow(customerId) == 1
     }
 
+    @Transaction
+    suspend fun deleteContractsSafely(ids: List<Long>): Int {
+        var deleted = 0
+        ids.distinct().forEach { if (deleteContractSafely(it)) deleted++ }
+        return deleted
+    }
+
+    @Transaction
+    suspend fun deleteCustomersSafely(ids: List<Long>): Int {
+        var deleted = 0
+        ids.distinct().forEach { if (deleteCustomerSafely(it)) deleted++ }
+        return deleted
+    }
+
 }

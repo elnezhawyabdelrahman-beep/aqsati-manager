@@ -94,15 +94,8 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         if (customerIds.isEmpty()) { onResult(Result.success(0)); return }
         viewModelScope.launch {
             runCatching {
-                var deleted = 0
-                val names = mutableListOf<String>()
-                customerIds.forEach { id ->
-                    val customer = dao.observeCustomerOnce(id)
-                    if (customer != null && dao.deleteCustomerSafely(id)) {
-                        deleted++
-                        names += customer.fullName
-                    }
-                }
+                val names = customerIds.mapNotNull { dao.observeCustomerOnce(it)?.fullName }
+                val deleted = dao.deleteCustomersSafely(customerIds.toList())
                 if (deleted > 0) logActivity("customers", "حذف عملاء متعددين",
                     "تم حذف $deleted عميل مع سجلاتهم التجارية المرتبطة: ${names.joinToString("، ")}.")
                 deleted
@@ -531,12 +524,8 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
         if (ids.isEmpty()) { onResult(Result.success(0)); return }
         viewModelScope.launch {
             runCatching {
-                var deleted = 0
-                val names = mutableListOf<String>()
-                ids.forEach { id ->
-                    val contract = dao.getContract(id)
-                    if (contract != null && dao.deleteContractSafely(id)) { deleted++; names += contract.productName }
-                }
+                val names = ids.mapNotNull { dao.getContract(it)?.productName }
+                val deleted = dao.deleteContractsSafely(ids.toList())
                 if (deleted > 0) logActivity("contracts", "حذف عمليات متعددة",
                     "تم حذف $deleted عملية وكل أقساطها ودفعاتها وسجلاتها المرتبطة: ${names.joinToString("، ")}.")
                 deleted
