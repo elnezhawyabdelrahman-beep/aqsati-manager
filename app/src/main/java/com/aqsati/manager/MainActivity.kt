@@ -2811,7 +2811,7 @@ private fun createAqsatiXlsx(rows: List<List<String>>): ByteArray {
     return output.toByteArray()
 }
 
-private fun createArabicPdf(lines: List<String>, language: String = "ar"): ByteArray {
+fun createArabicPdf(lines: List<String>, language: String = "ar"): ByteArray {
     val document = PdfDocument()
     val textPaint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.BLACK

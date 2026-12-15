@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import com.aqsati.manager.data.CustomerEntity
 import com.aqsati.manager.data.ContractEntity
 import com.aqsati.manager.ui.AqsatiViewModel
+import com.aqsati.manager.createArabicPdf
+import com.aqsati.manager.shareAqsatiPdf
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -341,6 +343,16 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
     var editingPayment by remember { mutableStateOf<com.aqsati.manager.data.PaymentEntity?>(null) }
     var deletingPayment by remember { mutableStateOf<com.aqsati.manager.data.PaymentEntity?>(null) }
     var actionMessage by remember { mutableStateOf("") }
+    var pendingPdfLines by remember { mutableStateOf<List<String>?>(null) }
+    var pendingPdfName by remember { mutableStateOf("aqsati-installment.pdf") }
+    val installmentPdfSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val lines = pendingPdfLines
+        if (uri != null && lines != null) runCatching {
+            val bytes = createArabicPdf(lines, "ar")
+            context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("تعذر فتح ملف PDF للحفظ.")
+        }.onFailure { actionMessage = "تعذر حفظ PDF: ${it.message}" }
+        pendingPdfLines = null
+    }
     var selectingContracts by remember { mutableStateOf(false) }
     var selectedContractIds by remember { mutableStateOf(setOf<Long>()) }
     var confirmBulkContractDelete by remember { mutableStateOf(false) }
@@ -514,6 +526,45 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                             CustomerStatCard("المتبقي", moneyText((installment.amountPiasters - installment.paidPiasters).coerceAtLeast(0)), Modifier.weight(1f))
                                         }
                                         val installmentPayments = payments.filter { it.installmentId == installment.id }.sortedByDescending { it.paidAt }
+                                        val contractPaidTotal = (contract.downPaymentPiasters + schedule.sumOf { it.paidPiasters }).coerceAtMost(contract.totalInstallmentPiasters)
+                                        val contractRemaining = (contract.totalInstallmentPiasters - contractPaidTotal).coerceAtLeast(0L)
+                                        val installmentStatusText = when {
+                                            installment.paidPiasters >= installment.amountPiasters -> "مدفوع بالكامل"
+                                            installment.paidPiasters > 0L -> "مدفوع جزئيًا"
+                                            else -> "غير مدفوع"
+                                        }
+                                        val installmentPdfLines = buildList {
+                                            add("أقساطي — بيان القسط رقم ${index + 1}")
+                                            add("العميل: ${customer.fullName}")
+                                            add("المنتج: ${contract.productName}")
+                                            add("رقم العملية: #${contract.id}")
+                                            add("سعر البيع النقدي: ${moneyText(contract.cashPricePiasters)}")
+                                            add("المقدم: ${moneyText(contract.downPaymentPiasters)}")
+                                            add("إجمالي الاتفاق: ${moneyText(contract.totalInstallmentPiasters)}")
+                                            add("إجمالي المدفوع حتى الآن: ${moneyText(contractPaidTotal)}")
+                                            add("إجمالي المتبقي: ${moneyText(contractRemaining)}")
+                                            add("الأقساط المدفوعة بالكامل: ${schedule.count { it.paidPiasters >= it.amountPiasters }} من أصل ${schedule.size}")
+                                            add("تفاصيل القسط رقم ${index + 1}")
+                                            add("تاريخ الاستحقاق: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(installment.dueAt))}")
+                                            add("قيمة القسط: ${moneyText(installment.amountPiasters)}")
+                                            add("المدفوع من القسط: ${moneyText(installment.paidPiasters)}")
+                                            add("المتبقي من القسط: ${moneyText((installment.amountPiasters - installment.paidPiasters).coerceAtLeast(0L))}")
+                                            add("حالة القسط: $installmentStatusText")
+                                            add("سجل دفعات هذا القسط:")
+                                            if (installmentPayments.isEmpty()) add("لا توجد دفعات مسجلة لهذا القسط.")
+                                            installmentPayments.asReversed().forEachIndexed { paymentIndex, payment ->
+                                                add("دفعة ${paymentIndex + 1}: ${moneyText(payment.amountPiasters)} • ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}${payment.receiptNumber?.let { " • إيصال $it" } ?: ""}${payment.note?.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""}")
+                                            }
+                                            add("تاريخ إصدار البيان: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())}")
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(onClick = { shareAqsatiPdf(context, "aqsati-installment-${contract.id}-${index + 1}.pdf", installmentPdfLines) }, modifier = Modifier.weight(1f)) {
+                                                Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(5.dp)); AqsatiText("مشاركة PDF")
+                                            }
+                                            OutlinedButton(onClick = { pendingPdfLines = installmentPdfLines; pendingPdfName = "aqsati-installment-${contract.id}-${index + 1}.pdf"; installmentPdfSaveLauncher.launch(pendingPdfName) }, modifier = Modifier.weight(1f)) {
+                                                Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(5.dp)); AqsatiText("حفظ PDF")
+                                            }
+                                        }
                                         if (installmentPayments.isNotEmpty()) {
                                             HorizontalDivider()
                                             AqsatiText("سجل الدفعات", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
