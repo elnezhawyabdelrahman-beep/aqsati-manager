@@ -229,7 +229,7 @@ private fun AppLockGate(vault: OwnerVault, content: @Composable () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Button(
                 onClick = {
-                    val validLength = if (credentialType == "pattern") credential.distinct().length >= 4 else credential.length >= 4
+                    val validLength = if (credentialType == "pattern") credential.toSet().size >= 4 else credential.length >= 4
                     if (setupRequired) {
                         if (!validLength) error = if (credentialType == "pattern") "النمط يجب أن يمر على 4 نقاط مختلفة على الأقل." else "وسيلة الحماية يجب ألا تقل عن 4 خانات."
                         else if (credential != confirmCredential) error = "بيانات التأكيد غير متطابقة."
