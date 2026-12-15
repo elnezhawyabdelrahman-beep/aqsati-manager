@@ -6,11 +6,75 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import java.io.File
 
+private fun translatePdfLineToEnglish(line: String): String {
+    val replacements = listOf(
+        "أقساطي — كشف جميع منتجات العميل" to "Aqsati — Customer Products Statement",
+        "أقساطي — إيصال القسط المحدد" to "Aqsati — Selected Installment Receipt",
+        "أقساطي — إيصال عملية دفع واحدة" to "Aqsati — Single Payment Receipt",
+        "أقساطي — سجل جميع إيصالات المنتج" to "Aqsati — Product Receipt History",
+        "أقساطي — إيصال وبيان اتفاق المنتج" to "Aqsati — Product Agreement Statement",
+        "تاريخ إصدار الكشف:" to "Statement date:",
+        "تاريخ إصدار المستند:" to "Document date:",
+        "تاريخ إصدار الإيصال:" to "Receipt date:",
+        "تاريخ الاستحقاق:" to "Due date:",
+        "تاريخ الاستلام:" to "Payment date:",
+        "تاريخ التحصيل:" to "Collection date:",
+        "تاريخ الاتفاق:" to "Agreement date:",
+        "العميل:" to "Customer:",
+        "المنتج:" to "Product:",
+        "رقم العملية:" to "Contract number:",
+        "رقم القسط:" to "Installment number:",
+        "القسط المرتبط:" to "Linked installment:",
+        "قيمة هذا القسط:" to "Installment amount:",
+        "قيمة القسط:" to "Installment amount:",
+        "المدفوع من هذا القسط:" to "Paid on this installment:",
+        "إجمالي المدفوع من القسط:" to "Total paid on installment:",
+        "المتبقي من هذا القسط:" to "Remaining on this installment:",
+        "المتبقي من القسط:" to "Remaining on installment:",
+        "حالة القسط:" to "Installment status:",
+        "عمليات الدفع المرتبطة بهذا القسط فقط:" to "Payments linked to this installment only:",
+        "إجمالي التحصيلات:" to "Total collections:",
+        "المبلغ المحصل:" to "Collected amount:",
+        "المبلغ المستلم في هذه العملية:" to "Amount received in this transaction:",
+        "المبلغ المستلم:" to "Amount received:",
+        "رقم الإيصال:" to "Receipt number:",
+        "سعر البيع النقدي:" to "Cash sale price:",
+        "إجمالي الاتفاق:" to "Total agreement:",
+        "المقدم:" to "Down payment:",
+        "إجمالي المدفوع:" to "Total paid:",
+        "إجمالي المدفوع حتى الآن:" to "Total paid to date:",
+        "إجمالي المتبقي:" to "Total remaining:",
+        "الأقساط المدفوعة بالكامل:" to "Installments fully paid:",
+        "جدول الأقساط" to "Installment schedule",
+        "سجل الدفعات" to "Payment history",
+        "لا توجد دفعات مسجلة لهذا القسط." to "No payments are recorded for this installment.",
+        "لا توجد إيصالات تحصيل مسجلة لهذا المنتج." to "No collection receipts are recorded for this product.",
+        "مدفوع بالكامل" to "Paid in full",
+        "مدفوع جزئيًا" to "Partially paid",
+        "غير مدفوع" to "Unpaid",
+        "دفعة " to "Payment ",
+        "الإيصال " to "Receipt ",
+        "القسط " to "Installment ",
+        "المدفوع:" to "Paid:",
+        "المتبقي:" to "Remaining:",
+        "هذا الإيصال يخص عملية الدفع المحددة فقط، ولا يحتوي على بيانات الهوية أو تكلفة الشراء أو الملاحظات الداخلية." to "This receipt covers only the selected payment and excludes identity data, purchase cost, and internal notes.",
+        "هذا الإيصال لا يحتوي على بيانات الهوية أو تكلفة الشراء أو الملاحظات الداخلية." to "This receipt excludes identity data, purchase cost, and internal notes."
+    )
+    return replacements.fold(line) { current, pair -> current.replace(pair.first, pair.second) }
+}
+
+fun createAqsatiPdf(context: Context, lines: List<String>): ByteArray {
+    val language = context.getSharedPreferences("aqsati_settings", Context.MODE_PRIVATE)
+        .getString("language", "ar") ?: "ar"
+    val outputLines = if (language == "en") lines.map(::translatePdfLineToEnglish) else lines
+    return createArabicPdf(outputLines, language)
+}
+
 fun shareAqsatiPdf(context: Context, fileName: String, lines: List<String>) {
     val directory = File(context.cacheDir, "shared-pdfs").apply { mkdirs() }
     val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
     val file = File(directory, safeName)
-    file.writeBytes(createArabicPdf(lines, "ar"))
+    file.writeBytes(createAqsatiPdf(context, lines))
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val shareIntent = Intent(Intent.ACTION_SEND).apply {
         type = "application/pdf"
@@ -18,5 +82,5 @@ fun shareAqsatiPdf(context: Context, fileName: String, lines: List<String>) {
         clipData = ClipData.newUri(context.contentResolver, file.name, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(shareIntent, "مشاركة ملف PDF"))
+    context.startActivity(Intent.createChooser(shareIntent, if ((context.getSharedPreferences("aqsati_settings", Context.MODE_PRIVATE).getString("language", "ar") ?: "ar") == "en") "Share PDF" else "مشاركة ملف PDF"))
 }
