@@ -2957,6 +2957,11 @@ private fun SettingsPage(
     var automaticBackupFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     val privacyPrefs = remember { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
     var hideFinancialValues by remember { mutableStateOf(privacyPrefs.getBoolean("hide_financial_values", false)) }
+    var showPinChange by remember { mutableStateOf(false) }
+    var currentPin by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var confirmNewPin by remember { mutableStateOf("") }
+    var pinChangeStatus by remember { mutableStateOf("") }
     var askNotificationPermission by remember { mutableStateOf(false) }
     var notificationPermissionDeclined by remember { mutableStateOf(false) }
     val english = language == "en"
@@ -3181,9 +3186,38 @@ private fun SettingsPage(
                     })
                 }
             }
-            AqsatiText(label("رمز الحماية يُنشأ عند أول تشغيل. لتغييره، استخدم إعدادات حماية الجهاز أو امسح بيانات التطبيق بعد التأكد من وجود نسخة احتياطية.", "The app PIN is created on first launch. To change it, use device protection settings or clear app data after making a backup."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = { showPinChange = true; currentPin = ""; newPin = ""; confirmNewPin = ""; pinChangeStatus = "" }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Password, null); Spacer(Modifier.width(8.dp)); AqsatiText(label("تغيير رمز الحماية", "Change app PIN"))
+            }
+            AqsatiText(label("رمز الحماية يُخزّن كقيمة مشتقة آمنة، ولا يتم حفظ الرمز نفسه كنص.", "The PIN is stored as a secure derived hash; the PIN itself is not stored as plain text."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    if (showPinChange) AlertDialog(
+        onDismissRequest = { showPinChange = false },
+        title = { AqsatiText(label("تغيير رمز الحماية", "Change app PIN")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(currentPin, { currentPin = it.filter(Char::isDigit).take(12) }, label = { AqsatiText(label("الرمز الحالي", "Current PIN")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(newPin, { newPin = it.filter(Char::isDigit).take(12) }, label = { AqsatiText(label("الرمز الجديد (6 أرقام على الأقل)", "New PIN (at least 6 digits)")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(confirmNewPin, { confirmNewPin = it.filter(Char::isDigit).take(12) }, label = { AqsatiText(label("تأكيد الرمز الجديد", "Confirm new PIN")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                if (pinChangeStatus.isNotBlank()) AqsatiText(pinChangeStatus, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                if (newPin != confirmNewPin) pinChangeStatus = label("الرمزان الجديدان غير متطابقين.", "The new PINs do not match.")
+                else scope.launch {
+                    val result = vm.changeAppPin(currentPin, newPin)
+                    if (result.isSuccess) {
+                        showPinChange = false
+                        currentPin = ""; newPin = ""; confirmNewPin = ""
+                        status = label("تم تغيير رمز الحماية بنجاح.", "App PIN changed successfully.")
+                    } else pinChangeStatus = result.exceptionOrNull()?.message ?: label("تعذر تغيير الرمز.", "Could not change PIN.")
+                }
+            }, enabled = currentPin.isNotBlank() && newPin.length >= 6 && confirmNewPin.isNotBlank()) { AqsatiText(label("حفظ الرمز الجديد", "Save new PIN")) }
+        },
+        dismissButton = { TextButton(onClick = { showPinChange = false }) { AqsatiText(label("إلغاء", "Cancel")) } }
+    )
     if (askNotificationPermission) AlertDialog(onDismissRequest = { askNotificationPermission = false; notificationPermissionDeclined = true }, title = { AqsatiText(label("السماح بإشعارات أقساطي؟", "Allow Aqsati notifications?")) }, text = { AqsatiText(label("هل تسمح للتطبيق بإرسال إشعارات عند إضافة أو تعديل أو تحصيل أي بيانات؟ عند الموافقة سيطلب أندرويد الإذن، ثم يفتح إعدادات إشعارات التطبيق.", "Allow the app to send notifications for changes and payments? Android will request permission, then open this app's notification settings.")) }, confirmButton = { Button(onClick = { askNotificationPermission = false; notificationPermissionDeclined = false; onRequestNotificationPermission() }) { AqsatiText(label("السماح", "Allow")) } }, dismissButton = { TextButton(onClick = { askNotificationPermission = false; notificationPermissionDeclined = true }) { AqsatiText(label("عدم السماح", "Don't allow")) } })
     pendingAutomaticRestore?.let { (isPersonal, json) ->
         AlertDialog(
