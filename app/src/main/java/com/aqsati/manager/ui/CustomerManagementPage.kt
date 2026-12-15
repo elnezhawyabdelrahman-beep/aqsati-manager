@@ -478,6 +478,35 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                             }
                         }
                         if (expandedId == contract.id) {
+                            val contractPdfLines = buildList {
+                                add("أقساطي — إيصال وبيان اتفاق المنتج")
+                                add("العميل: ${customer.fullName}")
+                                add("المنتج: ${contract.productName}")
+                                add("رقم العملية: #${contract.id}")
+                                add("تاريخ الاتفاق: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(contract.createdAt))}")
+                                add("سعر البيع النقدي: ${moneyText(contract.cashPricePiasters)}")
+                                add("المقدم: ${moneyText(contract.downPaymentPiasters)}")
+                                add("إجمالي الاتفاق: ${moneyText(contract.totalInstallmentPiasters)}")
+                                add("إجمالي المدفوع: ${moneyText((contract.downPaymentPiasters + paidTotal).coerceAtMost(contract.totalInstallmentPiasters))}")
+                                add("إجمالي المتبقي: ${moneyText(remaining)}")
+                                add("الأقساط المدفوعة بالكامل: $paidCount من أصل ${schedule.size}")
+                                add("جدول الأقساط")
+                                schedule.forEachIndexed { rowIndex, row ->
+                                    val rowPayments = payments.filter { it.installmentId == row.id }.sortedBy { it.paidAt }
+                                    add("القسط ${rowIndex + 1} • ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(row.dueAt))} • القيمة ${moneyText(row.amountPiasters)} • المدفوع ${moneyText(row.paidPiasters)} • المتبقي ${moneyText((row.amountPiasters - row.paidPiasters).coerceAtLeast(0L))}")
+                                    rowPayments.forEach { payment -> add("دفعة: ${moneyText(payment.amountPiasters)} • ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}${payment.receiptNumber?.let { " • إيصال $it" } ?: ""}") }
+                                }
+                                contract.notes?.takeIf { it.isNotBlank() }?.let { add("ملاحظات: $it") }
+                                add("تاريخ إصدار المستند: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())}")
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { shareAqsatiPdf(context, "aqsati-contract-${contract.id}.pdf", contractPdfLines) }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(5.dp)); AqsatiText("مشاركة إيصال المنتج")
+                                }
+                                OutlinedButton(onClick = { pendingPdfLines = contractPdfLines; pendingPdfName = "aqsati-contract-${contract.id}.pdf"; installmentPdfSaveLauncher.launch(pendingPdfName) }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(5.dp)); AqsatiText("حفظ PDF")
+                                }
+                            }
                             Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), shape = RoundedCornerShape(14.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     AqsatiText("تفاصيل الاتفاق", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
