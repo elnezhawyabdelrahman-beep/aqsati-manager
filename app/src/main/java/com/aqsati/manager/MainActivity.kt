@@ -137,6 +137,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppLockGate(vault: OwnerVault, content: @Composable () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
+    val lockPrefs = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
+    val lockEnabled = remember { lockPrefs.getBoolean("app_lock_enabled", vault.hasPassword()) }
     var unlocked by remember { mutableStateOf(false) }
     var pin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
@@ -145,7 +148,7 @@ private fun AppLockGate(vault: OwnerVault, content: @Composable () -> Unit) {
 
     DisposableEffect(lifecycleOwner, vault) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && vault.hasPassword()) {
+            if (event == Lifecycle.Event.ON_STOP && lockEnabled && vault.hasPassword()) {
                 unlocked = false
                 pin = ""
                 confirmPin = ""
@@ -155,7 +158,7 @@ private fun AppLockGate(vault: OwnerVault, content: @Composable () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (unlocked) {
+    if (!lockEnabled || unlocked) {
         content()
     } else {
         Column(
@@ -409,6 +412,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
             drawerOpen -> drawerOpen = false
             showGlobalSearch -> showGlobalSearch = false
             pageHistory.isNotEmpty() -> page = pageHistory.removeAt(pageHistory.lastIndex)
+            page != Page.HOME -> page = Page.HOME
             else -> showExitConfirmation = true
         }
     }
@@ -3405,6 +3409,23 @@ private fun SettingsPage(
                         privacyPrefs.edit().putBoolean("hide_financial_values", it).apply()
                         vm.recordExternalActivity("settings", if (it) "تفعيل إخفاء الأرقام المالية" else "إيقاف إخفاء الأرقام المالية")
                     })
+                }
+            }
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        AqsatiText(label("قفل التطبيق", "App lock"), fontWeight = FontWeight.Bold)
+                        AqsatiText(label("عند التفعيل سيطلب التطبيق وسيلة الحماية عند فتحه والعودة إليه. عند الإيقاف لن يطلب رمزًا.", "When enabled, the app asks for your security method on launch and return. When disabled, no credential is required."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(
+                        checked = privacyPrefs.getBoolean("app_lock_enabled", OwnerVault(context).hasPassword()),
+                        onCheckedChange = { enabled ->
+                            privacyPrefs.edit().putBoolean("app_lock_enabled", enabled).apply()
+                            status = if (enabled) label("تم تفعيل قفل التطبيق. سيُطلب إعداد وسيلة حماية إذا لم تكن موجودة.", "App lock enabled. Set up a security method if none exists.")
+                                else label("تم إيقاف قفل التطبيق.", "App lock disabled.")
+                            vm.recordExternalActivity("settings", if (enabled) "تفعيل قفل التطبيق" else "إيقاف قفل التطبيق")
+                        }
+                    )
                 }
             }
             Button(onClick = { showPinChange = true; currentPin = ""; newPin = ""; confirmNewPin = ""; pinChangeStatus = "" }, modifier = Modifier.fillMaxWidth()) {
