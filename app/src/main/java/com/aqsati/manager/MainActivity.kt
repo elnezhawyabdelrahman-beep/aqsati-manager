@@ -579,7 +579,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                             ) {
                                 Column(Modifier.fillMaxWidth()) {
                                     AqsatiText(customer.fullName)
-                                    AqsatiText(customer.phone.orEmpty(), style = MaterialTheme.typography.labelSmall,
+                                    AqsatiText(if (FinancialPrivacy.hidden) "••••••" else customer.phone.orEmpty(), style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -1202,7 +1202,7 @@ private fun CustomerDetails(customer: CustomerEntity, vm: AqsatiViewModel, onAdd
                     AqsatiText("الهاتف: ${if (FinancialPrivacy.hidden) "••••••" else customer.phone ?: "غير مسجل"}")
                     AqsatiText("العنوان: ${if (FinancialPrivacy.hidden) "••••••" else customer.address ?: "غير مسجل"}")
                     AqsatiText("الرقم القومي: ${if (FinancialPrivacy.hidden) "••••••" else customer.nationalId ?: "غير مسجل"}")
-                    if (!customer.notes.isNullOrBlank()) AqsatiText("ملاحظات: ${customer.notes}")
+                    if (!customer.notes.isNullOrBlank()) AqsatiText("ملاحظات: ${if (FinancialPrivacy.hidden) "••••••" else customer.notes}")
                 }
             }
         }
