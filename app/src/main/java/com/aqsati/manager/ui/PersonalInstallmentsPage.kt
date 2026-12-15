@@ -234,7 +234,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     Row(verticalAlignment=Alignment.CenterVertically){
      IconButton(onClick={sid=null}){Icon(Icons.Rounded.ArrowBack,null)}
      Column(Modifier.weight(1f)){Text(seller.name,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("مشترياتك من هذا البائع",style=MaterialTheme.typography.bodySmall)}
-     BadgedBox(badge={if(personalUnread>0)Badge(containerColor=Color(0xFF2EAD63)){Text(personalUnread.toString())}}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
+     BadgedBox(badge={if(personalUnread>0)Badge(containerColor=Color(0xFF2EAD63))}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
      IconButton(onClick={showPersonalSettings=true}){Icon(Icons.Rounded.Settings,null)}
      IconButton(onClick={sellerInfo=true}){Icon(Icons.Rounded.Info,null)}
      IconButton(onClick={editingSeller=seller}){Icon(Icons.Rounded.Edit,null)}
