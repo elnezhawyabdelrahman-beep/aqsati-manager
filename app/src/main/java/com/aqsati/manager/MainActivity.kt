@@ -2656,6 +2656,8 @@ private fun ReportsPage(vm: AqsatiViewModel) {
     val incomingColor = MaterialTheme.colorScheme.primary
     val outgoingColor = MaterialTheme.colorScheme.tertiary
     val profitColor = MaterialTheme.colorScheme.secondary
+    val latestPeriod = months.lastOrNull()
+    val previousPeriod = months.getOrNull(months.lastIndex - 1)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
@@ -2759,6 +2761,17 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                         }
                     }
                     AqsatiText("اضغط على أي نقطة في الرسم لعرض تفاصيل الفترة. خط الربح يوضح التحصيلات والمقدمات خلال الفترة مطروحاً منها تكاليف الشراء والمصروفات المسجلة فيها.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (latestPeriod != null && previousPeriod != null) item {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.30f), tonalElevation = 1.dp) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    AqsatiText("مقارنة آخر فترتين", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    AqsatiText("الحالية: ${latestPeriod.label} • السابقة: ${previousPeriod.label}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MoneyLine("فرق الداخل", latestPeriod.incoming - previousPeriod.incoming)
+                    MoneyLine("فرق الخارج", latestPeriod.outgoing - previousPeriod.outgoing)
+                    MoneyLine("فرق الربح المحقق", latestPeriod.profit - previousPeriod.profit, true)
                 }
             }
         }
