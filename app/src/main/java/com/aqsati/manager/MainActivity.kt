@@ -3032,30 +3032,57 @@ private fun ReceiptsPage(
 
 fun createArabicPdf(lines: List<String>, language: String = "ar"): ByteArray {
     val document = PdfDocument()
-    val textPaint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.BLACK
-        textSize = 14f
+    val backgroundPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(246, 248, 252)
     }
-    val chunks = lines.chunked(34).ifEmpty { listOf(listOf("أقساطي")) }
+    val headerPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(36, 87, 166)
+    }
+    val titlePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textSize = 20f
+        typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+    }
+    val cardPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+    }
+    val borderPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(224, 230, 239)
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 1f
+    }
+    val textPaint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(37, 48, 65)
+        textSize = 13.5f
+        typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+    }
+    val chunks = lines.chunked(27).ifEmpty { listOf(listOf("أقساطي")) }
     chunks.forEachIndexed { index, chunk ->
         val pageInfo = PdfDocument.PageInfo.Builder(595, 842, index + 1).create()
         val page = document.startPage(pageInfo)
+        val canvas = page.canvas
+        canvas.drawColor(backgroundPaint.color)
+        canvas.drawRect(0f, 0f, 595f, 82f, headerPaint)
+        val headerTitle = if (language == "en") "Aqsati | Account Statement" else "أقساطي | بيان حساب"
+        canvas.drawText(headerTitle, 38f, 51f, titlePaint)
+        canvas.drawRoundRect(28f, 98f, 567f, 785f, 16f, 16f, cardPaint)
+        canvas.drawRoundRect(28f, 98f, 567f, 785f, 16f, 16f, borderPaint)
         val text = chunk.joinToString("\n")
-        val layout = StaticLayout.Builder.obtain(text, 0, text.length, textPaint, 515)
+        val layout = StaticLayout.Builder.obtain(text, 0, text.length, textPaint, 495)
             .setAlignment(if (language == "en") Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE)
             .setTextDirection(if (language == "en") TextDirectionHeuristics.LTR else TextDirectionHeuristics.RTL)
-            .setLineSpacing(5f, 1f)
+            .setLineSpacing(7f, 1.08f)
             .build()
-        page.canvas.save()
-        page.canvas.translate(40f, 48f)
-        layout.draw(page.canvas)
-        page.canvas.restore()
-        val footer = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.DKGRAY
+        canvas.save()
+        canvas.translate(50f, 122f)
+        layout.draw(canvas)
+        canvas.restore()
+        val footerPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(100, 112, 130)
             textSize = 10f
         }
-        page.canvas.drawText("Aqsati • ${index + 1}/${chunks.size}", 40f, 815f, footer)
-        document.finishPage(page)
+        canvas.drawText("Aqsati • ${index + 1}/${chunks.size}", 38f, 820f, footerPaint)
+        page.canvas.let { document.finishPage(page) }
     }
     val output = ByteArrayOutputStream()
     document.writeTo(output)
