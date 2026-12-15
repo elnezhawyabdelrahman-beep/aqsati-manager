@@ -61,23 +61,25 @@ fun CustomerManagementPage(
     val expenses by vm.expenses.collectAsState()
     val cashEntries by vm.cashEntries.collectAsState()
     val now = System.currentTimeMillis()
-    val filteredCustomerIds = remember(customers, contracts, installments, payments, customerFilter) {
+    val gracePeriodDays = remember(context) { sortPreferences.getInt("commercial_grace_days", 2).coerceIn(0, 7) }
+    val graceMillis = gracePeriodDays * 86_400_000L
+    val filteredCustomerIds = remember(customers, contracts, installments, payments, customerFilter, gracePeriodDays) {
         when (customerFilter) {
             "overdue" -> {
                 val overdueContractIds = installments.filter {
-                    it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt < now
+                    it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt + graceMillis < now
                 }.map { it.contractId }.toSet()
                 contracts.filter { it.id in overdueContractIds }.map { it.customerId }.toSet()
             }
             "regular" -> customers.filter { customer ->
                 val ids = contracts.filter { it.customerId == customer.id }.map { it.id }.toSet()
                 val rows = installments.filter { it.contractId in ids && it.status != "CANCELLED" }
-                val paidOnTime = rows.any { row ->
-                    row.paidPiasters >= row.amountPiasters &&
-                        (payments.filter { it.installmentId == row.id }.maxOfOrNull { it.paidAt } ?: Long.MAX_VALUE) <= row.dueAt
+                val lateOccurrences = rows.count { row ->
+                    val lastPaidAt = payments.filter { it.installmentId == row.id }.maxOfOrNull { it.paidAt }
+                    if (row.paidPiasters >= row.amountPiasters) lastPaidAt != null && lastPaidAt > row.dueAt + graceMillis
+                    else now > row.dueAt + graceMillis
                 }
-                val overdue = rows.any { it.paidPiasters < it.amountPiasters && it.dueAt < now }
-                paidOnTime && !overdue
+                rows.isNotEmpty() && lateOccurrences < 2
             }.map { it.id }.toSet()
             else -> null
         }
@@ -325,6 +327,9 @@ private fun CustomerListCard(
 
 @Composable
 private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel, onBack: () -> Unit, onShowDetails: () -> Unit, onAddProduct: () -> Unit, openContractId: Long? = null, openPaymentId: Long? = null) {
+    val context = LocalContext.current
+    val graceDays = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE).getInt("commercial_grace_days", 2).coerceIn(0, 7) }
+    val graceMillis = graceDays * 86_400_000L
     val contracts by vm.observeCustomerContracts(customer.id).collectAsState(initial = emptyList())
     val payments by vm.payments.collectAsState()
     var expandedId by remember(openContractId) { mutableStateOf(openContractId) }
@@ -408,7 +413,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                 val paidCount = schedule.count { it.paidPiasters >= it.amountPiasters }
                 val paidTotal = schedule.sumOf { it.paidPiasters }
                 val remaining = (contract.totalInstallmentPiasters - contract.downPaymentPiasters - paidTotal).coerceAtLeast(0)
-                val overdueCount = schedule.count { it.paidPiasters < it.amountPiasters && it.dueAt < System.currentTimeMillis() }
+                val overdueCount = schedule.count { it.paidPiasters < it.amountPiasters && it.dueAt + graceMillis < System.currentTimeMillis() }
                 val contractCardColor = when {
                     contract.status == "CANCELLED" -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
                     remaining == 0L -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.34f)
@@ -416,7 +421,8 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                     paidTotal > 0L -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.30f)
                     else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.20f)
                 }
-                Surface(shape = MaterialTheme.shapes.large, color = contractCardColor, tonalElevation = 2.dp) {
+                Surface(modifier = Modifier.fillMaxWidth().clickable(enabled = !selectingContracts) { expandedId = if (expandedId == contract.id) null else contract.id },
+                    shape = MaterialTheme.shapes.large, color = contractCardColor, tonalElevation = 2.dp) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (selectingContracts) Checkbox(checked = contract.id in selectedContractIds, onCheckedChange = { checked ->
@@ -447,12 +453,16 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                         }
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f), shape = RoundedCornerShape(14.dp)) {
                             Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                val totalPaid = (contract.downPaymentPiasters + paidTotal).coerceAtMost(contract.totalInstallmentPiasters)
+                                val paymentRatio = if (contract.totalInstallmentPiasters <= 0L) 0f else totalPaid.toFloat() / contract.totalInstallmentPiasters.toFloat()
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     AqsatiText("حالة السداد", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                    AqsatiText("تم دفع $paidCount من ${schedule.size} قسط", style = MaterialTheme.typography.labelMedium,
+                                    AqsatiText("${(paymentRatio * 100).toInt()}٪", style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                 }
-                                LinearProgressIndicator(progress = { if (schedule.isEmpty()) 1f else paidCount.toFloat() / schedule.size }, modifier = Modifier.fillMaxWidth())
+                                AqsatiText("تم دفع ${moneyText(totalPaid)} من أصل ${moneyText(contract.totalInstallmentPiasters)} • $paidCount من أصل ${schedule.size} أقساط",
+                                    style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                LinearProgressIndicator(progress = { paymentRatio.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                             }
                         }
                         if (expandedId == contract.id) {
@@ -469,11 +479,15 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                             }
                             AqsatiText("جدول الأقساط وسجل الدفعات", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             schedule.forEachIndexed { index, installment ->
+                                val installmentStatus = when {
+                                    installment.paidPiasters >= installment.amountPiasters -> "مدفوع"
+                                    installment.paidPiasters > 0L -> "مدفوع جزئيًا"
+                                    else -> "غير مدفوع"
+                                }
                                 val rowColor = when {
-                                    installment.paidPiasters >= installment.amountPiasters -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.42f)
-                                    installment.dueAt < System.currentTimeMillis() -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.34f)
-                                    installment.paidPiasters > 0L -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.36f)
-                                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                    installment.paidPiasters >= installment.amountPiasters -> Color(0xFFE3F5E8)
+                                    installment.paidPiasters > 0L -> Color(0xFFFFF2D5)
+                                    else -> Color(0xFFFCE7E7)
                                 }
                                 Surface(color = rowColor, shape = MaterialTheme.shapes.medium) {
                                     Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -487,6 +501,8 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             AqsatiText(moneyText(installment.amountPiasters), fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                                            AqsatiText(installmentStatus, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+                                                color = when { installment.paidPiasters >= installment.amountPiasters -> Color(0xFF187A3B); installment.paidPiasters > 0L -> Color(0xFF9A6A00); else -> Color(0xFFB42323) })
                                             if (!selectingInstallments) {
                                                 IconButton(onClick = { editingInstallment = installment }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل القسط") }
                                                 IconButton(onClick = { deletingInstallment = installment }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف القسط", tint = MaterialTheme.colorScheme.error) }
