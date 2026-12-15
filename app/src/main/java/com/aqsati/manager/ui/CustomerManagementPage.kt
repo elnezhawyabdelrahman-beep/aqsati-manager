@@ -4,6 +4,7 @@ import com.aqsati.manager.FinancialPrivacy
 
 import android.content.Intent
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -1157,6 +1158,10 @@ private fun AddCustomerProductScreen(
     var down by remember { mutableStateOf("0") }
     var months by remember { mutableStateOf("") }
     var firstDue by remember { mutableLongStateOf(System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000) }
+    val reminderPrefs = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
+    var reminderLeadDays by remember { mutableIntStateOf(reminderPrefs.getInt("commercial_reminder_days_before", 2).coerceIn(0, 30)) }
+    var reminderHour by remember { mutableIntStateOf(reminderPrefs.getInt("commercial_reminder_hour", 9).coerceIn(0, 23)) }
+    var reminderMinute by remember { mutableIntStateOf(reminderPrefs.getInt("commercial_reminder_minute", 0).coerceIn(0, 59)) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -1237,6 +1242,24 @@ private fun AddCustomerProductScreen(
                     OutlinedTextField(months, { months = it; error = "" }, modifier = Modifier.fillMaxWidth(),
                         label = { AqsatiText("عدد الأشهر") }, suffix = { AqsatiText("شهر") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    Text("موعد إشعار هذا المنتج", fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0, 1, 2, 3, 7, 14, 30).forEach { days ->
+                            FilterChip(selected = reminderLeadDays == days, onClick = { reminderLeadDays = days },
+                                label = { AqsatiText(if (days == 0) "نفس اليوم" else "$days يوم") })
+                        }
+                    }
+                    OutlinedButton(onClick = {
+                        TimePickerDialog(context, { _, hour, minute ->
+                            reminderHour = hour
+                            reminderMinute = minute
+                        }, reminderHour, reminderMinute, true).show()
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.AccessTime, null)
+                        Spacer(Modifier.width(8.dp))
+                        AqsatiText("وقت الإشعار: " + String.format(Locale("ar", "EG"), "%02d:%02d", reminderHour, reminderMinute))
+                    }
+                    AqsatiText("يمكنك تحديد موعد مختلف لكل منتج.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedButton(onClick = {
                         val cal = Calendar.getInstance().apply { timeInMillis = firstDue }
                         DatePickerDialog(context, { _, year, month, day ->
@@ -1291,8 +1314,14 @@ private fun AddCustomerProductScreen(
                             purchaseCostPaidFromCash = purchaseCostPaidFromCash,
                             onResult = { result ->
                                 saving = false
-                                result.onSuccess { onSaved() }
-                                    .onFailure { error = it.message ?: "تعذر حفظ العملية. حاول مرة أخرى." }
+                                result.onSuccess { contractId ->
+                                    reminderPrefs.edit()
+                                        .putInt("commercial_product_reminder_days_$contractId", reminderLeadDays)
+                                        .putInt("commercial_product_reminder_hour_$contractId", reminderHour)
+                                        .putInt("commercial_product_reminder_minute_$contractId", reminderMinute)
+                                        .apply()
+                                    onSaved()
+                                }.onFailure { error = it.message ?: "تعذر حفظ العملية. حاول مرة أخرى." }
                             }
                         )
                     }
