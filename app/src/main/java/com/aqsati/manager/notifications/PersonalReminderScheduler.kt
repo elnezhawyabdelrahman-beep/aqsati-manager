@@ -8,31 +8,76 @@ import androidx.work.workDataOf
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
+/**
+ * Every personal installment owns its own due and overdue work.
+ * Scheduling one installment must never cancel another installment of the same purchase.
+ */
 object PersonalReminderScheduler {
-    private fun enqueue(context: Context, name: String, purchaseId: Long, installmentId: Long, delay: Long, overdue: Boolean) {
+    private fun dueWorkName(purchaseId: Long, installmentId: Long) =
+        "personal_due_${purchaseId}_${installmentId}"
+
+    private fun overdueWorkName(purchaseId: Long, installmentId: Long) =
+        "personal_overdue_${purchaseId}_${installmentId}"
+
+    private fun enqueue(
+        context: Context,
+        name: String,
+        purchaseId: Long,
+        installmentId: Long,
+        delay: Long,
+        overdue: Boolean
+    ) {
         val request = OneTimeWorkRequestBuilder<PersonalReminderWorker>()
-            .setInputData(workDataOf("purchaseId" to purchaseId, "installmentId" to installmentId, "overdue" to overdue))
+            .setInputData(workDataOf(
+                "purchaseId" to purchaseId,
+                "installmentId" to installmentId,
+                "overdue" to overdue
+            ))
             .addTag("personal_purchase_$purchaseId")
+            .addTag("personal_installment_$installmentId")
             .setInitialDelay(delay.coerceAtLeast(0), TimeUnit.MILLISECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, request)
     }
 
-    fun schedule(context: Context, purchaseId: Long, installmentId: Long, dueAt: Long, daysBefore: Int, hour: Int, minute: Int) {
-        val workManager = WorkManager.getInstance(context)
-        workManager.cancelAllWorkByTag("personal_purchase_$purchaseId")
+    fun schedule(
+        context: Context,
+        purchaseId: Long,
+        installmentId: Long,
+        dueAt: Long,
+        daysBefore: Int,
+        hour: Int,
+        minute: Int
+    ) {
         val due = Calendar.getInstance().apply {
             timeInMillis = dueAt
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
+            set(Calendar.HOUR_OF_DAY, hour.coerceIn(0, 23))
+            set(Calendar.MINUTE, minute.coerceIn(0, 59))
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        val reminderAt = (due.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -daysBefore.coerceIn(0, 30)) }.timeInMillis
+        val reminderAt = (due.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_YEAR, -daysBefore.coerceIn(0, 30))
+        }.timeInMillis
         val graceDays = context.getSharedPreferences("aqsati_personal_settings", Context.MODE_PRIVATE)
             .getInt("personal_grace_days", 2).coerceIn(0, 7)
-        val overdueAt = (due.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, graceDays) }.timeInMillis
-        enqueue(context, "personal_due_$purchaseId", purchaseId, installmentId, reminderAt - System.currentTimeMillis(), false)
-        enqueue(context, "personal_overdue_$purchaseId", purchaseId, installmentId, overdueAt - System.currentTimeMillis(), true)
+        val overdueAt = (due.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_YEAR, graceDays)
+        }.timeInMillis
+
+        enqueue(context, dueWorkName(purchaseId, installmentId), purchaseId, installmentId,
+            reminderAt - System.currentTimeMillis(), false)
+        enqueue(context, overdueWorkName(purchaseId, installmentId), purchaseId, installmentId,
+            overdueAt - System.currentTimeMillis(), true)
+    }
+
+    fun cancelInstallment(context: Context, purchaseId: Long, installmentId: Long) {
+        val manager = WorkManager.getInstance(context)
+        manager.cancelUniqueWork(dueWorkName(purchaseId, installmentId))
+        manager.cancelUniqueWork(overdueWorkName(purchaseId, installmentId))
+    }
+
+    fun cancelPurchase(context: Context, purchaseId: Long) {
+        WorkManager.getInstance(context).cancelAllWorkByTag("personal_purchase_$purchaseId")
     }
 }

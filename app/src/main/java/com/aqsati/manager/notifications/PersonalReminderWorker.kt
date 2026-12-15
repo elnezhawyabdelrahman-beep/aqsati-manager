@@ -46,9 +46,9 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
             val row = db.personalInstallmentsDao().getInstallmentOnce(installmentId) ?: return Result.success()
             if (row.paidPiasters >= row.amountPiasters) return Result.success()
             val purchase = db.personalInstallmentsDao().getPurchase(purchaseId) ?: return Result.success()
+            if (row.purchaseId != purchaseId) return Result.success()
             val all = db.personalInstallmentsDao().installmentsForPurchase(purchaseId)
-            val current = all.firstOrNull { it.paidPiasters < it.amountPiasters } ?: return Result.success()
-            if (current.id != installmentId) return Result.success()
+            if (all.none { it.id == installmentId }) return Result.success()
 
             val now = System.currentTimeMillis()
             val graceDays = prefs.getInt("personal_grace_days", 2).coerceIn(0, 7)

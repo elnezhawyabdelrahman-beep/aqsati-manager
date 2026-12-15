@@ -12,10 +12,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aqsati.manager.data.*
 import kotlinx.coroutines.launch
+import com.aqsati.manager.notifications.PersonalReminderScheduler
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -23,6 +25,7 @@ import java.util.Locale
 @Composable
 fun TrashPage(logs:List<ActivityLogEntity>,dao:AqsatiDao,personalDao:PersonalInstallmentsDao,modifier:Modifier=Modifier){
  val scope=rememberCoroutineScope()
+ val context=LocalContext.current
  val records=remember(logs){TrashManager.records(logs).sortedByDescending{it.log.createdAt}}
  var personal by remember{mutableStateOf(false)}
  var pending by remember{mutableStateOf<TrashManager.Record?>(null)}
@@ -64,8 +67,17 @@ fun TrashPage(logs:List<ActivityLogEntity>,dao:AqsatiDao,personalDao:PersonalIns
       }
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
        Button(onClick={scope.launch{runCatching{
-        if(item.personal)TrashManager.restorePersonal(personalDao,item) else TrashManager.restoreCommercial(dao,item)
-        if(item.personal){dao.deleteActivityLog(item.log.id);dao.addActivityLog(ActivityLogEntity(category="trash_restore",title="استعادة "+item.log.title,details="تمت استعادة العنصر الشخصي وتحديث حساباته."))}
+        if(item.personal) {
+         TrashManager.restorePersonal(personalDao,item)
+         // Re-register reminders for every unpaid installment restored with this item.
+         val restoredPurchases = personalDao.backupPurchases()
+         val restoredInstallments = personalDao.backupInstallments()
+         restoredPurchases.forEach { purchase ->
+          restoredInstallments.filter { it.purchaseId == purchase.id && it.paidPiasters < it.amountPiasters }
+           .forEach { row -> PersonalReminderScheduler.schedule(context, purchase.id, row.id, row.dueAt, purchase.reminderDaysBefore, purchase.reminderHour, purchase.reminderMinute) }
+         }
+        } else TrashManager.restoreCommercial(dao,item)
+        if(item.personal){dao.deleteActivityLog(item.log.id);dao.addActivityLog(ActivityLogEntity(category="trash_restore",title="استعادة "+item.log.title,details="تمت استعادة العنصر الشخصي وتحديث حساباته وإعادة جدولة تذكيراته."))}
         message="تمت الاستعادة وتحديث الحسابات المرتبطة."
        }.onFailure{message="تعذرت الاستعادة: "+(it.message?: "خطأ غير معروف")}}},modifier=Modifier.weight(1f)){
         Icon(Icons.Rounded.Restore,null);Spacer(Modifier.width(5.dp));Text("استعادة")
