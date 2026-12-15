@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -140,6 +141,8 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  val allPaid=purchases.sumOf{it.downPaymentPiasters}+payments.sumOf{it.amountPiasters}
  val sellerProducts=purchases.filter{it.sellerId==sid};val productRows=installments.filter{it.purchaseId==pid}.sortedBy{it.dueAt}
  val visibleProductRows=if(hidePaidInstallments)productRows.filter{it.paidPiasters<it.amountPiasters}else productRows
+ val personalDetailsListState=rememberLazyListState()
+ LaunchedEffect(focusInstallmentId,visibleProductRows,product){val targetIndex=visibleProductRows.indexOfFirst{it.id==focusInstallmentId};if(targetIndex>=0)personalDetailsListState.animateScrollToItem(6+targetIndex)}
  val sortedSellers=when(sellerSort){"newest"->sellers.sortedByDescending{it.createdAt};"alphabetical"->sellers.sortedBy{it.name.lowercase(Locale.getDefault())};else->sellers.sortedBy{it.createdAt}}
  fun saveSeller(n:String,ph:String?,ad:String?,notes:String?,photo:String?){scope.launch{val undoBefore=PersonalBackupManager(dao).exportJson();runCatching{dao.addSeller(PersonalSellerEntity(name=n.trim(),phone=ph,address=ad,notes=notes,photoUri=photo))}.onSuccess{onUndoSnapshot("إضافة بائع",undoBefore);onActivityLog("personal","إضافة بائع • $n • تمت إضافة بائع جديد إلى قسم أقساطي الشخصية.");addSeller=false;msg="تمت إضافة البائع."}.onFailure{msg="تعذرت الإضافة: ${it.message}"}}}
  fun saveProduct(n:String,tv:String,dv:String,nv:String,first:Long,days:String,hour:String,minute:String){
@@ -172,7 +175,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     val paid=(product.downPaymentPiasters+payments.filter{p->productRows.any{it.id==p.installmentId}}.sumOf{it.amountPiasters}).coerceAtMost(product.totalPiasters)
     val remaining=(product.totalPiasters-paid).coerceAtLeast(0)
     val overdueCount=productRows.count{it.dueAt+personalGraceMillis<System.currentTimeMillis()&&it.paidPiasters<it.amountPiasters}
-    LazyColumn(verticalArrangement=Arrangement.spacedBy(15.dp)){
+    LazyColumn(state=personalDetailsListState,verticalArrangement=Arrangement.spacedBy(15.dp)){
      item{PersonalPaymentProgress(paid,product.totalPiasters,overdueCount,productRows.count{it.paidPiasters>=it.amountPiasters},productRows.size)}
      item{
       Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
