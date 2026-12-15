@@ -3030,6 +3030,12 @@ private fun ReceiptsPage(
 
 fun createArabicPdf(lines: List<String>, language: String = "ar"): ByteArray {
     val document = PdfDocument()
+    val pageWidth = 595
+    val pageHeight = 842
+    val contentTop = 126f
+    val contentBottom = 778f
+    val left = 50f
+    val contentWidth = 495
     val backgroundPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.rgb(246, 248, 252)
     }
@@ -3051,35 +3057,59 @@ fun createArabicPdf(lines: List<String>, language: String = "ar"): ByteArray {
     }
     val textPaint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.rgb(37, 48, 65)
-        textSize = 13.5f
+        textSize = 14.5f
         typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
     }
-    val chunks = lines.chunked(27).ifEmpty { listOf(listOf("أقساطي")) }
-    chunks.forEachIndexed { index, chunk ->
-        val pageInfo = PdfDocument.PageInfo.Builder(595, 842, index + 1).create()
+    val footerPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(100, 112, 130)
+        textSize = 10f
+    }
+    val alignment = if (language == "en") Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
+    val direction = if (language == "en") TextDirectionHeuristics.LTR else TextDirectionHeuristics.RTL
+    val prepared = lines.ifEmpty { listOf("أقساطي") }.map { line ->
+        if (line.isBlank()) null else StaticLayout.Builder.obtain(line, 0, line.length, textPaint, contentWidth)
+            .setAlignment(alignment).setTextDirection(direction).setLineSpacing(9f, 1.12f).build()
+    }
+    val pages = mutableListOf<List<StaticLayout?>>()
+    var current = mutableListOf<StaticLayout?>()
+    var usedHeight = 0f
+    prepared.forEach { layout ->
+        val height = when {
+            layout == null -> 24f
+            else -> layout.height.toFloat() + 18f
+        }
+        if (current.isNotEmpty() && usedHeight + height > contentBottom - contentTop) {
+            pages.add(current)
+            current = mutableListOf()
+            usedHeight = 0f
+        }
+        current.add(layout)
+        usedHeight += height
+    }
+    if (current.isNotEmpty()) pages.add(current)
+    pages.forEachIndexed { index, pageLines ->
+        val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, index + 1).create()
         val page = document.startPage(pageInfo)
         val canvas = page.canvas
         canvas.drawColor(backgroundPaint.color)
-        canvas.drawRect(0f, 0f, 595f, 82f, headerPaint)
+        canvas.drawRect(0f, 0f, pageWidth.toFloat(), 82f, headerPaint)
         val headerTitle = if (language == "en") "Aqsati | Account Statement" else "أقساطي | بيان حساب"
         canvas.drawText(headerTitle, 38f, 51f, titlePaint)
         canvas.drawRoundRect(28f, 98f, 567f, 785f, 16f, 16f, cardPaint)
         canvas.drawRoundRect(28f, 98f, 567f, 785f, 16f, 16f, borderPaint)
-        val text = chunk.joinToString("\n")
-        val layout = StaticLayout.Builder.obtain(text, 0, text.length, textPaint, 495)
-            .setAlignment(if (language == "en") Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE)
-            .setTextDirection(if (language == "en") TextDirectionHeuristics.LTR else TextDirectionHeuristics.RTL)
-            .setLineSpacing(7f, 1.08f)
-            .build()
-        canvas.save()
-        canvas.translate(50f, 122f)
-        layout.draw(canvas)
-        canvas.restore()
-        val footerPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.rgb(100, 112, 130)
-            textSize = 10f
+        var y = contentTop
+        pageLines.forEach { layout ->
+            if (layout == null) {
+                y += 24f
+            } else {
+                canvas.save()
+                canvas.translate(left, y)
+                layout.draw(canvas)
+                canvas.restore()
+                y += layout.height + 18f
+            }
         }
-        canvas.drawText("Aqsati • ${index + 1}/${chunks.size}", 38f, 820f, footerPaint)
+        canvas.drawText("Aqsati • ${index + 1}/${pages.size}", 38f, 820f, footerPaint)
         document.finishPage(page)
     }
     val output = ByteArrayOutputStream()
@@ -3087,7 +3117,6 @@ fun createArabicPdf(lines: List<String>, language: String = "ar"): ByteArray {
     document.close()
     return output.toByteArray()
 }
-
 @Composable
 private fun SettingsPage(
     vm: AqsatiViewModel, personalDao: PersonalInstallmentsDao, language: String, notificationsEnabled: Boolean, darkMode: Boolean,
