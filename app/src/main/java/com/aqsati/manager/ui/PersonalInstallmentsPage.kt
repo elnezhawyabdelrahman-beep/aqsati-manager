@@ -239,7 +239,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
        Text(p.productName,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
        if(!selectingPurchases){TextButton(onClick={pid=p.id}){Text("تفاصيل المنتج")};IconButton(onClick={editingPurchaseDetails=p}){Icon(Icons.Rounded.Edit,null)};IconButton(onClick={deletingPurchase=p}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}}
       }
-      PersonalPaymentProgress(pPaid.coerceAtMost(p.totalPiasters),p.totalPiasters,rows.count{it.dueAt<System.currentTimeMillis()&&it.paidPiasters<it.amountPiasters})
+      PersonalPaymentProgress(pPaid.coerceAtMost(p.totalPiasters),p.totalPiasters,rows.count{it.dueAt<System.currentTimeMillis()&&it.paidPiasters<it.amountPiasters},rows.count{it.paidPiasters>=it.amountPiasters},rows.size)
       Row(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){
        Surface(color=if(left==0L)Color(0xFFE3F5E8) else MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(30.dp)){Text(if(left==0L)"مكتمل" else "قيد السداد",modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)}
        if(showRemainingOnCard)PValue("المتبقي",pMoney(left),Modifier.weight(1f))
