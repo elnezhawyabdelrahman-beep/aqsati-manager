@@ -311,7 +311,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
   scope.launch{val undoBefore=PersonalBackupManager(dao).exportJson();runCatching{dao.recordPersonalPayment(id,amount,note)}.onSuccess{onUndoSnapshot("تسجيل دفعة شخصية",undoBefore);onActivityLog("personal","تسجيل دفعة شخصية • تم تسجيل ${pMoney(amount)} في قسم أقساطي الشخصية.");val r=dao.getInstallment(id);val p=r?.let{dao.getPurchase(it.purchaseId)};if(p!=null&&r!=null){
     if(r.paidPiasters<r.amountPiasters&&partialNotifications&&personalPrefs.getBoolean("partial_notifications_enabled",true)){
      val who=dao.sellerForPurchase(p.sellerId)?.name?:"البائع";val allRows=dao.installmentsForPurchase(p.id);val index=allRows.indexOfFirst{it.id==r.id}+1
-     showPersonalPartialPaymentNotification(context,who,p.productName,index,amount,(r.amountPiasters-r.paidPiasters).coerceAtLeast(0),p.id,r.id)
+     showPersonalPartialPaymentNotification(context,who,p.productName,index,amount,(r.amountPiasters-r.paidPiasters).coerceAtLeast(0),p.id,r.id);refreshPersonalInbox()
     }
     if(r.paidPiasters>=r.amountPiasters){PersonalReminderScheduler.cancelInstallment(context,p.id,r.id);dao.installmentsForPurchase(p.id).filter{it.paidPiasters<it.amountPiasters}.forEach{row->PersonalReminderScheduler.schedule(context,p.id,row.id,row.dueAt,p.reminderDaysBefore,p.reminderHour,p.reminderMinute)}}
    };payId=null;msg="تم تسجيل السداد."}.onFailure{msg="تعذر تسجيل السداد: ${it.message}"}}
