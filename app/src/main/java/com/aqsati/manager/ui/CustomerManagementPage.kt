@@ -412,6 +412,12 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
         val customerPayments = payments.filter { it.installmentId in customerRowIds }.sortedBy { it.paidAt }
         val overdueRowsForShare = customerRows.filter { it.paidPiasters < it.amountPiasters && it.dueAt + graceMillis <= System.currentTimeMillis() }.sortedBy { it.dueAt }
         val upcomingRowsForShare = customerRows.filter { it.paidPiasters < it.amountPiasters && it.dueAt > System.currentTimeMillis() && it.dueAt <= System.currentTimeMillis() + upcomingDays * 86_400_000L }.sortedBy { it.dueAt }
+        val elapsedRowsForScore = customerRows.filter { it.dueAt + graceMillis <= System.currentTimeMillis() }
+        val paidOnTimeRowsForScore = elapsedRowsForScore.count { row ->
+            row.paidPiasters >= row.amountPiasters &&
+                payments.filter { it.installmentId == row.id }.maxOfOrNull { it.paidAt }?.let { it <= row.dueAt + graceMillis } == true
+        }
+        val commitmentScore = if (elapsedRowsForScore.isEmpty()) 100 else (paidOnTimeRowsForScore * 100 / elapsedRowsForScore.size).coerceIn(0, 100)
         val totalAgreementForShare = contracts.filter { it.status != "CANCELLED" }.sumOf { it.totalInstallmentPiasters }
         val totalPaidForShare = contracts.filter { it.status != "CANCELLED" }.sumOf { contract ->
             contract.downPaymentPiasters + customerRows.filter { it.contractId == contract.id }.sumOf { it.paidPiasters }
@@ -420,6 +426,12 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 AqsatiText("مستندات إضافية للعميل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 AqsatiText("اختر نوع الكشف الذي تريد مشاركته مع العميل.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    AqsatiText("مؤشر الالتزام بالسداد", fontWeight = FontWeight.Medium)
+                    AqsatiText("${commitmentScore}٪", color = if (commitmentScore >= 80) MaterialTheme.colorScheme.tertiary else if (commitmentScore >= 50) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                }
+                LinearProgressIndicator(progress = { commitmentScore / 100f }, modifier = Modifier.fillMaxWidth())
+                AqsatiText(if (elapsedRowsForScore.isEmpty()) "لا توجد أقساط حل موعدها بعد." else "تم سداد ${paidOnTimeRowsForScore} من ${elapsedRowsForScore.size} قسط مستحق في موعده أو ضمن فترة السماح.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = {
                     val lines = buildList {
                         add("أقساطي — إجمالي تحصيلات العميل")
