@@ -487,6 +487,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                     Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), database.aqsatiDao(), Modifier.fillMaxSize(), notificationPermissionGranted, ::requestNotificationPermission, onActivityLog = { category, details -> vm.recordExternalActivity(category, details) }, onUndoSnapshot = vm::savePersonalUndoSnapshot, initialPurchaseId = initialPersonalPurchaseId)
                     Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance,
                         customers, contracts, installments, payments, expenseItems, cashEntries, vm)
+                    Page.COLLECTIONS -> CollectionCenterPage(vm, gracePeriodDays)
                     Page.EXPENSES -> ExpensesPage(vm,
                         onOpenCustomer = { customerId -> selectedSearchCustomerId = customerId; selectedSearchContractId = null; navigate(Page.CUSTOMERS) },
                         onOpenContract = { contract -> selectedSearchCustomerId = contract.customerId; selectedSearchContractId = contract.id; navigate(Page.CUSTOMERS) })
@@ -1460,6 +1461,108 @@ private fun ContractsPage(vm: AqsatiViewModel) {
     }
 }
 
+
+@Composable
+private fun CollectionCenterPage(vm: AqsatiViewModel, gracePeriodDays: Int) {
+    val installments by vm.installments.collectAsState()
+    val contracts by vm.contracts.collectAsState()
+    val customers by vm.customers.collectAsState()
+    var filter by remember { mutableStateOf("الكل") }
+    var paying by remember { mutableStateOf<InstallmentEntity?>(null) }
+    var message by remember { mutableStateOf("") }
+    val now = System.currentTimeMillis()
+    val todayStart = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+    val tomorrowStart = todayStart + java.util.concurrent.TimeUnit.DAYS.toMillis(1)
+    val grace = java.util.concurrent.TimeUnit.DAYS.toMillis(gracePeriodDays.coerceIn(0, 7).toLong())
+    val openRows = installments.filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters }
+    val overdueRows = openRows.filter { it.dueAt + grace < now }
+    val todayRows = openRows.filter { it.dueAt >= todayStart && it.dueAt < tomorrowStart }
+    val weekEnd = todayStart + java.util.concurrent.TimeUnit.DAYS.toMillis(7)
+    val upcomingRows = openRows.filter { it.dueAt >= tomorrowStart && it.dueAt < weekEnd }
+    val visibleRows = when (filter) {
+        "المتأخرة" -> overdueRows
+        "مستحقة اليوم" -> todayRows
+        "القادمة" -> upcomingRows
+        else -> openRows
+    }.sortedBy { it.dueAt }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            AqsatiText("مركز التحصيل", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            AqsatiText("تابع الأقساط المستحقة والمتأخرة وسجّل التحصيل مباشرة من كل قسط.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                InstallmentSummaryChip("إجمالي المتبقي", money(openRows.sumOf { it.amountPiasters - it.paidPiasters }), Modifier.weight(1f))
+                InstallmentSummaryChip("متأخرة", overdueRows.size.toString(), Modifier.weight(1f), overdueRows.isNotEmpty())
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                InstallmentSummaryChip("مستحقة اليوم", todayRows.size.toString(), Modifier.weight(1f), todayRows.isNotEmpty())
+                InstallmentSummaryChip("خلال 7 أيام", upcomingRows.size.toString(), Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("الكل", "المتأخرة", "مستحقة اليوم", "القادمة").forEach { option ->
+                    FilterChip(selected = filter == option, onClick = { filter = option }, label = { AqsatiText(option, maxLines = 1) })
+                }
+            }
+        }
+        if (visibleRows.isEmpty()) item {
+            EmptyState("لا توجد أقساط في هذا التصنيف", "جرّب اختيار تصنيف آخر أو راجع الأقساط المسجلة.")
+        }
+        items(visibleRows, key = { "collection-" + it.id }) { row ->
+            val contract = contracts.firstOrNull { it.id == row.contractId }
+            val customer = customers.firstOrNull { it.id == contract?.customerId }
+            val remaining = (row.amountPiasters - row.paidPiasters).coerceAtLeast(0L)
+            val isLate = row.dueAt + grace < now
+            val isPartial = row.paidPiasters > 0L
+            val index = installments.filter { it.contractId == row.contractId && it.status != "CANCELLED" }
+                .sortedBy { it.dueAt }.indexOfFirst { it.id == row.id } + 1
+            Surface(
+                Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = if (isLate) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                    else if (isPartial) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f)
+                    else MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            AqsatiText(customer?.fullName ?: "عميل غير معروف", fontWeight = FontWeight.Bold)
+                            AqsatiText(contract?.productName ?: "عملية غير معروفة", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        AqsatiText(if (isLate) "متأخر" else if (isPartial) "مدفوع جزئياً" else "مستحق", color = if (isLate) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        AqsatiText("القسط $index • ${date(row.dueAt)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        AqsatiText("المتبقي: ${money(remaining)}", fontWeight = FontWeight.Bold)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        InstallmentSummaryChip("قيمة القسط", money(row.amountPiasters), Modifier.weight(1f))
+                        InstallmentSummaryChip("المدفوع", money(row.paidPiasters), Modifier.weight(1f))
+                    }
+                    Button(onClick = { paying = row }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.Payments, null); Spacer(Modifier.width(7.dp)); AqsatiText("تسجيل تحصيل")
+                    }
+                }
+            }
+        }
+        if (message.isNotBlank()) item { AqsatiText(message, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
+    }
+    paying?.let { row ->
+        PaymentDialog(row, onDismiss = { paying = null }, onSave = { amount, _ ->
+            vm.recordContractPayment(row.contractId, amount, row.id) { result ->
+                message = result.fold({ "تم تسجيل التحصيل: $it" }, { "تعذر تسجيل التحصيل: ${it.message ?: "خطأ غير معروف"}" })
+            }
+            paying = null
+        })
+    }
+}
 
 @Composable
 private fun InstallmentsPage(
