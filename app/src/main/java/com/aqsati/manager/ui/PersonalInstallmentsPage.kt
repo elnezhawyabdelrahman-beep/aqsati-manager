@@ -100,6 +100,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  var selectedPersonalNotificationIds by remember{mutableStateOf(setOf<String>())}
  var confirmDeletePersonalAll by remember{mutableStateOf(false)}
  var confirmDeletePersonalSelected by remember{mutableStateOf(false)}
+ var pendingPersonalNotificationDeleteId by remember{mutableStateOf<String?>(null)}
  DisposableEffect(lifecycleOwner) {
   val observer=LifecycleEventObserver { _, event -> if(event==Lifecycle.Event.ON_RESUME) personalInbox=NotificationInbox.all(context,"personal") }
   lifecycleOwner.lifecycle.addObserver(observer)
@@ -159,7 +160,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  Column(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
   if(pid==null && sid==null) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
    Column(Modifier.weight(1f)) { Text("أقساطي الشخصية",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.ExtraBold); Text("مساحة مستقلة لمشترياتك الشخصية",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-   BadgedBox(badge={if(personalUnread>0) Badge(containerColor=Color(0xFF2EAD63))}) { IconButton(onClick={openPersonalNotificationCenter()}) { Icon(Icons.Rounded.Notifications,null) } }
+   Box(Modifier.size(48.dp),contentAlignment=Alignment.Center){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)};if(personalUnread>0)Surface(Modifier.align(Alignment.Center).offset(x=9.dp,y=8.dp).size(10.dp),shape=RoundedCornerShape(50),color=Color(0xFF22B85A)){} }
    IconButton(onClick={showPersonalSettings=true}) { Icon(Icons.Rounded.Settings,null) }
   }
   when{
@@ -169,7 +170,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      Column(Modifier.weight(1f)){Text(product.productName,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text(seller?.name.orEmpty(),style=MaterialTheme.typography.bodySmall)}
      IconButton(onClick={editingPurchaseDetails=product}){Icon(Icons.Rounded.Edit,null)}
      IconButton(onClick={deletingPurchase=product}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}
-     BadgedBox(badge={if(personalUnread>0)Badge(containerColor=Color(0xFF2EAD63))}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
+     Box(Modifier.size(48.dp),contentAlignment=Alignment.Center){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)};if(personalUnread>0)Surface(Modifier.align(Alignment.Center).offset(x=9.dp,y=8.dp).size(10.dp),shape=RoundedCornerShape(50),color=Color(0xFF22B85A)){} }
      IconButton(onClick={showPersonalSettings=true}){Icon(Icons.Rounded.Settings,null)}
     }
     val paid=(product.downPaymentPiasters+payments.filter{p->productRows.any{it.id==p.installmentId}}.sumOf{it.amountPiasters}).coerceAtMost(product.totalPiasters)
@@ -237,7 +238,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     Row(verticalAlignment=Alignment.CenterVertically){
      IconButton(onClick={sid=null}){Icon(Icons.Rounded.ArrowBack,null)}
      Column(Modifier.weight(1f)){Text(seller.name,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("مشترياتك من هذا البائع",style=MaterialTheme.typography.bodySmall)}
-     BadgedBox(badge={if(personalUnread>0)Badge(containerColor=Color(0xFF2EAD63))}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
+     Box(Modifier.size(48.dp),contentAlignment=Alignment.Center){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)};if(personalUnread>0)Surface(Modifier.align(Alignment.Center).offset(x=9.dp,y=8.dp).size(10.dp),shape=RoundedCornerShape(50),color=Color(0xFF22B85A)){} }
      IconButton(onClick={showPersonalSettings=true}){Icon(Icons.Rounded.Settings,null)}
      IconButton(onClick={sellerInfo=true}){Icon(Icons.Rounded.Info,null)}
      IconButton(onClick={editingSeller=seller}){Icon(Icons.Rounded.Edit,null)}
@@ -532,7 +533,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
    personalInbox.sortedByDescending{it.receivedAt}.forEach{item->
     val time=SimpleDateFormat("yyyy/MM/dd • h:mm a",Locale("ar","EG")).format(Date(item.receivedAt))
     val kind=when{item.id.contains("overdue",true)->"تأخير قسط";item.id.contains("partial",true)->"سداد جزئي";else->"تذكير قسط"}
-    Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=if(!item.isRead)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.55f)else MaterialTheme.colorScheme.surfaceVariant),shape=MaterialTheme.shapes.medium){
+    Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=if(!item.isRead)Color(0xFFE8F5EC)else MaterialTheme.colorScheme.surfaceVariant),shape=MaterialTheme.shapes.medium){
      Column(Modifier.fillMaxWidth().clickable{NotificationInbox.markRead(context,"personal",item.id);refreshPersonalInbox()}.padding(11.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
       Row(verticalAlignment=Alignment.CenterVertically){
        if(selectingPersonalNotifications)Checkbox(checked=item.id in selectedPersonalNotificationIds,onCheckedChange={checked->selectedPersonalNotificationIds=if(checked)selectedPersonalNotificationIds+item.id else selectedPersonalNotificationIds-item.id})
@@ -542,7 +543,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
         Text(kind,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.SemiBold)
        }
        Text(time,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-       IconButton(onClick={NotificationInbox.delete(context,"personal",item.id);refreshPersonalInbox();selectedPersonalNotificationIds=selectedPersonalNotificationIds-item.id}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}
+       IconButton(onClick={pendingPersonalNotificationDeleteId=item.id}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}
       }
       Text(item.message,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -552,13 +553,26 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
         NotificationInbox.markRead(context,"personal",item.id);refreshPersonalInbox()
         sid=target.sellerId;pid=target.id;focusInstallmentId=item.installmentId
         showPersonalNotifications=false;selectingPersonalNotifications=false;selectedPersonalNotificationIds=emptySet()
-       }){Text("عرض تفاصيل القسط")}
+       }){Text("التفاصيل")}
       }
      }
     }
    }
   }},
   confirmButton={TextButton(onClick={showPersonalNotifications=false;selectingPersonalNotifications=false;selectedPersonalNotificationIds=emptySet()}){Text("إغلاق")}}
+ )
+ if(pendingPersonalNotificationDeleteId!=null)AlertDialog(
+  onDismissRequest={pendingPersonalNotificationDeleteId=null},
+  title={Text("تأكيد حذف الإشعار")},
+  text={Text("هل أنت متأكد أنك تريد حذف هذا الإشعار؟")},
+  confirmButton={TextButton(onClick={
+   val id=pendingPersonalNotificationDeleteId
+   if(id!=null)NotificationInbox.delete(context,"personal",id)
+   pendingPersonalNotificationDeleteId=null
+   if(id!=null)selectedPersonalNotificationIds=selectedPersonalNotificationIds-id
+   refreshPersonalInbox()
+  }){Text("تأكيد الحذف",color=MaterialTheme.colorScheme.error)}},
+  dismissButton={TextButton(onClick={pendingPersonalNotificationDeleteId=null}){Text("إلغاء")}}
  )
  if(confirmDeletePersonalAll)AlertDialog(
   onDismissRequest={confirmDeletePersonalAll=false},
