@@ -58,7 +58,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  val notification=NotificationCompat.Builder(context,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("تم تسجيل سداد جزئي").setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setAutoCancel(true).build()
  if(NotificationManagerCompat.from(context).areNotificationsEnabled())NotificationManagerCompat.from(context).notify((purchaseId*37+installmentId).toInt(),notification)
 }
-@Composable fun PersonalInstallmentsPage(dao:PersonalInstallmentsDao,activityDao:AqsatiDao,modifier:Modifier=Modifier,notificationAllowed:Boolean=false,onRequestNotificationPermission:()->Unit={},onActivityLog:(String,String)->Unit={_,_->},onUndoSnapshot:(String,String)->Unit={_,_->},initialPurchaseId:Long?=null){
+@Composable fun PersonalInstallmentsPage(dao:PersonalInstallmentsDao,activityDao:AqsatiDao,modifier:Modifier=Modifier,notificationAllowed:Boolean=false,onRequestNotificationPermission:()->Unit={},onActivityLog:(String,String)->Unit={_,_->},onUndoSnapshot:(String,String)->Unit={_,_->},initialPurchaseId:Long?=null,initialInstallmentId:Long?=null){
  val context=LocalContext.current;val scope=rememberCoroutineScope()
  val lifecycleOwner=LocalLifecycleOwner.current
  val sellers by dao.observeSellers().collectAsState(initial=emptyList());val purchases by dao.observePurchases().collectAsState(initial=emptyList())
@@ -92,6 +92,11 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  var showPersonalSettings by remember{mutableStateOf(false)};var showPersonalNotifications by remember{mutableStateOf(false)}
  var pendingPersonalRestore by remember{mutableStateOf<String?>(null)}
  var personalInbox by remember{mutableStateOf(NotificationInbox.all(context,"personal"))}
+ var focusInstallmentId by remember{mutableStateOf(initialInstallmentId)}
+ var selectingPersonalNotifications by remember{mutableStateOf(false)}
+ var selectedPersonalNotificationIds by remember{mutableStateOf(setOf<String>())}
+ var confirmDeletePersonalAll by remember{mutableStateOf(false)}
+ var confirmDeletePersonalSelected by remember{mutableStateOf(false)}
  DisposableEffect(lifecycleOwner) {
   val observer=LifecycleEventObserver { _, event -> if(event==Lifecycle.Event.ON_RESUME) personalInbox=NotificationInbox.all(context,"personal") }
   lifecycleOwner.lifecycle.addObserver(observer)
@@ -159,7 +164,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      Column(Modifier.weight(1f)){Text(product.productName,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text(seller?.name.orEmpty(),style=MaterialTheme.typography.bodySmall)}
      IconButton(onClick={editingPurchaseDetails=product}){Icon(Icons.Rounded.Edit,null)}
      IconButton(onClick={deletingPurchase=product}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}
-     BadgedBox(badge={if(personalUnread>0)Badge(containerColor=Color(0xFFE53935))}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
+     BadgedBox(badge={if(personalUnread>0)Badge(containerColor=Color(0xFF2EAD63))}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
      IconButton(onClick={showPersonalSettings=true}){Icon(Icons.Rounded.Settings,null)}
     }
     val paid=(product.downPaymentPiasters+payments.filter{p->productRows.any{it.id==p.installmentId}}.sumOf{it.amountPiasters}).coerceAtMost(product.totalPiasters)
@@ -194,9 +199,9 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
       Card(colors=CardDefaults.cardColors(containerColor=bg),shape = MaterialTheme.shapes.medium,border=androidx.compose.foundation.BorderStroke(1.dp,when{left==0L->Color(0xFF9DD9AC);late->Color(0xFFF2A0A0);row.paidPiasters>0->Color(0xFFE8C45D);else->MaterialTheme.colorScheme.outlineVariant})){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
        Row(verticalAlignment=Alignment.CenterVertically){
         if(selectingPersonalInstallments)Checkbox(checked=row.id in selectedPersonalInstallmentIds,onCheckedChange={checked->selectedPersonalInstallmentIds=if(checked)selectedPersonalInstallmentIds+row.id else selectedPersonalInstallmentIds-row.id})
-        Text("القسط ${productRows.indexOf(row)+1}",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+        Text("القسط ${productRows.indexOf(row)+1}" + if(row.id==focusInstallmentId) " • القسط المرتبط بالإشعار" else "",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
         if(!selectingPersonalInstallments){IconButton(onClick={editingPersonalInstallment=row}){Icon(Icons.Rounded.Edit,null)};IconButton(onClick={deletingPersonalInstallment=row}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}}
-        Surface(color=when{left==0L->Color(0xFFBFE8C9);late->Color(0xFFFFCACA);row.paidPiasters>0->Color(0xFFFFDF8A);else->MaterialTheme.colorScheme.surfaceVariant},shape = MaterialTheme.shapes.medium){Text(when{left==0L->"مدفوع";late->"متأخر";row.paidPiasters>0->"مدفوع جزئيًا";row.dueAt<System.currentTimeMillis()+86400000L->"مستحق قريبًا";else->"قادم"},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium,color=Color(0xFF28332D))}}
+        Surface(color=if(row.id==focusInstallmentId)MaterialTheme.colorScheme.tertiaryContainer else when{left==0L->Color(0xFFBFE8C9);late->Color(0xFFFFCACA);row.paidPiasters>0->Color(0xFFFFDF8A);else->MaterialTheme.colorScheme.surfaceVariant},shape = MaterialTheme.shapes.medium,border=if(row.id==focusInstallmentId)androidx.compose.foundation.BorderStroke(2.dp,MaterialTheme.colorScheme.tertiary) else null){Text(when{left==0L->"مدفوع";late->"متأخر";row.paidPiasters>0->"مدفوع جزئيًا";row.dueAt<System.currentTimeMillis()+86400000L->"مستحق قريبًا";else->"قادم"},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium,color=Color(0xFF28332D))}}
        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Rounded.CalendarMonth,null,tint=MaterialTheme.colorScheme.primary);Text("موعد الاستحقاق: ${pDate(row.dueAt)}",fontWeight=FontWeight.Medium)}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("قيمة القسط",pMoney(row.amountPiasters),Modifier.weight(1f));PCard("المتبقي",pMoney(left),Modifier.weight(1f))}
         if(row.paidPiasters>0)PCard("تم سداده",pMoney(row.paidPiasters))
@@ -500,32 +505,69 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
   dismissButton={TextButton(onClick={pendingPersonalRestore=null}){Text("إلغاء")}}
  )
  if(showPersonalNotifications) AlertDialog(
-  onDismissRequest={showPersonalNotifications=false},
+  onDismissRequest={showPersonalNotifications=false;selectingPersonalNotifications=false;selectedPersonalNotificationIds=emptySet()},
   title={Text("إشعارات أقساطي الشخصية")},
-  text={Column(Modifier.heightIn(max=470.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){TextButton(onClick={NotificationInbox.deleteAll(context,"personal");refreshPersonalInbox()},enabled=personalInbox.isNotEmpty()){Text("حذف الكل")}}
+  text={Column(Modifier.heightIn(max=520.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+   if(personalInbox.isNotEmpty()){
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+     TextButton(onClick={NotificationInbox.markAllRead(context,"personal");refreshPersonalInbox()},enabled=personalInbox.any{!it.isRead}){Text("تحديد الكل كمقروء")}
+     TextButton(onClick={confirmDeletePersonalAll=true}){Text("حذف الكل",color=MaterialTheme.colorScheme.error)}
+    }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+     TextButton(onClick={selectingPersonalNotifications=!selectingPersonalNotifications;selectedPersonalNotificationIds=emptySet()}){
+      Text(if(selectingPersonalNotifications)"إلغاء التحديد" else "تحديد")
+     }
+     if(selectingPersonalNotifications){
+      TextButton(onClick={val ids=personalInbox.map{it.id}.toSet();selectedPersonalNotificationIds=if(selectedPersonalNotificationIds.containsAll(ids))emptySet() else ids}){Text("تحديد الكل")}
+      TextButton(enabled=selectedPersonalNotificationIds.isNotEmpty(),onClick={confirmDeletePersonalSelected=true}){Text("حذف المحدد (${selectedPersonalNotificationIds.size})",color=MaterialTheme.colorScheme.error)}
+     }
+    }
+   }
    if(personalInbox.isEmpty())Text("لا توجد إشعارات شخصية حتى الآن.")
    personalInbox.sortedByDescending{it.receivedAt}.forEach{item->
-    val time=SimpleDateFormat("h:mm a",Locale("ar","EG")).format(Date(item.receivedAt))
-    Card(modifier=Modifier.fillMaxWidth().clickable{
-     NotificationInbox.markRead(context,"personal",item.id);refreshPersonalInbox()
-     val target=item.personalPurchaseId?.let{id->purchases.firstOrNull{it.id==id}}
-     if(target!=null){sid=target.sellerId;pid=target.id;showPersonalNotifications=false}
-    },colors=CardDefaults.cardColors(containerColor=if(!item.isRead)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.55f)else MaterialTheme.colorScheme.surfaceVariant)){
-     Column(Modifier.padding(11.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+    val time=SimpleDateFormat("yyyy/MM/dd • h:mm a",Locale("ar","EG")).format(Date(item.receivedAt))
+    val kind=if(item.id.contains("overdue",true))"تأخير قسط" else "تذكير قسط"
+    Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=if(!item.isRead)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.55f)else MaterialTheme.colorScheme.surfaceVariant),shape=MaterialTheme.shapes.medium){
+     Column(Modifier.fillMaxWidth().clickable{NotificationInbox.markRead(context,"personal",item.id);refreshPersonalInbox()}.padding(11.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
       Row(verticalAlignment=Alignment.CenterVertically){
-       if(!item.isRead)Surface(shape = MaterialTheme.shapes.medium,color=Color(0xFF2EAD63),modifier=Modifier.size(8.dp)){}
-       Text(item.title,Modifier.weight(1f).padding(start=7.dp),fontWeight=FontWeight.Bold)
+       if(selectingPersonalNotifications)Checkbox(checked=item.id in selectedPersonalNotificationIds,onCheckedChange={checked->selectedPersonalNotificationIds=if(checked)selectedPersonalNotificationIds+item.id else selectedPersonalNotificationIds-item.id})
+       else if(!item.isRead)Surface(shape=RoundedCornerShape(50),color=Color(0xFF2EAD63),modifier=Modifier.size(8.dp)){}
+       Column(Modifier.weight(1f).padding(start=7.dp)){
+        Text(item.title,fontWeight=FontWeight.Bold)
+        Text(kind,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.SemiBold)
+       }
        Text(time,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-       IconButton(onClick={NotificationInbox.delete(context,"personal",item.id);refreshPersonalInbox()}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}
+       IconButton(onClick={NotificationInbox.delete(context,"personal",item.id);refreshPersonalInbox();selectedPersonalNotificationIds=selectedPersonalNotificationIds-item.id}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}
       }
       Text(item.message,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-      if(!item.isRead)Text("غير مقروء",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
+      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+       Text(if(item.isRead)"مقروء" else "غير مقروء",modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelSmall,color=if(item.isRead)MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF2EAD63),fontWeight=FontWeight.Bold)
+       val target=item.personalPurchaseId?.let{id->purchases.firstOrNull{it.id==id}}
+       if(target!=null)TextButton(onClick={
+        NotificationInbox.markRead(context,"personal",item.id);refreshPersonalInbox()
+        sid=target.sellerId;pid=target.id;focusInstallmentId=item.installmentId
+        showPersonalNotifications=false;selectingPersonalNotifications=false;selectedPersonalNotificationIds=emptySet()
+       }){Text("عرض تفاصيل القسط")}
+      }
      }
     }
    }
   }},
-  confirmButton={TextButton(onClick={showPersonalNotifications=false}){Text("إغلاق")}}
+  confirmButton={TextButton(onClick={showPersonalNotifications=false;selectingPersonalNotifications=false;selectedPersonalNotificationIds=emptySet()}){Text("إغلاق")}}
+ )
+ if(confirmDeletePersonalAll)AlertDialog(
+  onDismissRequest={confirmDeletePersonalAll=false},
+  title={Text("حذف كل الإشعارات الشخصية؟")},
+  text={Text("سيتم حذف إشعارات أقساطي الشخصية فقط، ولن تتأثر إشعارات النشاط التجاري.")},
+  confirmButton={TextButton(onClick={NotificationInbox.deleteAll(context,"personal");refreshPersonalInbox();selectedPersonalNotificationIds=emptySet();selectingPersonalNotifications=false;confirmDeletePersonalAll=false}){Text("تأكيد الحذف",color=MaterialTheme.colorScheme.error)}},
+  dismissButton={TextButton(onClick={confirmDeletePersonalAll=false}){Text("إلغاء")}}
+ )
+ if(confirmDeletePersonalSelected)AlertDialog(
+  onDismissRequest={confirmDeletePersonalSelected=false},
+  title={Text("حذف الإشعارات المحددة؟")},
+  text={Text("سيتم حذف ${selectedPersonalNotificationIds.size} إشعار من أقساطي الشخصية فقط.")},
+  confirmButton={TextButton(onClick={NotificationInbox.deleteMany(context,"personal",selectedPersonalNotificationIds);refreshPersonalInbox();selectedPersonalNotificationIds=emptySet();selectingPersonalNotifications=false;confirmDeletePersonalSelected=false}){Text("تأكيد الحذف",color=MaterialTheme.colorScheme.error)}},
+  dismissButton={TextButton(onClick={confirmDeletePersonalSelected=false}){Text("إلغاء")}}
  )
 
  if(msg.isNotBlank())AlertDialog(onDismissRequest={msg=""},title={Text("أقساطي الشخصية")},text={Text(msg)},confirmButton={TextButton(onClick={msg=""}){Text("حسنًا")}})
