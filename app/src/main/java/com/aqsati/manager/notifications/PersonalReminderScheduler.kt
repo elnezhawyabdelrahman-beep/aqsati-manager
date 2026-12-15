@@ -20,7 +20,6 @@ object PersonalReminderScheduler {
 
     fun schedule(context: Context, purchaseId: Long, installmentId: Long, dueAt: Long, daysBefore: Int, hour: Int, minute: Int) {
         val workManager = WorkManager.getInstance(context)
-        workManager.cancelAllWorkByTag("personal_purchase_$purchaseId")
         val due = Calendar.getInstance().apply {
             timeInMillis = dueAt
             set(Calendar.HOUR_OF_DAY, hour)
@@ -32,7 +31,7 @@ object PersonalReminderScheduler {
         val graceDays = context.getSharedPreferences("aqsati_personal_settings", Context.MODE_PRIVATE)
             .getInt("personal_grace_days", 2).coerceIn(0, 7)
         val overdueAt = (due.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, graceDays) }.timeInMillis
-        enqueue(context, "personal_due_$purchaseId", purchaseId, installmentId, reminderAt - System.currentTimeMillis(), false)
-        enqueue(context, "personal_overdue_$purchaseId", purchaseId, installmentId, overdueAt - System.currentTimeMillis(), true)
+        enqueue(context, "personal_due_${purchaseId}_$installmentId", purchaseId, installmentId, reminderAt - System.currentTimeMillis(), false)
+        enqueue(context, "personal_overdue_${purchaseId}_$installmentId", purchaseId, installmentId, overdueAt - System.currentTimeMillis(), true)
     }
 }
