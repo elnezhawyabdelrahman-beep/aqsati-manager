@@ -28,8 +28,8 @@ object TrashManager {
    "seller"->{val s=root.getJSONArray("sellers").one{it.getLong("id")==id}!!;listOf("البائع: "+s.getString("name"),"الهاتف: "+s.optString("phone").ifBlank{"غير مسجل"},"عدد المنتجات: "+root.getJSONArray("purchases").many{it.getLong("sellerId")==id}.size)}
    "purchase"->{val p=root.getJSONArray("purchases").one{it.getLong("id")==id}!!;val seller=root.getJSONArray("sellers").one{it.getLong("id")==p.getLong("sellerId")};listOf("المنتج: "+p.getString("productName"),"البائع: "+(seller?.optString("name")?:"غير معروف"),"الإجمالي: "+money(p.getLong("totalPiasters")),"المقدم: "+money(p.getLong("downPaymentPiasters")),"عدد الأقساط: "+p.optInt("installmentCount"))}
    else->emptyList()
-  }.getOrDefault(emptyList())
- }
+  }
+ }.getOrDefault(emptyList())
  fun records(logs:List<ActivityLogEntity>)=logs.filter{it.category==COMMERCIAL||it.category==PERSONAL}.mapNotNull{
   runCatching{val o=JSONObject(it.details);Record(it,o.getString("type"),o.getLong("id"),it.category==PERSONAL)}.getOrNull()
  }
