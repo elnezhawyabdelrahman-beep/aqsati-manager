@@ -79,7 +79,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  var hidePaidInstallments by remember{mutableStateOf(personalPrefs.getBoolean("hide_paid_installments",false))}
  var sellerSort by remember{mutableStateOf(personalPrefs.getString("seller_sort","oldest")?:"oldest")}
  var defaultInstallmentCount by remember{mutableStateOf(personalPrefs.getInt("default_installment_count",12))}
- var defaultReminderDays by remember{mutableIntStateOf(personalPrefs.getInt("default_reminder_days",1))}
+ var defaultReminderDays by remember{mutableIntStateOf(personalPrefs.getInt("default_reminder_days",2))}
  var defaultReminderHour by remember{mutableIntStateOf(personalPrefs.getInt("default_reminder_hour",9))}
  var defaultReminderMinute by remember{mutableIntStateOf(personalPrefs.getInt("default_reminder_minute",0))}
  var showSellerPhoneOnCard by remember{mutableStateOf(personalPrefs.getBoolean("card_show_seller_phone",true))}
@@ -137,7 +137,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  fun saveSeller(n:String,ph:String?,ad:String?,notes:String?,photo:String?){scope.launch{val undoBefore=PersonalBackupManager(dao).exportJson();runCatching{dao.addSeller(PersonalSellerEntity(name=n.trim(),phone=ph,address=ad,notes=notes,photoUri=photo))}.onSuccess{onUndoSnapshot("إضافة بائع",undoBefore);onActivityLog("personal","إضافة بائع • $n • تمت إضافة بائع جديد إلى قسم أقساطي الشخصية.");addSeller=false;msg="تمت إضافة البائع."}.onFailure{msg="تعذرت الإضافة: ${it.message}"}}}
  fun saveProduct(n:String,tv:String,dv:String,nv:String,first:Long,days:String,hour:String,minute:String){
   val t=pParse(tv);val d=pParse(dv);val count=nv.toIntOrNull();val lead=days.toIntOrNull()?:1;val h=hour.toIntOrNull()?:9;val m=minute.toIntOrNull()?:0
-  if(n.isBlank()||t==null||t<=0||d==null||d>t||count==null||count !in 1..120||first<=0||lead !in 0..1||h !in 0..23||m !in 0..59){msg="راجع اسم المنتج والسعر والمقدم وعدد الأقساط والتاريخ وموعد الإشعار.";return}
+  if(n.isBlank()||t==null||t<=0||d==null||d>t||count==null||count !in 1..120||first<=0||lead !in 0..30||h !in 0..23||m !in 0..59){msg="راجع اسم المنتج والسعر والمقدم وعدد الأقساط والتاريخ وموعد الإشعار.";return}
   val rem=t-d;if(rem<count){msg="المتبقي لا يكفي لعدد الأقساط.";return}
   scope.launch{val undoBefore=PersonalBackupManager(dao).exportJson();runCatching{
    val id=dao.addPurchase(PersonalPurchaseEntity(sellerId=sid?:error("البائع غير محدد"),productName=n.trim(),totalPiasters=t,downPaymentPiasters=d,installmentCount=count,firstDueAt=first,reminderDaysBefore=lead,reminderHour=h,reminderMinute=m))
