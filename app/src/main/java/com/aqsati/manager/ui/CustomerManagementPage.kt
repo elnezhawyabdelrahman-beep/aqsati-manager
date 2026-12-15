@@ -1,5 +1,7 @@
 package com.aqsati.manager.ui
 
+import com.aqsati.manager.FinancialPrivacy
+
 import android.content.Intent
 import android.app.DatePickerDialog
 import android.graphics.Bitmap
@@ -484,17 +486,17 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                 add("المنتج: ${contract.productName}")
                                 add("رقم العملية: #${contract.id}")
                                 add("تاريخ الاتفاق: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(contract.createdAt))}")
-                                add("سعر البيع النقدي: ${moneyText(contract.cashPricePiasters)}")
-                                add("المقدم: ${moneyText(contract.downPaymentPiasters)}")
-                                add("إجمالي الاتفاق: ${moneyText(contract.totalInstallmentPiasters)}")
-                                add("إجمالي المدفوع: ${moneyText((contract.downPaymentPiasters + paidTotal).coerceAtMost(contract.totalInstallmentPiasters))}")
-                                add("إجمالي المتبقي: ${moneyText(remaining)}")
+                                add("سعر البيع النقدي: ${pdfMoneyText(contract.cashPricePiasters)}")
+                                add("المقدم: ${pdfMoneyText(contract.downPaymentPiasters)}")
+                                add("إجمالي الاتفاق: ${pdfMoneyText(contract.totalInstallmentPiasters)}")
+                                add("إجمالي المدفوع: ${pdfMoneyText((contract.downPaymentPiasters + paidTotal).coerceAtMost(contract.totalInstallmentPiasters))}")
+                                add("إجمالي المتبقي: ${pdfMoneyText(remaining)}")
                                 add("الأقساط المدفوعة بالكامل: $paidCount من أصل ${schedule.size}")
                                 add("جدول الأقساط")
                                 schedule.forEachIndexed { rowIndex, row ->
                                     val rowPayments = payments.filter { it.installmentId == row.id }.sortedBy { it.paidAt }
-                                    add("القسط ${rowIndex + 1} • ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(row.dueAt))} • القيمة ${moneyText(row.amountPiasters)} • المدفوع ${moneyText(row.paidPiasters)} • المتبقي ${moneyText((row.amountPiasters - row.paidPiasters).coerceAtLeast(0L))}")
-                                    rowPayments.forEach { payment -> add("دفعة: ${moneyText(payment.amountPiasters)} • ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}${payment.receiptNumber?.let { " • إيصال $it" } ?: ""}") }
+                                    add("القسط ${rowIndex + 1} • ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(row.dueAt))} • القيمة ${pdfMoneyText(row.amountPiasters)} • المدفوع ${pdfMoneyText(row.paidPiasters)} • المتبقي ${pdfMoneyText((row.amountPiasters - row.paidPiasters).coerceAtLeast(0L))}")
+                                    rowPayments.forEach { payment -> add("دفعة: ${pdfMoneyText(payment.amountPiasters)} • ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}${payment.receiptNumber?.let { " • إيصال $it" } ?: ""}") }
                                 }
                                 add("تاريخ إصدار المستند: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())}")
                             }
@@ -566,22 +568,22 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                             add("العميل: ${customer.fullName}")
                                             add("المنتج: ${contract.productName}")
                                             add("رقم العملية: #${contract.id}")
-                                            add("سعر البيع النقدي: ${moneyText(contract.cashPricePiasters)}")
-                                            add("المقدم: ${moneyText(contract.downPaymentPiasters)}")
-                                            add("إجمالي الاتفاق: ${moneyText(contract.totalInstallmentPiasters)}")
-                                            add("إجمالي المدفوع حتى الآن: ${moneyText(contractPaidTotal)}")
-                                            add("إجمالي المتبقي: ${moneyText(contractRemaining)}")
+                                            add("سعر البيع النقدي: ${pdfMoneyText(contract.cashPricePiasters)}")
+                                            add("المقدم: ${pdfMoneyText(contract.downPaymentPiasters)}")
+                                            add("إجمالي الاتفاق: ${pdfMoneyText(contract.totalInstallmentPiasters)}")
+                                            add("إجمالي المدفوع حتى الآن: ${pdfMoneyText(contractPaidTotal)}")
+                                            add("إجمالي المتبقي: ${pdfMoneyText(contractRemaining)}")
                                             add("الأقساط المدفوعة بالكامل: ${schedule.count { it.paidPiasters >= it.amountPiasters }} من أصل ${schedule.size}")
                                             add("تفاصيل القسط رقم ${index + 1}")
                                             add("تاريخ الاستحقاق: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(installment.dueAt))}")
-                                            add("قيمة القسط: ${moneyText(installment.amountPiasters)}")
-                                            add("المدفوع من القسط: ${moneyText(installment.paidPiasters)}")
-                                            add("المتبقي من القسط: ${moneyText((installment.amountPiasters - installment.paidPiasters).coerceAtLeast(0L))}")
+                                            add("قيمة القسط: ${pdfMoneyText(installment.amountPiasters)}")
+                                            add("المدفوع من القسط: ${pdfMoneyText(installment.paidPiasters)}")
+                                            add("المتبقي من القسط: ${pdfMoneyText((installment.amountPiasters - installment.paidPiasters).coerceAtLeast(0L))}")
                                             add("حالة القسط: $installmentStatusText")
                                             add("سجل دفعات هذا القسط:")
                                             if (installmentPayments.isEmpty()) add("لا توجد دفعات مسجلة لهذا القسط.")
                                             installmentPayments.asReversed().forEachIndexed { paymentIndex, payment ->
-                                                add("دفعة ${paymentIndex + 1}: ${moneyText(payment.amountPiasters)} • ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}${payment.receiptNumber?.let { " • إيصال $it" } ?: ""}")
+                                                add("دفعة ${paymentIndex + 1}: ${pdfMoneyText(payment.amountPiasters)} • ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}${payment.receiptNumber?.let { " • إيصال $it" } ?: ""}")
                                             }
                                             add("تاريخ إصدار البيان: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())}")
                                         }
@@ -613,7 +615,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                                                 "المنتج: ${contract.productName}",
                                                                 "رقم العملية: #${contract.id}",
                                                                 "القسط رقم: ${index + 1}",
-                                                                "المبلغ المستلم: ${moneyText(payment.amountPiasters)}",
+                                                                "المبلغ المستلم: ${pdfMoneyText(payment.amountPiasters)}",
                                                                 "تاريخ الاستلام: ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}",
                                                                 "رقم الإيصال: ${payment.receiptNumber ?: "PAY-${payment.id}"}",
                                                                 "هذا الإيصال لا يحتوي على بيانات الهوية أو تكلفة الشراء أو الملاحظات الداخلية."
@@ -1016,23 +1018,23 @@ private fun CustomerDetailPanel(
                 customerTotal += contract.totalInstallmentPiasters
                 customerPaid += paid
                 add("المنتج ${contractIndex + 1}: ${contract.productName}")
-                add("إجمالي الاتفاق: ${moneyText(contract.totalInstallmentPiasters)}")
-                add("المقدم: ${moneyText(contract.downPaymentPiasters)}")
-                add("إجمالي المدفوع: ${moneyText(paid)}")
-                add("المتبقي: ${moneyText(remaining)}")
+                add("إجمالي الاتفاق: ${pdfMoneyText(contract.totalInstallmentPiasters)}")
+                add("المقدم: ${pdfMoneyText(contract.downPaymentPiasters)}")
+                add("إجمالي المدفوع: ${pdfMoneyText(paid)}")
+                add("المتبقي: ${pdfMoneyText(remaining)}")
                 add("جدول الأقساط:")
                 rows.forEachIndexed { rowIndex, row ->
-                    add("القسط ${rowIndex + 1} • ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(row.dueAt))} • القيمة ${moneyText(row.amountPiasters)} • المدفوع ${moneyText(row.paidPiasters)} • المتبقي ${moneyText((row.amountPiasters - row.paidPiasters).coerceAtLeast(0L))}")
+                    add("القسط ${rowIndex + 1} • ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(row.dueAt))} • القيمة ${pdfMoneyText(row.amountPiasters)} • المدفوع ${pdfMoneyText(row.paidPiasters)} • المتبقي ${pdfMoneyText((row.amountPiasters - row.paidPiasters).coerceAtLeast(0L))}")
                     allPayments.filter { it.installmentId == row.id }.sortedBy { it.paidAt }.forEach { payment ->
-                        add("دفعة ${moneyText(payment.amountPiasters)} • ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}${payment.receiptNumber?.let { " • إيصال $it" } ?: ""}")
+                        add("دفعة ${pdfMoneyText(payment.amountPiasters)} • ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}${payment.receiptNumber?.let { " • إيصال $it" } ?: ""}")
                     }
                 }
                 add("")
             }
             add("ملخص العميل")
-            add("إجمالي قيمة الاتفاقات: ${moneyText(customerTotal)}")
-            add("إجمالي المدفوع: ${moneyText(customerPaid)}")
-            add("إجمالي المتبقي: ${moneyText((customerTotal - customerPaid).coerceAtLeast(0L))}")
+            add("إجمالي قيمة الاتفاقات: ${pdfMoneyText(customerTotal)}")
+            add("إجمالي المدفوع: ${pdfMoneyText(customerPaid)}")
+            add("إجمالي المتبقي: ${pdfMoneyText((customerTotal - customerPaid).coerceAtLeast(0L))}")
             add("")
             add("هذا الكشف لا يتضمن تكلفة الشراء أو بيانات الهوية أو الملاحظات الداخلية.")
         }
@@ -1097,7 +1099,7 @@ private fun CustomerInfoRow(icon: androidx.compose.ui.graphics.vector.ImageVecto
         Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
         Column {
             AqsatiText(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AqsatiText(value?.takeIf { it.isNotBlank() } ?: "غير مسجل")
+            AqsatiText(if (FinancialPrivacy.hidden) "••••••" else value?.takeIf { it.isNotBlank() } ?: "غير مسجل")
         }
     }
 }
@@ -1194,7 +1196,8 @@ private fun CustomerFormDialog(
     )
 }
 
-private fun moneyText(piasters: Long): String = "%,.2f ج.م".format(Locale.US, piasters / 100.0)
+private fun moneyText(piasters: Long): String = FinancialPrivacy.display(piasters)
+private fun pdfMoneyText(piasters: Long): String = "%,.2f ج.م".format(Locale.US, piasters / 100.0)
 
 @Composable
 private fun ContractPhotoPickerRow(selectedUri: String?, onSelected: (String?) -> Unit) {
