@@ -438,7 +438,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                                 IconButton(onClick = { globalSearchQuery = ""; showGlobalSearch = true }) {
                                     Icon(Icons.Rounded.Search, contentDescription = localizedAqsatiLabel("بحث شامل"))
                                 }
-                                BadgedBox(badge = { if (commercialUnreadCount > 0) Badge(containerColor = Color(0xFFE53935)) }) {
+                                BadgedBox(badge = { if (commercialUnreadCount > 0) Badge(containerColor = Color(0xFF2EAD63)) }) {
                                     IconButton(onClick = { generalInbox = NotificationInbox.all(context, "general"); navigate(Page.NOTIFICATIONS) }) {
                                         Icon(Icons.Rounded.NotificationsNone, contentDescription = localizedAqsatiLabel("إشعارات النشاط التجاري"))
                                     }
@@ -731,7 +731,7 @@ private fun CommercialNotificationsPage(notifications:List<InboxNotification>,on
    },colors=CardDefaults.cardColors(containerColor=if(!item.isRead)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.55f)else MaterialTheme.colorScheme.surface),shape = MaterialTheme.shapes.medium){
     Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
      Row(verticalAlignment=Alignment.CenterVertically){
-      if(!item.isRead)Surface(shape=CircleShape,color=Color(0xFFE53935),modifier=Modifier.size(8.dp)){}
+      if(!item.isRead)Surface(shape=CircleShape,color=Color(0xFF2EAD63),modifier=Modifier.size(8.dp)){}
       AqsatiText(item.title,Modifier.weight(1f).padding(start=7.dp),fontWeight=FontWeight.Bold)
       AqsatiText(timeFormat.format(Date(item.receivedAt)),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
       IconButton(onClick={NotificationInbox.delete(context,"general",item.id);onChanged()}){Icon(Icons.Rounded.DeleteOutline,contentDescription="حذف الإشعار",tint=MaterialTheme.colorScheme.error)}
