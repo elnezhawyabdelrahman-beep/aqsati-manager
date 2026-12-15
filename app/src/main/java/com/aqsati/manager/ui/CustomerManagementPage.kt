@@ -566,7 +566,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                         add("القسط المرتبط: ${installmentNumber.coerceAtLeast(1)}")
                                         add("المبلغ المحصل: ${pdfMoneyText(payment.amountPiasters)}")
                                         add("تاريخ التحصيل: ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}")
-                                        if (linked != null) add("المتبقي من القسط بعد التحصيل المسجل: ${pdfMoneyText((linked.amountPiasters - linked.paidPiasters).coerceAtLeast(0L))}")
+                                        if (linked != null) add("المتبقي الحالي من القسط: ${pdfMoneyText((linked.amountPiasters - linked.paidPiasters).coerceAtLeast(0L))}")
                                     }
                                 if (payments.none { payment -> schedule.any { it.id == payment.installmentId } }) add("لا توجد إيصالات تحصيل مسجلة لهذا المنتج.")
                             }
