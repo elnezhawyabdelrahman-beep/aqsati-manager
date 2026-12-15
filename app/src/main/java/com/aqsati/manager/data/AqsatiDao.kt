@@ -14,7 +14,7 @@ interface AqsatiDao {
     @Query("SELECT * FROM activity_logs ORDER BY createdAt DESC LIMIT 1000")
     fun observeActivityLogs(): Flow<List<ActivityLogEntity>>
     @Insert suspend fun addActivityLog(item: ActivityLogEntity): Long
-    @Query("SELECT * FROM activity_logs WHERE category = 'undo_snapshot' ORDER BY id DESC LIMIT 1") suspend fun latestUndoSnapshot(): ActivityLogEntity?
+    @Query("SELECT * FROM activity_logs WHERE category IN ('undo_snapshot','undo_snapshot_personal') ORDER BY id DESC LIMIT 1") suspend fun latestUndoSnapshot(): ActivityLogEntity?
     @Query("SELECT * FROM activity_logs ORDER BY id DESC LIMIT 1") suspend fun latestActivityLogOnce(): ActivityLogEntity?
     @Query("DELETE FROM activity_logs WHERE id = :id") suspend fun deleteActivityLog(id: Long): Int
     @Query("DELETE FROM activity_logs WHERE category IN ('undo_snapshot','undo_snapshot_personal') AND id NOT IN (SELECT id FROM activity_logs WHERE category IN ('undo_snapshot','undo_snapshot_personal') ORDER BY id DESC LIMIT 3)") suspend fun trimUndoSnapshots()
