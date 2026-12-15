@@ -123,6 +123,8 @@ class MainActivity : ComponentActivity() {
                 AqsatiApp(vm, database, darkMode, accentColor,
                     initialContractId = intent.getLongExtra("open_contract_id", -1L).takeIf { it > 0L },
                     initialPersonalPurchaseId = intent.getLongExtra("open_personal_purchase_id", -1L).takeIf { it > 0L },
+            initialInstallmentId = intent.getLongExtra("open_installment_id", -1L).takeIf { it > 0L },
+            initialPersonalInstallmentId = intent.getLongExtra("open_personal_installment_id", -1L).takeIf { it > 0L },
                     onAccentColor = { color ->
                     accentColor = color
                     reminderPrefs.edit().putInt("accent_color", color).apply()
@@ -329,6 +331,7 @@ private enum class Page(val title: String) {
 @Composable
 private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: Boolean, accentColor: Int,
     initialContractId: Long? = null, initialPersonalPurchaseId: Long? = null,
+    initialInstallmentId: Long? = null, initialPersonalInstallmentId: Long? = null,
     onAccentColor: (Int) -> Unit, onDarkMode: (Boolean) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -369,7 +372,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     var selectedSearchCustomerId by remember { mutableStateOf<Long?>(null) }
     var selectedSearchContractId by remember { mutableStateOf(initialContractId) }
     var selectedSearchPaymentId by remember { mutableStateOf<Long?>(null) }
-    var selectedSearchInstallmentId by remember { mutableStateOf<Long?>(null) }
+    var selectedSearchInstallmentId by remember { mutableStateOf(initialInstallmentId) }
     var language by remember { mutableStateOf(settingsPrefs.getString("language", "ar") ?: "ar") }
     var notificationsEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("installment_reminders", true)) }
     var gracePeriodDays by remember { mutableIntStateOf(settingsPrefs.getInt("commercial_grace_days", 2).coerceIn(0, 7)) }
@@ -561,7 +564,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                     )
                     Page.ACTIVITY_LOG -> ActivityLogPage(activityLogs, onUndo = { vm.undoLastChange() })
                     Page.TRASH -> TrashPage(activityLogs, database.aqsatiDao(), database.personalInstallmentsDao())
-                    Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), database.aqsatiDao(), Modifier.fillMaxSize(), notificationPermissionGranted, ::requestNotificationPermission, onActivityLog = { category, details -> vm.recordExternalActivity(category, details) }, onUndoSnapshot = vm::savePersonalUndoSnapshot, initialPurchaseId = initialPersonalPurchaseId)
+                    Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), database.aqsatiDao(), Modifier.fillMaxSize(), notificationPermissionGranted, ::requestNotificationPermission, onActivityLog = { category, details -> vm.recordExternalActivity(category, details) }, onUndoSnapshot = vm::savePersonalUndoSnapshot, initialPurchaseId = initialPersonalPurchaseId, initialInstallmentId = initialPersonalInstallmentId)
                     Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance,
                         customers, contracts, installments, payments, expenseItems, cashEntries, vm)
                     Page.COLLECTIONS -> CollectionCenterPage(vm, gracePeriodDays)
