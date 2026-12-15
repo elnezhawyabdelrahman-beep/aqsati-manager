@@ -476,7 +476,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
         logActivity("backup_personal", "استعادة نسخة أقساطي الشخصية", "تم استعادة النسخة الشخصية بشكل مستقل عن بيانات النشاط التجاري.")
     }
 
-    fun changeAppPin(currentPin: String, newPin: String): Result<Unit> = runCatching {
+    suspend fun changeAppPin(currentPin: String, newPin: String): Result<Unit> = runCatching {
         require(newPin.length >= 6 && newPin.all(Char::isDigit)) { "رمز الحماية يجب أن يتكون من 6 أرقام على الأقل." }
         check(ownerVault.verifyPassword(currentPin.toCharArray())) { "رمز الحماية الحالي غير صحيح." }
         ownerVault.setPassword(newPin.toCharArray())
