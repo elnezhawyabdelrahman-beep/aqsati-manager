@@ -571,7 +571,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                             if (!selectingInstallments) {
                                                 IconButton(onClick = { editingInstallment = installment }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل القسط") }
                                                 IconButton(onClick = { deletingInstallment = installment }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف القسط", tint = MaterialTheme.colorScheme.error) }
-                                                if (installment.paidPiasters < installment.amountPiasters) OutlinedButton(onClick = { paying = installment }) { AqsatiText("تحصيل") }
+                                                if (installment.paidPiasters < installment.amountPiasters) OutlinedButton(onClick = { paying = installment }, modifier = Modifier.widthIn(min = 58.dp)) { AqsatiText("تحصيل", maxLines = 1, softWrap = false) }
                                             }
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
