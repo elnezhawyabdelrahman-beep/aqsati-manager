@@ -145,6 +145,7 @@ private fun AppLockGate(vault: OwnerVault, content: @Composable () -> Unit) {
     DisposableEffect(lockPrefs, vault) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == "app_lock_enabled") lockEnabled = lockPrefs.getBoolean("app_lock_enabled", vault.hasPassword())
+            if (key == "app_lock_type") credentialType = lockPrefs.getString("app_lock_type", "pin") ?: "pin"
         }
         lockPrefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { lockPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
@@ -3495,7 +3496,7 @@ private fun SettingsPage(
                 }
             }
             Button(onClick = { showPinChange = true; currentPin = ""; newPin = ""; confirmNewPin = ""; pinChangeStatus = "" }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.Password, null); Spacer(Modifier.width(8.dp)); AqsatiText(label("تغيير رمز الحماية", "Change app PIN"))
+                Icon(Icons.Rounded.Password, null); Spacer(Modifier.width(8.dp)); AqsatiText(label("تغيير وسيلة الحماية", "Change security method"))
             }
             AqsatiText(label("رمز الحماية يُخزّن كقيمة مشتقة آمنة، ولا يتم حفظ الرمز نفسه كنص.", "The PIN is stored as a secure derived hash; the PIN itself is not stored as plain text."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -3538,7 +3539,7 @@ private fun SettingsPage(
                         currentCredentialType = newCredentialType
                         currentPin = ""; newPin = ""; confirmNewPin = ""
                         status = label("تم تغيير وسيلة الحماية بنجاح.", "Security method changed successfully.")
-                    } else pinChangeStatus = result.exceptionOrNull()?.message ?: label("تعذر تغيير الرمز.", "Could not change PIN.")
+                    } else pinChangeStatus = result.exceptionOrNull()?.message ?: label("تعذر تغيير وسيلة الحماية.", "Could not change security method.")
                 }
             }, enabled = currentPin.isNotBlank() && newPin.length >= 4 && confirmNewPin.isNotBlank()) { AqsatiText(label("حفظ وسيلة الحماية الجديدة", "Save new security method")) }
         },
