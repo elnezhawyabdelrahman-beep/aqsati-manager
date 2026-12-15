@@ -3496,9 +3496,25 @@ private fun SettingsPage(
         title = { AqsatiText(label("تغيير رمز الحماية", "Change app PIN")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(currentPin, { currentPin = it.filter(Char::isDigit).take(12) }, label = { AqsatiText(label("الرمز الحالي", "Current PIN")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                OutlinedTextField(newPin, { newPin = it.filter(Char::isDigit).take(12) }, label = { AqsatiText(label("الرمز الجديد (4 أرقام على الأقل)", "New PIN (at least 4 digits)")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                OutlinedTextField(confirmNewPin, { confirmNewPin = it.filter(Char::isDigit).take(12) }, label = { AqsatiText(label("تأكيد الرمز الجديد", "Confirm new PIN")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                AqsatiText(label("وسيلة الحماية الحالية", "Current security method"), fontWeight = FontWeight.SemiBold)
+                if (currentCredentialType == "pattern") PatternLockInput(onPatternChange = { currentPin = it })
+                else OutlinedTextField(currentPin, { currentPin = if (currentCredentialType == "pin") it.filter(Char::isDigit).take(12) else it.take(64) }, label = { AqsatiText(label("بيانات الحماية الحالية", "Current credential")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                Divider()
+                AqsatiText(label("اختر طريقة الحماية الجديدة", "Choose a new security method"), fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = newCredentialType == "pin", onClick = { newCredentialType = "pin"; newPin = ""; confirmNewPin = "" }, label = { AqsatiText("PIN") })
+                    FilterChip(selected = newCredentialType == "pattern", onClick = { newCredentialType = "pattern"; newPin = ""; confirmNewPin = "" }, label = { AqsatiText("نمط") })
+                    FilterChip(selected = newCredentialType == "password", onClick = { newCredentialType = "password"; newPin = ""; confirmNewPin = "" }, label = { AqsatiText(label("كلمة مرور", "Password")) })
+                }
+                if (newCredentialType == "pattern") {
+                    AqsatiText(label("ارسم النمط الجديد (4 نقاط على الأقل)", "Draw the new pattern (at least 4 dots)"), style = MaterialTheme.typography.bodySmall)
+                    PatternLockInput(onPatternChange = { newPin = it })
+                    AqsatiText(label("أعد رسم النمط للتأكيد", "Draw the pattern again to confirm"), style = MaterialTheme.typography.bodySmall)
+                    PatternLockInput(onPatternChange = { confirmNewPin = it })
+                } else {
+                    OutlinedTextField(newPin, { newPin = if (newCredentialType == "pin") it.filter(Char::isDigit).take(12) else it.take(64) }, label = { AqsatiText(label("وسيلة الحماية الجديدة (4 خانات على الأقل)", "New credential (at least 4 characters)")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    OutlinedTextField(confirmNewPin, { confirmNewPin = if (newCredentialType == "pin") it.filter(Char::isDigit).take(12) else it.take(64) }, label = { AqsatiText(label("تأكيد وسيلة الحماية", "Confirm credential")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                }
                 if (pinChangeStatus.isNotBlank()) AqsatiText(pinChangeStatus, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
@@ -3509,11 +3525,13 @@ private fun SettingsPage(
                     val result = vm.changeAppPin(currentPin, newPin)
                     if (result.isSuccess) {
                         showPinChange = false
+                        privacyPrefs.edit().putString("app_lock_type", newCredentialType).apply()
+                        currentCredentialType = newCredentialType
                         currentPin = ""; newPin = ""; confirmNewPin = ""
-                        status = label("تم تغيير رمز الحماية بنجاح.", "App PIN changed successfully.")
+                        status = label("تم تغيير وسيلة الحماية بنجاح.", "Security method changed successfully.")
                     } else pinChangeStatus = result.exceptionOrNull()?.message ?: label("تعذر تغيير الرمز.", "Could not change PIN.")
                 }
-            }, enabled = currentPin.isNotBlank() && newPin.length >= 4 && confirmNewPin.isNotBlank()) { AqsatiText(label("حفظ الرمز الجديد", "Save new PIN")) }
+            }, enabled = currentPin.isNotBlank() && newPin.length >= 4 && confirmNewPin.isNotBlank()) { AqsatiText(label("حفظ وسيلة الحماية الجديدة", "Save new security method")) }
         },
         dismissButton = { TextButton(onClick = { showPinChange = false }) { AqsatiText(label("إلغاء", "Cancel")) } }
     )
