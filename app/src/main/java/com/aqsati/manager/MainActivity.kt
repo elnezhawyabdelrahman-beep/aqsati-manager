@@ -2001,7 +2001,12 @@ private fun ExpensesPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, on
         items(allContracts, key = { "expense-product-" + it.id }) { c ->
             val cost = vm.purchaseCostPiasters(c) ?: 0L
             val extras = extraExpenses.filter { it.contractId == c.id }
-            Surface(Modifier.fillMaxWidth().clickable(enabled = !selectingProducts) { onOpenContract(c) }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f), tonalElevation = 2.dp) {
+            Surface(Modifier.fillMaxWidth().clickable(enabled = !selectingProducts) { onOpenContract(c) }, shape = RoundedCornerShape(18.dp), color = when ((c.id % 4).toInt()) {
+                    0 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.40f)
+                    1 -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.36f)
+                    2 -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.38f)
+                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.70f)
+                }, tonalElevation = 2.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (selectingProducts) Checkbox(checked = c.id in selectedProductIds, onCheckedChange = { checked -> selectedProductIds = if (checked) selectedProductIds + c.id else selectedProductIds - c.id })
@@ -2038,7 +2043,11 @@ private fun ExpensesPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, on
             val ids = rows.map { it.id }.toSet()
             val extras = extraExpenses.filter { it.customerId == customer.id || it.contractId in ids }
             val total = rows.sumOf { vm.purchaseCostPiasters(it) ?: 0L } + extras.sumOf { it.amountPiasters }
-            Surface(Modifier.fillMaxWidth().clickable(enabled = !selectingCustomers) { onOpenCustomer(customer.id) }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f), tonalElevation = 2.dp) {
+            Surface(Modifier.fillMaxWidth().clickable(enabled = !selectingCustomers) { onOpenCustomer(customer.id) }, shape = MaterialTheme.shapes.medium, color = when ((customer.id % 3).toInt()) {
+                    0 -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f)
+                    1 -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.36f)
+                    else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
+                }, tonalElevation = 2.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (selectingCustomers) Checkbox(checked = customer.id in selectedCustomerIds, onCheckedChange = { checked -> selectedCustomerIds = if (checked) selectedCustomerIds + customer.id else selectedCustomerIds - customer.id })
@@ -2270,7 +2279,12 @@ private fun ProfitsPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, onO
             val purchase = cost(c)
             val collectedValue = collectedFor(c)
             val extras = extraFor(c)
-            Surface(Modifier.fillMaxWidth().clickable { onOpenContract(c) }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.30f), tonalElevation = 2.dp) {
+            Surface(Modifier.fillMaxWidth().clickable { onOpenContract(c) }, shape = RoundedCornerShape(18.dp), color = when ((c.id % 4).toInt()) {
+                    0 -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.42f)
+                    1 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
+                    2 -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f)
+                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f)
+                }, tonalElevation = 2.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AqsatiText(c.productName, Modifier.weight(1f), fontWeight = FontWeight.Bold)
@@ -2296,7 +2310,11 @@ private fun ProfitsPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, onO
             val customerExtras = expenses.filter { it.customerId == customer.id && it.contractId == null }.sumOf { it.amountPiasters }
             val customerExpected = earningRows.sumOf { it.totalInstallmentPiasters - cost(it) }
             val customerRealized = rows.sumOf { collectedFor(it) - cost(it) - extraFor(it) } - customerExtras
-            Surface(Modifier.fillMaxWidth().clickable { onOpenCustomer(customer.id) }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.30f), tonalElevation = 2.dp) {
+            Surface(Modifier.fillMaxWidth().clickable { onOpenCustomer(customer.id) }, shape = RoundedCornerShape(18.dp), color = when ((customer.id % 3).toInt()) {
+                    0 -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.40f)
+                    1 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
+                    else -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.38f)
+                }, tonalElevation = 2.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AqsatiText(customer.fullName, Modifier.weight(1f), fontWeight = FontWeight.Bold)
