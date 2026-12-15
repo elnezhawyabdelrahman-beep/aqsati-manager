@@ -199,6 +199,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     var language by remember { mutableStateOf(settingsPrefs.getString("language", "ar") ?: "ar") }
     var notificationsEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("installment_reminders", true)) }
     var gracePeriodDays by remember { mutableIntStateOf(settingsPrefs.getInt("commercial_grace_days", 2).coerceIn(0, 7)) }
+    val graceMillis = java.util.concurrent.TimeUnit.DAYS.toMillis(gracePeriodDays.toLong())
     val notificationCategories = listOf("customers", "contracts", "payments", "installments", "expenses", "cash", "personal")
     val notificationCategoryPrefs = remember { mutableStateMapOf<String, Boolean>().apply { notificationCategories.forEach { put(it, settingsPrefs.getBoolean("notify_$it", true)) } } }
     val activityLogs by vm.activityLogs.collectAsState()
@@ -231,15 +232,15 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     val todayStart = remember { Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
     val tomorrowStart = remember(todayStart) { Calendar.getInstance().apply { timeInMillis = todayStart; add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis }
     val dueTodayCount = installments.count { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt >= todayStart && it.dueAt < tomorrowStart }
+    val notificationNow = System.currentTimeMillis()
     val commercialActionableIds = installments.filter { row ->
         row.status != "CANCELLED" && row.paidPiasters < row.amountPiasters &&
-            (row.dueAt in dashboardNow..(dashboardNow + java.util.concurrent.TimeUnit.DAYS.toMillis(1)) ||
-                row.dueAt + graceMillis < dashboardNow)
+            (row.dueAt in notificationNow..(notificationNow + java.util.concurrent.TimeUnit.DAYS.toMillis(1)) ||
+                row.dueAt + graceMillis < notificationNow)
     }.map { it.id.toString() }.toSet()
     val commercialUnreadCount = commercialActionableIds.count { it !in seenCommercialIds }
     val isCompact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
     val dashboardNow = System.currentTimeMillis()
-    val graceMillis = java.util.concurrent.TimeUnit.DAYS.toMillis(gracePeriodDays.toLong())
     val regularCustomerIds = remember(customers, contracts, installments, payments, gracePeriodDays) {
         customers.filter { customer ->
             val customerContractIds = contracts.filter { it.customerId == customer.id }.map { it.id }.toSet()
