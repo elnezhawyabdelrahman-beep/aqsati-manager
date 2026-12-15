@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.aqsati.manager.notifications.ReminderScheduler
+import com.aqsati.manager.notifications.PersonalReminderScheduler
 import com.aqsati.manager.notifications.NotificationInbox
 import com.aqsati.manager.notifications.InboxNotification
 import android.graphics.Bitmap
@@ -69,6 +70,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
 import com.aqsati.manager.data.AqsatiDatabase
+import com.aqsati.manager.data.PersonalInstallmentsDao
 import com.aqsati.manager.ui.PersonalInstallmentsPage
 import com.aqsati.manager.ui.TrashPage
 import com.aqsati.manager.data.CustomerEntity
@@ -497,7 +499,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                         onOpenCustomer = { customerId -> selectedSearchCustomerId = customerId; selectedSearchContractId = null; navigate(Page.CUSTOMERS) },
                         onOpenContract = { contract -> selectedSearchCustomerId = contract.customerId; selectedSearchContractId = contract.id; navigate(Page.CUSTOMERS) })
                     Page.RECEIPTS -> ReceiptsPage(contracts, customers, installments, payments)
-                    Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, darkMode, accentColor, notificationPermissionGranted, notificationPermissionStatus, notificationCategoryPrefs, gracePeriodDays, onGracePeriodDays = { days -> val next = days.coerceIn(0, 7); if (next != gracePeriodDays) vm.recordExternalActivity("settings", "تعديل فترة السماح", "تم ضبط فترة السماح إلى $next يوم."); gracePeriodDays = next; settingsPrefs.edit().putInt("commercial_grace_days", gracePeriodDays).apply() }, onNotificationCategory = { key, enabled -> notificationCategoryPrefs[key] = enabled; settingsPrefs.edit().putBoolean("notify_$key", enabled).apply(); vm.recordExternalActivity("settings", "تغيير نوع إشعار", "$key: ${if (enabled) "مفعّل" else "متوقف"}.") }, onRequestNotificationPermission = ::requestNotificationPermission, onAccentColor = { color -> onAccentColor(color); vm.recordExternalActivity("settings", "تغيير لون التطبيق", "تم تغيير لون الواجهة.") }, onLanguage = { language = it; settingsPrefs.edit().putString("language", it).apply(); vm.recordExternalActivity("settings", "تغيير لغة التطبيق", "تم اختيار اللغة: $it.") }, onNotifications = { enabled -> notificationsEnabled = enabled; settingsPrefs.edit().putBoolean("installment_reminders", enabled).apply(); ReminderScheduler.schedule(context.applicationContext, enabled); vm.recordExternalActivity("settings", "تغيير التذكيرات", if (enabled) "تم تفعيل تذكيرات الأقساط." else "تم إيقاف تذكيرات الأقساط.") }, onDarkMode = { enabled -> onDarkMode(enabled); vm.recordExternalActivity("settings", "تغيير المظهر", if (enabled) "تم تفعيل الوضع الليلي." else "تم تفعيل الوضع الفاتح.") })
+                    Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, database.personalInstallmentsDao(), language, notificationsEnabled, darkMode, accentColor, notificationPermissionGranted, notificationPermissionStatus, notificationCategoryPrefs, onGracePeriodDays = { days -> val next = days.coerceIn(0, 7); if (next != gracePeriodDays) vm.recordExternalActivity("settings", "تعديل فترة السماح", "تم ضبط فترة السماح إلى $next يوم."); gracePeriodDays = next; settingsPrefs.edit().putInt("commercial_grace_days", gracePeriodDays).apply() }, onNotificationCategory = { key, enabled -> notificationCategoryPrefs[key] = enabled; settingsPrefs.edit().putBoolean("notify_$key", enabled).apply(); vm.recordExternalActivity("settings", "تغيير نوع إشعار", "$key: ${if (enabled) "مفعّل" else "متوقف"}.") }, onRequestNotificationPermission = ::requestNotificationPermission, onAccentColor = { color -> onAccentColor(color); vm.recordExternalActivity("settings", "تغيير لون التطبيق", "تم تغيير لون الواجهة.") }, onLanguage = { language = it; settingsPrefs.edit().putString("language", it).apply(); vm.recordExternalActivity("settings", "تغيير لغة التطبيق", "تم اختيار اللغة: $it.") }, onNotifications = { enabled -> notificationsEnabled = enabled; settingsPrefs.edit().putBoolean("installment_reminders", enabled).apply(); ReminderScheduler.schedule(context.applicationContext, enabled); vm.recordExternalActivity("settings", "تغيير التذكيرات", if (enabled) "تم تفعيل تذكيرات الأقساط." else "تم إيقاف تذكيرات الأقساط.") }, onDarkMode = { enabled -> onDarkMode(enabled); vm.recordExternalActivity("settings", "تغيير المظهر", if (enabled) "تم تفعيل الوضع الليلي." else "تم تفعيل الوضع الفاتح.") })
                     else -> EmptySectionPage(title = page.title, modifier = Modifier.fillMaxSize())
                 }
                 }
@@ -3057,7 +3059,7 @@ fun createArabicPdf(lines: List<String>, language: String = "ar"): ByteArray {
 
 @Composable
 private fun SettingsPage(
-    vm: AqsatiViewModel, language: String, notificationsEnabled: Boolean, darkMode: Boolean,
+    vm: AqsatiViewModel, personalDao: PersonalInstallmentsDao, language: String, notificationsEnabled: Boolean, darkMode: Boolean,
     accentColor: Int, notificationPermissionGranted: Boolean, notificationPermissionStatus: String,
     notificationCategoryPrefs: Map<String, Boolean>, gracePeriodDays: Int, onGracePeriodDays: (Int) -> Unit,
     onNotificationCategory: (String, Boolean) -> Unit,
@@ -3346,7 +3348,20 @@ private fun SettingsPage(
                     scope.launch {
                         status = label("جارٍ استعادة النسخة التلقائية...", "Restoring automatic backup...")
                         val result = runCatching {
-                            if (isPersonal) vm.restorePersonalBackupJson(json) else vm.restoreBackupJson(json)
+                            if (isPersonal) {
+                                val oldPurchases = withContext(Dispatchers.IO) { personalDao.backupPurchases() }
+                                oldPurchases.forEach { PersonalReminderScheduler.cancelPurchase(context, it.id) }
+                                vm.restorePersonalBackupJson(json)
+                                val restoredPurchases = withContext(Dispatchers.IO) { personalDao.backupPurchases() }
+                                val restoredInstallments = withContext(Dispatchers.IO) { personalDao.backupInstallments() }
+                                restoredPurchases.forEach { purchase ->
+                                    restoredInstallments.filter { it.purchaseId == purchase.id && it.paidPiasters < it.amountPiasters }
+                                        .forEach { installment ->
+                                            PersonalReminderScheduler.schedule(context, purchase.id, installment.id, installment.dueAt,
+                                                purchase.reminderDaysBefore, purchase.reminderHour, purchase.reminderMinute)
+                                        }
+                                }
+                            } else vm.restoreBackupJson(json)
                         }
                         status = if (result.isSuccess) label("تمت استعادة النسخة التلقائية بنجاح.", "Automatic backup restored successfully.")
                             else label("فشلت الاستعادة: ", "Restore failed: ") + (result.exceptionOrNull()?.message ?: "")
