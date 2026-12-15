@@ -141,7 +141,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
    val id=dao.addPurchase(PersonalPurchaseEntity(sellerId=sid?:error("البائع غير محدد"),productName=n.trim(),totalPiasters=t,downPaymentPiasters=d,installmentCount=count,firstDueAt=first,reminderDaysBefore=lead,reminderHour=h,reminderMinute=m))
    val cal=Calendar.getInstance().apply{timeInMillis=first};var extra=rem%count;val base=rem/count
    val rows=(0 until count).map{idx->if(idx>0)cal.add(Calendar.MONTH,1);PersonalInstallmentEntity(purchaseId=id,amountPiasters=base+(if(extra>0){extra--;1L}else 0L),dueAt=cal.timeInMillis)}
-   dao.addInstallments(rows);rows.firstOrNull()?.let{PersonalReminderScheduler.schedule(context,id,it.id,it.dueAt,lead,h,m)}
+   dao.addInstallments(rows);rows.forEach{row->PersonalReminderScheduler.schedule(context,id,row.id,row.dueAt,lead,h,m)}
   }.onSuccess{onUndoSnapshot("إضافة منتج شخصي",undoBefore);addProduct=false;msg="تم حفظ المنتج وإنشاء الأقساط وجدولة الإشعارات."}.onFailure{msg="تعذرت إضافة المنتج: ${it.message}"}}
  }
  Column(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -301,7 +301,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      val who=dao.sellerForPurchase(p.sellerId)?.name?:"البائع";val allRows=dao.installmentsForPurchase(p.id);val index=allRows.indexOfFirst{it.id==r.id}+1
      showPersonalPartialPaymentNotification(context,who,p.productName,index,amount,(r.amountPiasters-r.paidPiasters).coerceAtLeast(0),p.id,r.id)
     }
-    if(r.paidPiasters>=r.amountPiasters){val next=dao.nextUnpaidInstallment(p.id);if(next!=null)PersonalReminderScheduler.schedule(context,p.id,next.id,next.dueAt,p.reminderDaysBefore,p.reminderHour,p.reminderMinute)}
+    if(r.paidPiasters>=r.amountPiasters){dao.installmentsForPurchase(p.id).filter{it.paidPiasters<it.amountPiasters}.forEach{row->PersonalReminderScheduler.schedule(context,p.id,row.id,row.dueAt,p.reminderDaysBefore,p.reminderHour,p.reminderMinute)}}
    };payId=null;msg="تم تسجيل السداد."}.onFailure{msg="تعذر تسجيل السداد: ${it.message}"}}
  }}
 
@@ -310,7 +310,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
   scope.launch{val undoBefore=PersonalBackupManager(dao).exportJson();runCatching{
    dao.revisePersonalPurchase(target.id,sellerId,name,total,down,count,due,days,hour,minute)
    val updated=dao.getPurchase(target.id)?:error("المنتج غير موجود بعد التعديل.")
-   dao.installmentsForPurchase(target.id).filter{it.paidPiasters<it.amountPiasters}.minByOrNull{it.dueAt}?.let{row->
+   dao.installmentsForPurchase(target.id).filter{it.paidPiasters<it.amountPiasters}.forEach{row->
     PersonalReminderScheduler.schedule(context,updated.id,row.id,row.dueAt,updated.reminderDaysBefore,updated.reminderHour,updated.reminderMinute)
    }
   }.onSuccess{
@@ -432,7 +432,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     "notifications"->{
      Text(if(notificationAllowed && !personalPermissionDeclined) "حالة إذن الإشعارات: مسموح" else "حالة إذن الإشعارات: غير مسموح",color=if(notificationAllowed && !personalPermissionDeclined)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,fontWeight=FontWeight.SemiBold)
      OutlinedButton(onClick={askPersonalPermission=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.NotificationsActive,null);Spacer(Modifier.width(7.dp));Text("السماح بإشعارات أقساطي الشخصية")}
-     SettingSwitch("تذكيرات موعد القسط",personalReminders){enabled->personalReminders=enabled;personalPrefs.edit().putBoolean("reminders_enabled",enabled).apply();if(enabled)purchases.forEach{purchase->installments.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}.minByOrNull{it.dueAt}?.let{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}}}
+     SettingSwitch("تذكيرات موعد القسط",personalReminders){enabled->personalReminders=enabled;personalPrefs.edit().putBoolean("reminders_enabled",enabled).apply();if(enabled)purchases.forEach{purchase->installments.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}.forEach{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}}}
      SettingSwitch("إشعارات السداد الجزئي",partialNotifications){partialNotifications=it;personalPrefs.edit().putBoolean("partial_notifications_enabled",it).apply()}
      SettingSwitch("إشعارات الأقساط المتأخرة",overdueNotifications){overdueNotifications=it;personalPrefs.edit().putBoolean("overdue_notifications_enabled",it).apply()}
      Text("فترة السماح قبل اعتبار القسط متأخرًا",fontWeight=FontWeight.SemiBold)
@@ -444,9 +444,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
        personalPrefs.edit().putInt("personal_grace_days",updated).apply()
        purchases.forEach{purchase->
         installments.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}
-         .minByOrNull{it.dueAt}?.let{row->
-          PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)
-         }
+         .forEach{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}
        }
       }
      },valueRange=0f..7f,steps=6)
@@ -492,7 +490,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     withContext(Dispatchers.IO){PersonalBackupManager(dao).restoreJson(json)}
     val currentPurchases=withContext(Dispatchers.IO){dao.backupPurchases()}
     val currentRows=withContext(Dispatchers.IO){dao.backupInstallments()}
-    currentPurchases.forEach{purchase->currentRows.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}.minByOrNull{it.dueAt}?.let{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}}
+    currentPurchases.forEach{purchase->currentRows.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}.forEach{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}}
     refreshPersonalInbox()
    }.onSuccess{msg="تمت استعادة النسخة الشخصية بنجاح وإعادة جدولة التذكيرات."}.onFailure{msg="فشلت استعادة النسخة الشخصية: ${it.message}"}}
   }){Text("استعادة واستبدال")}},
