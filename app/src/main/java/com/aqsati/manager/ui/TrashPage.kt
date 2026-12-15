@@ -58,6 +58,7 @@ fun TrashPage(logs:List<ActivityLogEntity>,dao:AqsatiDao,personalDao:PersonalIns
         Text(item.log.title,fontWeight=FontWeight.Bold)
         Text("النوع: "+when(item.type){"customer"->"عميل";"contract"->"منتج / عملية";"installment"->"قسط";"payment"->"دفعة";"expense"->"مصروف";"cash"->"حركة صندوق";"seller"->"بائع شخصي";"purchase"->"منتج شخصي";else->"عنصر"},style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
         Text(SimpleDateFormat("yyyy/MM/dd • hh:mm a",Locale.getDefault()).format(Date(item.log.createdAt)),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        TrashManager.details(item).forEach { detail -> Text(detail,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
        }
        Surface(color=MaterialTheme.colorScheme.secondaryContainer,shape=RoundedCornerShape(20.dp)){Text(if(item.personal)"شخصي" else "تجاري",Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall)}
       }
