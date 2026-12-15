@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                AqsatiViewModel(database.aqsatiDao(), OwnerVault(applicationContext)) as T
+                AqsatiViewModel(database.aqsatiDao(), database.personalInstallmentsDao(), OwnerVault(applicationContext)) as T
         }
         setContent {
             val vm: AqsatiViewModel = viewModel(factory = factory)
@@ -394,7 +394,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                         onChanged = { generalInbox = NotificationInbox.all(context, "general") }
                     )
                     Page.ACTIVITY_LOG -> ActivityLogPage(activityLogs, onUndo = { vm.undoLastChange() })
-                    Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), Modifier.fillMaxSize(), notificationPermissionGranted, ::requestNotificationPermission, onActivityLog = vm::recordExternalActivity, initialPurchaseId = initialPersonalPurchaseId)
+                    Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), Modifier.fillMaxSize(), notificationPermissionGranted, ::requestNotificationPermission, onActivityLog = { category, details -> vm.recordExternalActivity(category, details) }, onUndoSnapshot = vm::savePersonalUndoSnapshot, initialPurchaseId = initialPersonalPurchaseId)
                     Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance,
                         customers, contracts, installments, payments, expenseItems, cashEntries, vm)
                     Page.EXPENSES -> ExpensesPage(vm,
@@ -582,7 +582,7 @@ private fun ActivityLogPage(events: List<com.aqsati.manager.data.ActivityLogEnti
                         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) { Icon(when(event.category) { "customers" -> Icons.Rounded.Person; "contracts" -> Icons.Rounded.Description; "payments" -> Icons.Rounded.Payments; "expenses" -> Icons.Rounded.ReceiptLong; "cash" -> Icons.Rounded.AccountBalance; "personal" -> Icons.Rounded.ShoppingBag; else -> Icons.Rounded.History }, null, Modifier.padding(10.dp), tint = MaterialTheme.colorScheme.primary) }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             AqsatiText(event.title, fontWeight = FontWeight.Bold)
-                            if (event.category == "undo_snapshot") {
+                            if (event.category == "undo_snapshot" || event.category == "undo_snapshot_personal") {
                                 AqsatiText("تم حفظ نسخة من البيانات قبل هذا الإجراء. يمكنك التراجع عنه ما دام لم يحدث تعديل آخر بعده.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } else if (event.details.isNotBlank()) AqsatiText(event.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             AqsatiText("${date(event.createdAt)} • ${SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(event.createdAt))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)

@@ -3,6 +3,8 @@ package com.aqsati.manager.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aqsati.manager.data.AqsatiDao
+import com.aqsati.manager.data.PersonalInstallmentsDao
+import com.aqsati.manager.data.PersonalBackupManager
 import com.aqsati.manager.data.ActivityLogEntity
 import com.aqsati.manager.data.BackupManager
 import com.aqsati.manager.data.CashEntryEntity
@@ -22,7 +24,7 @@ import java.util.Locale
 import java.math.BigDecimal
 import java.math.RoundingMode
 
-class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerVault) : ViewModel() {
+class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: PersonalInstallmentsDao, private val ownerVault: OwnerVault) : ViewModel() {
     val activityLogs = dao.observeActivityLogs().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private suspend fun logActivity(category: String, title: String, details: String = "") { dao.addActivityLog(ActivityLogEntity(category = category, title = title, details = details)); dao.trimActivityLogs() }
     private suspend fun captureUndoSnapshot(): String = BackupManager(dao).exportJson()
@@ -37,10 +39,20 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                 val snapshot = dao.latestUndoSnapshot() ?: error("لا يوجد تعديل حديث يمكن التراجع عنه.")
                 val latest = dao.latestActivityLogOnce()
                 check(latest?.id == snapshot.id) { "تم تنفيذ إجراء آخر بعد هذا التعديل؛ لا يمكن التراجع عنه بأمان." }
-                BackupManager(dao).restoreJson(snapshot.details)
+                when (snapshot.category) {
+                    "undo_snapshot_personal" -> PersonalBackupManager(personalDao).restoreJson(snapshot.details)
+                    else -> BackupManager(dao).restoreJson(snapshot.details)
+                }
                 dao.deleteActivityLog(snapshot.id)
                 logActivity("undo", "التراجع عن آخر تعديل", "تمت استعادة بيانات النشاط التجاري إلى حالتها السابقة.")
             }.onSuccess { onResult(Result.success(Unit)) }.onFailure { onResult(Result.failure(it)) }
+        }
+    }
+    fun savePersonalUndoSnapshot(title: String, snapshot: String) {
+        viewModelScope.launch {
+            dao.addActivityLog(ActivityLogEntity(category = "undo_snapshot_personal", title = "تراجع متاح: $title", details = snapshot))
+            dao.trimUndoSnapshots()
+            dao.trimActivityLogs()
         }
     }
     fun recordExternalActivity(category: String, title: String, details: String = "") { viewModelScope.launch { logActivity(category, title, details) } }

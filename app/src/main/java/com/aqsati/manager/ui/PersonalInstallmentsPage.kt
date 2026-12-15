@@ -56,7 +56,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  val notification=NotificationCompat.Builder(context,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("تم تسجيل سداد جزئي").setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setAutoCancel(true).build()
  if(NotificationManagerCompat.from(context).areNotificationsEnabled())NotificationManagerCompat.from(context).notify((purchaseId*37+installmentId).toInt(),notification)
 }
-@Composable fun PersonalInstallmentsPage(dao:PersonalInstallmentsDao,modifier:Modifier=Modifier,notificationAllowed:Boolean=false,onRequestNotificationPermission:()->Unit={},onActivityLog:(String,String)->Unit={_,_->},initialPurchaseId:Long?=null){
+@Composable fun PersonalInstallmentsPage(dao:PersonalInstallmentsDao,modifier:Modifier=Modifier,notificationAllowed:Boolean=false,onRequestNotificationPermission:()->Unit={},onActivityLog:(String,String)->Unit={_,_->},onUndoSnapshot:(String,String)->Unit={_,_->},initialPurchaseId:Long?=null){
  val context=LocalContext.current;val scope=rememberCoroutineScope()
  val lifecycleOwner=LocalLifecycleOwner.current
  val sellers by dao.observeSellers().collectAsState(initial=emptyList());val purchases by dao.observePurchases().collectAsState(initial=emptyList())
@@ -130,17 +130,17 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  val sellerProducts=purchases.filter{it.sellerId==sid};val productRows=installments.filter{it.purchaseId==pid}.sortedBy{it.dueAt}
  val visibleProductRows=if(hidePaidInstallments)productRows.filter{it.paidPiasters<it.amountPiasters}else productRows
  val sortedSellers=when(sellerSort){"newest"->sellers.sortedByDescending{it.createdAt};"alphabetical"->sellers.sortedBy{it.name.lowercase(Locale.getDefault())};else->sellers.sortedBy{it.createdAt}}
- fun saveSeller(n:String,ph:String?,ad:String?,notes:String?,photo:String?){scope.launch{runCatching{dao.addSeller(PersonalSellerEntity(name=n.trim(),phone=ph,address=ad,notes=notes,photoUri=photo))}.onSuccess{addSeller=false;msg="تمت إضافة البائع."}.onFailure{msg="تعذرت الإضافة: ${it.message}"}}}
+ fun saveSeller(n:String,ph:String?,ad:String?,notes:String?,photo:String?){scope.launch{val undoBefore=PersonalBackupManager(dao).exportJson();runCatching{dao.addSeller(PersonalSellerEntity(name=n.trim(),phone=ph,address=ad,notes=notes,photoUri=photo))}.onSuccess{onUndoSnapshot("إضافة بائع",undoBefore);addSeller=false;msg="تمت إضافة البائع."}.onFailure{msg="تعذرت الإضافة: ${it.message}"}}}
  fun saveProduct(n:String,tv:String,dv:String,nv:String,first:Long,days:String,hour:String,minute:String){
   val t=pParse(tv);val d=pParse(dv);val count=nv.toIntOrNull();val lead=days.toIntOrNull()?:1;val h=hour.toIntOrNull()?:9;val m=minute.toIntOrNull()?:0
   if(n.isBlank()||t==null||t<=0||d==null||d>t||count==null||count !in 1..120||first<=0||lead !in 0..1||h !in 0..23||m !in 0..59){msg="راجع اسم المنتج والسعر والمقدم وعدد الأقساط والتاريخ وموعد الإشعار.";return}
   val rem=t-d;if(rem<count){msg="المتبقي لا يكفي لعدد الأقساط.";return}
-  scope.launch{runCatching{
+  scope.launch{val undoBefore=PersonalBackupManager(dao).exportJson();runCatching{
    val id=dao.addPurchase(PersonalPurchaseEntity(sellerId=sid?:error("البائع غير محدد"),productName=n.trim(),totalPiasters=t,downPaymentPiasters=d,installmentCount=count,firstDueAt=first,reminderDaysBefore=lead,reminderHour=h,reminderMinute=m))
    val cal=Calendar.getInstance().apply{timeInMillis=first};var extra=rem%count;val base=rem/count
    val rows=(0 until count).map{idx->if(idx>0)cal.add(Calendar.MONTH,1);PersonalInstallmentEntity(purchaseId=id,amountPiasters=base+(if(extra>0){extra--;1L}else 0L),dueAt=cal.timeInMillis)}
    dao.addInstallments(rows);rows.firstOrNull()?.let{PersonalReminderScheduler.schedule(context,id,it.id,it.dueAt,lead,h,m)}
-  }.onSuccess{addProduct=false;msg="تم حفظ المنتج وإنشاء الأقساط وجدولة الإشعارات."}.onFailure{msg="تعذرت إضافة المنتج: ${it.message}"}}
+  }.onSuccess{onUndoSnapshot("إضافة منتج شخصي",undoBefore);addProduct=false;msg="تم حفظ المنتج وإنشاء الأقساط وجدولة الإشعارات."}.onFailure{msg="تعذرت إضافة المنتج: ${it.message}"}}
  }
  Column(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
   if(pid==null && sid==null) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
@@ -305,13 +305,14 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
 
  if(editingPurchaseDetails!=null)PPurchaseEditDialog(editingPurchaseDetails!!,sellers,{editingPurchaseDetails=null}){name,sellerId,total,down,count,due,days,hour,minute->
   val target=editingPurchaseDetails?:return@PPurchaseEditDialog
-  scope.launch{runCatching{
+  scope.launch{val undoBefore=PersonalBackupManager(dao).exportJson();runCatching{
    dao.revisePersonalPurchase(target.id,sellerId,name,total,down,count,due,days,hour,minute)
    val updated=dao.getPurchase(target.id)?:error("المنتج غير موجود بعد التعديل.")
    dao.installmentsForPurchase(target.id).filter{it.paidPiasters<it.amountPiasters}.minByOrNull{it.dueAt}?.let{row->
     PersonalReminderScheduler.schedule(context,updated.id,row.id,row.dueAt,updated.reminderDaysBefore,updated.reminderHour,updated.reminderMinute)
    }
   }.onSuccess{
+   onUndoSnapshot("تعديل اتفاق شراء",undoBefore)
    onActivityLog("personal","تعديل اتفاق شراء • ${target.productName} • تم تحديث بيانات المنتج وجدول أقساطه الشخصي.")
    msg="تم تعديل اتفاق الشراء وإعادة توزيع الأقساط مع الحفاظ على الدفعات السابقة."
   }.onFailure{msg="تعذر تعديل اتفاق الشراء: ${it.message}"}}
