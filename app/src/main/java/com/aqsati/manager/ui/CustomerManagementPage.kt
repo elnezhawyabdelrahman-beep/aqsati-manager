@@ -54,7 +54,8 @@ fun CustomerManagementPage(
     customerFilter: String? = null,
     openCustomerId: Long? = null,
     openContractId: Long? = null,
-    openPaymentId: Long? = null
+    openPaymentId: Long? = null,
+    openInstallmentId: Long? = null
 ) {
     val context = LocalContext.current
     val sortPreferences = remember(context) {
@@ -230,7 +231,7 @@ fun CustomerManagementPage(
         } else if (selected != null) {
             CustomerProductsPanel(customer = selected, vm = vm, onBack = { selectedId = null },
                 onShowDetails = { detailsId = selected.id }, onAddProduct = { addProductFor = selected },
-                openContractId = openContractId, openPaymentId = openPaymentId)
+                openContractId = openContractId, openPaymentId = openPaymentId, openInstallmentId = openInstallmentId)
         }
     }
 
@@ -332,7 +333,7 @@ private fun CustomerListCard(
 
 
 @Composable
-private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel, onBack: () -> Unit, onShowDetails: () -> Unit, onAddProduct: () -> Unit, openContractId: Long? = null, openPaymentId: Long? = null) {
+private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel, onBack: () -> Unit, onShowDetails: () -> Unit, onAddProduct: () -> Unit, openContractId: Long? = null, openPaymentId: Long? = null, openInstallmentId: Long? = null) {
     val context = LocalContext.current
     val graceDays = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE).getInt("commercial_grace_days", 2).coerceIn(0, 7) }
     val graceMillis = graceDays * 86_400_000L
@@ -369,7 +370,8 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
     val allInstallments by vm.installments.collectAsState()
     val allExpenses by vm.expenses.collectAsState()
     val allCashEntries by vm.cashEntries.collectAsState()
-    LaunchedEffect(openPaymentId, openContractId, payments) {
+    LaunchedEffect(openPaymentId, openContractId, openInstallmentId, payments) {
+        if (openInstallmentId != null && openContractId != null) expandedId = openContractId
         if (openPaymentId != null && openContractId != null) {
             val targetPayment = payments.firstOrNull { it.id == openPaymentId }
             val targetInstallment = targetPayment?.let { payment -> vm.installments.value.firstOrNull { it.id == payment.installmentId } }
@@ -847,14 +849,14 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                     installment.paidPiasters > 0L -> Color(0xFFFFF2D5)
                                     else -> Color(0xFFFCE7E7)
                                 }
-                                Surface(color = rowColor, shape = MaterialTheme.shapes.medium) {
+                                Surface(color = if (installment.id == openInstallmentId) MaterialTheme.colorScheme.tertiaryContainer else rowColor, shape = MaterialTheme.shapes.medium, border = if (installment.id == openInstallmentId) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.tertiary) else null) {
                                     Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             if (selectingInstallments) Checkbox(checked = installment.id in selectedInstallmentIds, onCheckedChange = { checked ->
                                                 selectedInstallmentIds = if (checked) selectedInstallmentIds + installment.id else selectedInstallmentIds - installment.id
                                             })
                                             Column(Modifier.weight(1f)) {
-                                                AqsatiText("القسط " + (index + 1), fontWeight = FontWeight.Bold)
+                                                AqsatiText("القسط " + (index + 1) + if (installment.id == openInstallmentId) " • القسط المرتبط بالإشعار" else "", fontWeight = FontWeight.Bold)
                                                 AqsatiText("موعده: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(installment.dueAt)),
                                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
