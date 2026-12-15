@@ -405,6 +405,112 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
             }) { AqsatiText("كشف العميل") }
             TextButton(onClick = onShowDetails) { AqsatiText("عرض التفاصيل") }
         }
+        var upcomingDays by remember { mutableIntStateOf(30) }
+        var showUpcomingOptions by remember { mutableStateOf(false) }
+        val customerRows = allInstallments.filter { row -> contracts.any { it.id == row.contractId } && row.status != "CANCELLED" }
+        val customerRowIds = customerRows.map { it.id }.toSet()
+        val customerPayments = payments.filter { it.installmentId in customerRowIds }.sortedBy { it.paidAt }
+        val overdueRowsForShare = customerRows.filter { it.paidPiasters < it.amountPiasters && it.dueAt + graceMillis <= System.currentTimeMillis() }.sortedBy { it.dueAt }
+        val upcomingRowsForShare = customerRows.filter { it.paidPiasters < it.amountPiasters && it.dueAt > System.currentTimeMillis() && it.dueAt <= System.currentTimeMillis() + upcomingDays * 86_400_000L }.sortedBy { it.dueAt }
+        val totalAgreementForShare = contracts.filter { it.status != "CANCELLED" }.sumOf { it.totalInstallmentPiasters }
+        val totalPaidForShare = contracts.filter { it.status != "CANCELLED" }.sumOf { contract ->
+            contract.downPaymentPiasters + customerRows.filter { it.contractId == contract.id }.sumOf { it.paidPiasters }
+        }.coerceAtMost(totalAgreementForShare)
+        Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                AqsatiText("مستندات إضافية للعميل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                AqsatiText("اختر نوع الكشف الذي تريد مشاركته مع العميل.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = {
+                    val lines = buildList {
+                        add("أقساطي — إجمالي تحصيلات العميل")
+                        add("العميل: ${customer.fullName}")
+                        add("إجمالي التحصيلات المسجلة: ${pdfMoneyText(contracts.sumOf { it.downPaymentPiasters } + customerPayments.sumOf { it.amountPiasters })}")
+                        contracts.filter { it.status != "CANCELLED" }.forEach { contract ->
+                            add("")
+                            add("المنتج: ${contract.productName}")
+                            add("المقدم المستلم: ${pdfMoneyText(contract.downPaymentPiasters)}")
+                            customerPayments.filter { payment -> customerRows.any { it.contractId == contract.id && it.id == payment.installmentId } }.forEachIndexed { index, payment ->
+                                add("دفعة ${index + 1} — ${pdfMoneyText(payment.amountPiasters)} — ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))} — إيصال ${payment.receiptNumber ?: "PAY-${payment.id}"}")
+                            }
+                        }
+                        add("")
+                        add("هذا المستند لا يتضمن تكلفة الشراء أو الملاحظات الداخلية أو بيانات الهوية.")
+                    }
+                    shareAqsatiPdf(context, "aqsati-customer-collections-${customer.id}.pdf", lines)
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.ReceiptLong, null); Spacer(Modifier.width(7.dp)); AqsatiText("مشاركة إجمالي تحصيلات العميل")
+                }
+                OutlinedButton(onClick = {
+                    val lines = buildList {
+                        add("أقساطي — كشف الأقساط المتأخرة")
+                        add("العميل: ${customer.fullName}")
+                        add("عدد الأقساط المتأخرة: ${overdueRowsForShare.size}")
+                        add("إجمالي المتبقي المتأخر: ${pdfMoneyText(overdueRowsForShare.sumOf { (it.amountPiasters - it.paidPiasters).coerceAtLeast(0L) })}")
+                        overdueRowsForShare.forEachIndexed { index, row ->
+                            val contract = contracts.firstOrNull { it.id == row.contractId }
+                            add("")
+                            add("القسط ${index + 1} — المنتج: ${contract?.productName.orEmpty()}")
+                            add("الاستحقاق: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(row.dueAt))}")
+                            add("القيمة: ${pdfMoneyText(row.amountPiasters)} — المدفوع: ${pdfMoneyText(row.paidPiasters)} — المتبقي: ${pdfMoneyText((row.amountPiasters - row.paidPiasters).coerceAtLeast(0L))}")
+                        }
+                        if (overdueRowsForShare.isEmpty()) add("لا توجد أقساط متأخرة مسجلة لهذا العميل.")
+                    }
+                    shareAqsatiPdf(context, "aqsati-customer-overdue-${customer.id}.pdf", lines)
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.WarningAmber, null); Spacer(Modifier.width(7.dp)); AqsatiText("مشاركة كشف الأقساط المتأخرة")
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showUpcomingOptions = true }, modifier = Modifier.weight(1f)) { AqsatiText("الفترة: آخر ${upcomingDays} يومًا قادمة") }
+                    OutlinedButton(onClick = {
+                        val lines = buildList {
+                            add("أقساطي — الأقساط القادمة")
+                            add("العميل: ${customer.fullName}")
+                            add("الفترة: ${upcomingDays} يومًا")
+                            add("إجمالي المستحق خلال الفترة: ${pdfMoneyText(upcomingRowsForShare.sumOf { (it.amountPiasters - it.paidPiasters).coerceAtLeast(0L) })}")
+                            upcomingRowsForShare.forEachIndexed { index, row ->
+                                val contract = contracts.firstOrNull { it.id == row.contractId }
+                                add("")
+                                add("القسط ${index + 1} — المنتج: ${contract?.productName.orEmpty()}")
+                                add("تاريخ الاستحقاق: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(row.dueAt))}")
+                                add("المتبقي: ${pdfMoneyText((row.amountPiasters - row.paidPiasters).coerceAtLeast(0L))}")
+                            }
+                            if (upcomingRowsForShare.isEmpty()) add("لا توجد أقساط قادمة خلال الفترة المحددة.")
+                        }
+                        shareAqsatiPdf(context, "aqsati-customer-upcoming-${customer.id}.pdf", lines)
+                    }) { Icon(Icons.Rounded.CalendarMonth, null); Spacer(Modifier.width(5.dp)); AqsatiText("مشاركة الأقساط القادمة") }
+                }
+                OutlinedButton(onClick = {
+                    val remaining = (totalAgreementForShare - totalPaidForShare).coerceAtLeast(0L)
+                    shareAqsatiPdf(context, "aqsati-customer-summary-${customer.id}.pdf", listOf(
+                        "أقساطي — كشف حساب مختصر",
+                        "العميل: ${customer.fullName}",
+                        "عدد المنتجات: ${contracts.count { it.status != "CANCELLED" }}",
+                        "إجمالي قيمة الاتفاقات: ${pdfMoneyText(totalAgreementForShare)}",
+                        "إجمالي المدفوع: ${pdfMoneyText(totalPaidForShare)}",
+                        "إجمالي المتبقي: ${pdfMoneyText(remaining)}",
+                        "تاريخ إصدار الكشف: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())}",
+                        "هذا الكشف لا يتضمن تكلفة الشراء أو الملاحظات الداخلية أو بيانات الهوية."
+                    ))
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Summarize, null); Spacer(Modifier.width(7.dp)); AqsatiText("مشاركة كشف الحساب المختصر")
+                }
+            }
+        }
+        if (showUpcomingOptions) AlertDialog(
+            onDismissRequest = { showUpcomingOptions = false },
+            title = { AqsatiText("حدد فترة الأقساط القادمة") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(7, 15, 30, 60, 90).forEach { days ->
+                        Row(Modifier.fillMaxWidth().clickable { upcomingDays = days; showUpcomingOptions = false }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = upcomingDays == days, onClick = { upcomingDays = days; showUpcomingOptions = false })
+                            AqsatiText("$days يومًا")
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showUpcomingOptions = false }) { AqsatiText("تم") } }
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onAddProduct, modifier = Modifier.weight(1f)) { AqsatiText("إضافة منتج لهذا العميل") }
             OutlinedButton(onClick = { selectingContracts = !selectingContracts; selectedContractIds = emptySet() }) {
