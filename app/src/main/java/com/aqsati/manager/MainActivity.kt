@@ -799,6 +799,20 @@ private fun HomeDashboardPage(
                     DashboardMetric("عمليات نشطة", activeContracts.toString(), Icons.Rounded.Description, Modifier.weight(1f))
                     DashboardMetric("مستحق اليوم", dueTodayCount.toString(), Icons.Rounded.Today, Modifier.weight(1f))
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DashboardMetric("عمليات مكتملة", completedContracts.toString(), Icons.Rounded.TaskAlt, Modifier.weight(1f))
+                    DashboardMetric("العملاء المنتظمون", regularCustomers.toString(), Icons.Rounded.Verified, Modifier.weight(1f))
+                }
+            }
+        }
+        item {
+            AqsatiText("متابعة العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardStatusAction("عملاء منتظمون", regularCustomers, "ملتزمون بمواعيد السداد",
+                    Color(0xFFE5F3EA), Color(0xFF247A45), onRegularCustomers, Modifier.weight(1f))
+                DashboardStatusAction("عملاء متأخرون", overdueCustomers, "لديهم أقساط متأخرة",
+                    Color(0xFFFCE8E8), Color(0xFFB3261E), onOverdueCustomers, Modifier.weight(1f))
             }
         }
         item {
@@ -818,22 +832,9 @@ private fun HomeDashboardPage(
             }
         }
         item {
-            AqsatiText("متابعة العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DashboardStatusAction("عملاء منتظمون", regularCustomers, "ملتزمون بمواعيد السداد",
-                    Color(0xFFE5F3EA), Color(0xFF247A45), onRegularCustomers, Modifier.weight(1f))
-                DashboardStatusAction("عملاء متأخرون", overdueCustomers, "لديهم أقساط متأخرة",
-                    Color(0xFFFCE8E8), Color(0xFFB3261E), onOverdueCustomers, Modifier.weight(1f))
-            }
-        }
-        item {
             AqsatiText("المؤشرات المالية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DashboardMetric("عمليات مكتملة", completedContracts.toString(), Icons.Rounded.TaskAlt, Modifier.weight(1f))
-                DashboardMetric("إجمالي التحصيلات", money(collected), Icons.Rounded.Payments, Modifier.weight(1f))
-            }
+            DashboardMetric("إجمالي التحصيلات", money(collected), Icons.Rounded.Payments, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
             DashboardMetric("المتبقي على العملاء", money(balances), Icons.Rounded.AccountBalance, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
