@@ -3350,8 +3350,8 @@ private fun SettingsPage(
                         val result = runCatching {
                             if (isPersonal) {
                                 val oldPurchases = withContext(Dispatchers.IO) { personalDao.backupPurchases() }
-                                oldPurchases.forEach { PersonalReminderScheduler.cancelPurchase(context, it.id) }
                                 vm.restorePersonalBackupJson(json)
+                                oldPurchases.forEach { PersonalReminderScheduler.cancelPurchase(context, it.id) }
                                 val restoredPurchases = withContext(Dispatchers.IO) { personalDao.backupPurchases() }
                                 val restoredInstallments = withContext(Dispatchers.IO) { personalDao.backupInstallments() }
                                 restoredPurchases.forEach { purchase ->
