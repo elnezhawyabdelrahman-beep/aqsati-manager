@@ -121,7 +121,7 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
         }
         val stage = if (overdue) "overdue" else if (dueTomorrow) "before" else "due"
         val inboxId = "commercial_${stage}_$installmentId"
-        if (!NotificationInbox.add(context, "general", inboxId, title, body, contractId = contractId)) return
+        if (!NotificationInbox.add(context, "general", inboxId, title, body, contractId = contractId, installmentId = installmentId)) return
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             putExtra("open_contract_id", contractId)
