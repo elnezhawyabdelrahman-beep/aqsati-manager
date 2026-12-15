@@ -514,7 +514,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     },colors=CardDefaults.cardColors(containerColor=if(!item.isRead)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.55f)else MaterialTheme.colorScheme.surfaceVariant)){
      Column(Modifier.padding(11.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
       Row(verticalAlignment=Alignment.CenterVertically){
-       if(!item.isRead)Surface(shape = MaterialTheme.shapes.medium,color=Color(0xFFE53935),modifier=Modifier.size(8.dp)){}
+       if(!item.isRead)Surface(shape = MaterialTheme.shapes.medium,color=Color(0xFF2EAD63),modifier=Modifier.size(8.dp)){}
        Text(item.title,Modifier.weight(1f).padding(start=7.dp),fontWeight=FontWeight.Bold)
        Text(time,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
        IconButton(onClick={NotificationInbox.delete(context,"personal",item.id);refreshPersonalInbox()}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}
