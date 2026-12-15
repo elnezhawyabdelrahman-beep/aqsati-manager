@@ -383,6 +383,9 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
 
     val customers by vm.customers.collectAsState()
     val contracts by vm.contracts.collectAsState()
+    LaunchedEffect(initialContractId, contracts) {
+        if (initialContractId != null) selectedSearchCustomerId = contracts.firstOrNull { it.id == initialContractId }?.customerId
+    }
     val installments by vm.installments.collectAsState()
     val payments by vm.payments.collectAsState()
     val cashEntries by vm.cashEntries.collectAsState()
