@@ -78,31 +78,34 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     fun addCustomer(name: String, phone: String = "", address: String = "", nationalId: String = "", notes: String = "", photoUri: String? = null, onResult: (Result<Long>) -> Unit = {}) {
         if (name.isBlank()) { onResult(Result.failure(IllegalArgumentException("الاسم مطلوب"))); return }
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 dao.addCustomer(CustomerEntity(
                     fullName = name.trim(), phone = phone.trim().ifBlank { null },
                     address = address.trim().ifBlank { null }, nationalId = nationalId.trim().ifBlank { null },
                     notes = notes.trim().ifBlank { null }, photoUri = photoUri
                 ))
-            }.onSuccess { logActivity("customers", "إضافة عميل", "تمت إضافة العميل بنجاح."); onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
+            }.onSuccess { logActivity("customers", "إضافة عميل", "تمت إضافة العميل بنجاح."); saveUndoSnapshot("آخر إجراء", undoBefore); onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
         }
     }
 
     fun updateCustomer(customer: CustomerEntity, onResult: (Result<Unit>) -> Unit = {}) {
         if (customer.fullName.isBlank()) { onResult(Result.failure(IllegalArgumentException("الاسم مطلوب"))); return }
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 dao.updateCustomer(customer.id, customer.fullName.trim(), customer.phone?.trim()?.ifBlank { null },
                     customer.address?.trim()?.ifBlank { null }, customer.nationalId?.trim()?.ifBlank { null },
                     customer.notes?.trim()?.ifBlank { null }, customer.photoUri)
-            }.onSuccess { logActivity("customers", "تعديل بيانات عميل", "تم حفظ تعديلات بيانات العميل."); onResult(Result.success(Unit)) }.onFailure { onResult(Result.failure(it)) }
+            }.onSuccess { logActivity("customers", "تعديل بيانات عميل", "تم حفظ تعديلات بيانات العميل."); saveUndoSnapshot("آخر إجراء", undoBefore); onResult(Result.success(Unit)) }.onFailure { onResult(Result.failure(it)) }
         }
     }
 
     fun deleteCustomer(customerId: Long, onResult: (Result<Boolean>) -> Unit = {}) {
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching { dao.deleteCustomerSafely(customerId) }.onSuccess { deleted ->
-                if (deleted) logActivity("customers", "حذف عميل", "تم حذف العميل وكل سجلاته المالية المرتبطة بشكل مترابط.")
+                if (deleted) logActivity("customers", "حذف عميل", "تم حذف العميل وكل سجلاته المالية المرتبطة بشكل مترابط."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 onResult(Result.success(deleted))
             }.onFailure { onResult(Result.failure(it)) }
         }
@@ -111,11 +114,12 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     fun deleteCustomers(customerIds: Set<Long>, onResult: (Result<Int>) -> Unit = {}) {
         if (customerIds.isEmpty()) { onResult(Result.success(0)); return }
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val names = customerIds.mapNotNull { dao.observeCustomerOnce(it)?.fullName }
                 val deleted = dao.deleteCustomersSafely(customerIds.toList())
                 if (deleted > 0) logActivity("customers", "حذف عملاء متعددين",
-                    "تم حذف $deleted عميل مع سجلاتهم التجارية المرتبطة: ${names.joinToString("، ")}.")
+                    "تم حذف $deleted عميل مع سجلاتهم التجارية المرتبطة: ${names.joinToString("، ")}."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 deleted
             }.onSuccess { onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
         }
@@ -160,6 +164,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
             return
         }
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val contract = ContractEntity(
                     customerId = customerId,
@@ -208,7 +213,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                     direction = "OUT"
                 ) else null
                 dao.addContractWithSchedule(contract, schedule, downEntry, purchaseCostEntry)
-            }.onSuccess { logActivity("contracts", "إضافة عملية تقسيط", "تم إنشاء عملية تقسيط وجدول الأقساط."); onResult(Result.success(it)) }
+            }.onSuccess { logActivity("contracts", "إضافة عملية تقسيط", "تم إنشاء عملية تقسيط وجدول الأقساط."); saveUndoSnapshot("آخر إجراء", undoBefore); onResult(Result.success(it)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
     }
@@ -257,6 +262,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
             return
         }
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val existing = dao.getContract(contractId) ?: error("العملية غير موجودة.")
                 val oldCost = purchaseCostPiasters(existing) ?: error("تكلفة الشراء غير مسجلة.")
@@ -280,7 +286,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                     previousPurchaseCostPiasters = oldCost,
                     newPurchaseCostPiasters = newCost
                 )
-            }.onSuccess { logActivity("contracts", "تعديل شروط عملية", "تم تحديث بيانات المنتج والأسعار والمقدم والتكلفة وجدول الأقساط."); onResult(Result.success(it)) }
+            }.onSuccess { logActivity("contracts", "تعديل شروط عملية", "تم تحديث بيانات المنتج والأسعار والمقدم والتكلفة وجدول الأقساط."); saveUndoSnapshot("آخر إجراء", undoBefore); onResult(Result.success(it)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
     }
@@ -288,51 +294,58 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     fun updateContractDetails(contractId: Long, productName: String, notes: String, onResult: (Result<Unit>) -> Unit = {}) {
         if (productName.isBlank()) { onResult(Result.failure(IllegalArgumentException("اسم المنتج مطلوب"))); return }
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 check(dao.updateContractDetails(contractId, productName.trim(), notes.trim().ifBlank { null }) == 1) {
                     "تعذر تعديل العملية"
                 }
-            }.onSuccess { logActivity("contracts", "تعديل بيانات عملية", "تم تحديث اسم المنتج أو الملاحظات."); onResult(Result.success(Unit)) }.onFailure { onResult(Result.failure(it)) }
+            }.onSuccess { logActivity("contracts", "تعديل بيانات عملية", "تم تحديث اسم المنتج أو الملاحظات."); saveUndoSnapshot("آخر إجراء", undoBefore); onResult(Result.success(Unit)) }.onFailure { onResult(Result.failure(it)) }
         }
     }
 
     fun cancelContract(contractId: Long, onResult: (Result<Boolean>) -> Unit = {}) {
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching { dao.cancelContract(contractId) }
-                .onSuccess { if (it) logActivity("contracts", "إلغاء عملية تقسيط", "تم إلغاء العملية والأقساط غير المسددة."); onResult(Result.success(it)) }
+                .onSuccess { if (it) logActivity("contracts", "إلغاء عملية تقسيط", "تم إلغاء العملية والأقساط غير المسددة."); saveUndoSnapshot("آخر إجراء", undoBefore); onResult(Result.success(it)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
     }
 
     fun rescheduleRemainingInstallments(contractId: Long, firstDueAt: Long, scheduleType: String, onResult: (Result<Int>) -> Unit = {}) {
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching { dao.rescheduleRemainingInstallments(contractId, firstDueAt, scheduleType) }
-                .onSuccess { if (it > 0) logActivity("installments", "إعادة جدولة الأقساط", "تم تعديل " + it + " قسط."); onResult(Result.success(it)) }
+                .onSuccess { if (it > 0) logActivity("installments", "إعادة جدولة الأقساط", "تم تعديل " + it + " قسط."); saveUndoSnapshot("آخر إجراء", undoBefore); onResult(Result.success(it)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
     }
 
     fun settleContractEarly(contractId: Long, onResult: (Result<Long>) -> Unit = {}) {
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching { dao.settleContractEarly(contractId) }
-                .onSuccess { logActivity("payments", "سداد مبكر", "تم سداد المتبقي من العملية بالكامل."); onResult(Result.success(it)) }
+                .onSuccess { logActivity("payments", "سداد مبكر", "تم سداد المتبقي من العملية بالكامل."); saveUndoSnapshot("آخر إجراء", undoBefore); onResult(Result.success(it)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
     }
 
     fun recordContractPayment(contractId: Long, amountPiasters: Long, selectedInstallmentId: Long? = null, note: String = "", onResult: (Result<String>) -> Unit = {}) {
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching { dao.recordContractPayment(contractId, amountPiasters, selectedInstallmentId, note.trim().ifBlank { null }) }
-                .onSuccess { logActivity("payments", "تسجيل تحصيل", "تم تسجيل تحصيل بقيمة " + (amountPiasters / 100.0) + " ج.م."); onResult(Result.success(it)) }
+                .onSuccess { logActivity("payments", "تسجيل تحصيل", "تم تسجيل تحصيل بقيمة " + (amountPiasters / 100.0) + " ج.م."); saveUndoSnapshot("آخر إجراء", undoBefore); onResult(Result.success(it)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
     }
     fun recordPayment(installmentId: Long, amountPiasters: Long, note: String = "") {
-        viewModelScope.launch { dao.recordPayment(installmentId, amountPiasters, note.trim().ifBlank { null }); logActivity("payments", "تسجيل دفعة قسط", "تم تسجيل دفعة بقيمة " + (amountPiasters / 100.0) + " ج.م.") }
+        viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot() dao.recordPayment(installmentId, amountPiasters, note.trim().ifBlank { null }); logActivity("payments", "تسجيل دفعة قسط", "تم تسجيل دفعة بقيمة " + (amountPiasters / 100.0) + " ج.م."); saveUndoSnapshot("آخر إجراء", undoBefore) }
     }
 
     fun rescheduleInstallment(installmentId: Long, newDueAt: Long) {
-        viewModelScope.launch { dao.updateInstallmentDueDate(installmentId, newDueAt); logActivity("installments", "تعديل موعد قسط", "تم تحديث موعد استحقاق أحد الأقساط.") }
+        viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot() dao.updateInstallmentDueDate(installmentId, newDueAt); logActivity("installments", "تعديل موعد قسط", "تم تحديث موعد استحقاق أحد الأقساط."); saveUndoSnapshot("آخر إجراء", undoBefore) }
     }
 
     fun setOpeningBalance(targetPiasters: Long, onResult: (Result<Unit>) -> Unit = {}) {
@@ -341,6 +354,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
             return
         }
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val current = dao.getOpeningBalancePiasters()
                 val delta = targetPiasters - (current ?: 0L)
@@ -352,7 +366,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                         note = "تعديل رصيد البداية مع الاحتفاظ بسجل التعديلات"
                     ))
                 }
-            }.onSuccess { logActivity("cash", "تعديل رصيد الصندوق", "تم تحديث رصيد بداية الصندوق."); onResult(Result.success(Unit)) }
+            }.onSuccess { logActivity("cash", "تعديل رصيد الصندوق", "تم تحديث رصيد بداية الصندوق."); saveUndoSnapshot("آخر إجراء", undoBefore); onResult(Result.success(Unit)) }
                 .onFailure { onResult(Result.failure(it)) }
         }
     }
@@ -363,6 +377,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
             return
         }
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val currentBalance = cashIn.value - cashOut.value + (openingBalance.value ?: 0L)
                 val difference = actualBalancePiasters - currentBalance
@@ -376,7 +391,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
                 }
                 difference
             }.onSuccess { difference ->
-                if (difference != 0L) logActivity("cash", "تسوية الصندوق", "تم تسجيل فرق تسوية بقيمة ${kotlin.math.abs(difference) / 100.0} ج.م.")
+                if (difference != 0L) logActivity("cash", "تسوية الصندوق", "تم تسجيل فرق تسوية بقيمة ${kotlin.math.abs(difference) / 100.0} ج.م."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 onResult(Result.success(difference))
             }.onFailure { onResult(Result.failure(it)) }
         }
@@ -388,12 +403,13 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     ) {
         if (title.isBlank() || amountPiasters <= 0 || direction !in setOf("IN", "OUT")) return
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             dao.addCashEntry(CashEntryEntity(
                 title = title.trim(), amountPiasters = amountPiasters,
                 direction = direction, createdAt = createdAt, note = note.trim().ifBlank { null },
                 customerId = customerId, contractId = contractId
             ))
-            logActivity("cash", "إضافة حركة للصندوق", title + " • " + (amountPiasters / 100.0) + " ج.م")
+            logActivity("cash", "إضافة حركة للصندوق", title + " • " + (amountPiasters / 100.0) + " ج.م"); saveUndoSnapshot("آخر إجراء", undoBefore)
         }
     }
 
@@ -403,18 +419,20 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     ) {
         if (title.isBlank() || amountPiasters <= 0) return
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             dao.addExpense(ExpenseEntity(
                 title = title.trim(), amountPiasters = amountPiasters, category = category,
                 note = note.trim().ifBlank { null }, paidFromCash = paidFromCash, createdAt = createdAt,
                 customerId = customerId, contractId = contractId
             ))
-            logActivity("expenses", "إضافة مصروف", title + " • " + (amountPiasters / 100.0) + " ج.م")
+            logActivity("expenses", "إضافة مصروف", title + " • " + (amountPiasters / 100.0) + " ج.م"); saveUndoSnapshot("آخر إجراء", undoBefore)
         }
     }
     fun markExpensePaidFromCash(expenseId: Long, onResult: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             val updated = runCatching { dao.markExpensePaidFromCash(expenseId) == 1 }.getOrDefault(false)
-            if (updated) logActivity("expenses", "تحديث طريقة دفع مصروف", "تم تسجيل أن المصروف دُفع من الصندوق.")
+            if (updated) logActivity("expenses", "تحديث طريقة دفع مصروف", "تم تسجيل أن المصروف دُفع من الصندوق."); saveUndoSnapshot("آخر إجراء", undoBefore)
             onResult(updated)
         }
     }
@@ -430,24 +448,26 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
             onResult(Result.failure(IllegalArgumentException("راجع اسم المصروف والمبلغ والتاريخ."))); return
         }
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = dao.getExpenseById(item.id) ?: error("المصروف غير موجود.")
                 check(dao.updateExpenseFields(item.id, item.title.trim(), item.amountPiasters, item.category.trim().ifBlank { "مصروفات عامة" },
                     item.note?.trim()?.ifBlank { null }, item.createdAt, item.paidFromCash, item.customerId, item.contractId) == 1) { "المصروف غير موجود." }
                 before
             }.onSuccess { before ->
-                logActivity("expenses", "تعديل مصروف", "${before.title}: ${before.amountPiasters / 100.0} ج.م ← ${item.title}: ${item.amountPiasters / 100.0} ج.م • ${if (item.paidFromCash) "من الصندوق" else "خارج الصندوق"}.")
+                logActivity("expenses", "تعديل مصروف", "${before.title}: ${before.amountPiasters / 100.0} ج.م ← ${item.title}: ${item.amountPiasters / 100.0} ج.م • ${if (item.paidFromCash) "من الصندوق" else "خارج الصندوق"}."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 onResult(Result.success(Unit))
             }.onFailure { onResult(Result.failure(it)) }
         }
     }
     fun deleteExpense(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = dao.getExpenseById(id) ?: return@runCatching null
                 if (dao.deleteExpenseById(id) == 1) before else null
             }.onSuccess { item ->
-                if (item != null) logActivity("expenses", "حذف مصروف", "${item.title} • ${item.amountPiasters / 100.0} ج.م • ${if (item.paidFromCash) "كان محسوبًا على الصندوق" else "لم يكن محسوبًا على الصندوق"}.")
+                if (item != null) logActivity("expenses", "حذف مصروف", "${item.title} • ${item.amountPiasters / 100.0} ج.م • ${if (item.paidFromCash) "كان محسوبًا على الصندوق" else "لم يكن محسوبًا على الصندوق"}."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 onResult(Result.success(item != null))
             }.onFailure { onResult(Result.failure(it)) }
         }
@@ -455,10 +475,11 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     fun deleteExpenses(ids: Set<Long>, onResult: (Result<Int>) -> Unit = {}) {
         if (ids.isEmpty()) { onResult(Result.success(0)); return }
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val selected = expenses.value.filter { it.id in ids }
                 val deleted = dao.deleteExpensesByIds(selected.map { it.id })
-                if (deleted > 0) logActivity("expenses", "حذف مصروفات متعددة", "تم حذف $deleted مصروف بإجمالي ${selected.sumOf { it.amountPiasters } / 100.0} ج.م: ${selected.joinToString("، ") { it.title }}. تم تحديث رصيد الصندوق تلقائيًا حسب طريقة الدفع.")
+                if (deleted > 0) logActivity("expenses", "حذف مصروفات متعددة", "تم حذف $deleted مصروف بإجمالي ${selected.sumOf { it.amountPiasters } / 100.0} ج.م: ${selected.joinToString("، ") { it.title }}. تم تحديث رصيد الصندوق تلقائيًا حسب طريقة الدفع."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 deleted
             }.onSuccess { onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
         }
@@ -468,24 +489,26 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
             onResult(Result.failure(IllegalArgumentException("راجع بيانات الحركة النقدية."))); return
         }
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = dao.getCashEntryById(item.id) ?: error("الحركة غير موجودة.")
                 check(dao.updateCashEntryFields(item.id, item.title.trim(), item.amountPiasters, item.direction, item.createdAt,
                     item.note?.trim()?.ifBlank { null }, item.customerId, item.contractId) == 1) { "الحركة غير موجودة أو لا يمكن تعديلها." }
                 before
             }.onSuccess { before ->
-                logActivity("cash", "تعديل حركة نقدية", "${before.title} • ${before.amountPiasters / 100.0} ج.م (${before.direction}) ← ${item.title} • ${item.amountPiasters / 100.0} ج.م (${item.direction}).")
+                logActivity("cash", "تعديل حركة نقدية", "${before.title} • ${before.amountPiasters / 100.0} ج.م (${before.direction}) ← ${item.title} • ${item.amountPiasters / 100.0} ج.م (${item.direction})."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 onResult(Result.success(Unit))
             }.onFailure { onResult(Result.failure(it)) }
         }
     }
     fun deleteCashEntry(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = dao.getCashEntryById(id) ?: return@runCatching null
                 if (dao.deleteCashEntryById(id) == 1) before else null
             }.onSuccess { item ->
-                if (item != null) logActivity("cash", "حذف حركة نقدية", "${item.title} • ${item.amountPiasters / 100.0} ج.م • ${item.direction}.")
+                if (item != null) logActivity("cash", "حذف حركة نقدية", "${item.title} • ${item.amountPiasters / 100.0} ج.م • ${item.direction}."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 onResult(Result.success(item != null))
             }.onFailure { onResult(Result.failure(it)) }
         }
@@ -493,21 +516,23 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     fun deleteCashEntries(ids: Set<Long>, onResult: (Result<Int>) -> Unit = {}) {
         if (ids.isEmpty()) { onResult(Result.success(0)); return }
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val selected = cashEntries.value.filter { it.id in ids && it.direction != "OPENING_ADJUSTMENT" }
                 val deleted = dao.deleteCashEntriesByIds(selected.map { it.id })
-                if (deleted > 0) logActivity("cash", "حذف حركات نقدية متعددة", "تم حذف $deleted حركة بإجمالي ${selected.sumOf { it.amountPiasters } / 100.0} ج.م: ${selected.joinToString("، ") { it.title }}.")
+                if (deleted > 0) logActivity("cash", "حذف حركات نقدية متعددة", "تم حذف $deleted حركة بإجمالي ${selected.sumOf { it.amountPiasters } / 100.0} ج.م: ${selected.joinToString("، ") { it.title }}."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 deleted
             }.onSuccess { onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
         }
     }
     fun deleteContract(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = dao.getContract(id) ?: return@runCatching null
                 if (dao.deleteContractSafely(id)) before else null
             }.onSuccess { contract ->
-                if (contract != null) logActivity("contracts", "حذف عملية تقسيط", "العملية: ${contract.productName} • السعر: ${contract.cashPricePiasters / 100.0} ج.م • إجمالي الأقساط: ${contract.totalInstallmentPiasters / 100.0} ج.م. تم حذف الأقساط والدفعات والحركات المرتبطة.")
+                if (contract != null) logActivity("contracts", "حذف عملية تقسيط", "العملية: ${contract.productName} • السعر: ${contract.cashPricePiasters / 100.0} ج.م • إجمالي الأقساط: ${contract.totalInstallmentPiasters / 100.0} ج.م. تم حذف الأقساط والدفعات والحركات المرتبطة."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 onResult(Result.success(contract != null))
             }.onFailure { onResult(Result.failure(it)) }
         }
@@ -515,11 +540,12 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     fun deleteInstallments(ids: Set<Long>, onResult: (Result<Int>) -> Unit = {}) {
         if (ids.isEmpty()) { onResult(Result.success(0)); return }
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = installments.value.filter { it.id in ids }
                 val deleted = dao.deleteInstallmentsSafely(before.map { it.id })
                 if (deleted > 0) logActivity("installments", "حذف أقساط متعددة",
-                    "تم حذف $deleted قسط بإجمالي ${before.sumOf { it.amountPiasters } / 100.0} ج.م، والتحصيلات التابعة لها ${before.sumOf { it.paidPiasters } / 100.0} ج.م.")
+                    "تم حذف $deleted قسط بإجمالي ${before.sumOf { it.amountPiasters } / 100.0} ج.م، والتحصيلات التابعة لها ${before.sumOf { it.paidPiasters } / 100.0} ج.م."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 deleted
             }.onSuccess { onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
         }
@@ -528,11 +554,12 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     fun deletePayments(ids: Set<Long>, onResult: (Result<Int>) -> Unit = {}) {
         if (ids.isEmpty()) { onResult(Result.success(0)); return }
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = payments.value.filter { it.id in ids }
                 val deleted = dao.deletePaymentsSafely(before.map { it.id })
                 if (deleted > 0) logActivity("payments", "حذف دفعات متعددة",
-                    "تم حذف $deleted دفعة بإجمالي ${before.sumOf { it.amountPiasters } / 100.0} ج.م وإعادة حساب حالات الأقساط والعمليات.")
+                    "تم حذف $deleted دفعة بإجمالي ${before.sumOf { it.amountPiasters } / 100.0} ج.م وإعادة حساب حالات الأقساط والعمليات."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 deleted
             }.onSuccess { onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
         }
@@ -541,11 +568,12 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
     fun deleteContracts(ids: Set<Long>, onResult: (Result<Int>) -> Unit = {}) {
         if (ids.isEmpty()) { onResult(Result.success(0)); return }
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val names = ids.mapNotNull { dao.getContract(it)?.productName }
                 val deleted = dao.deleteContractsSafely(ids.toList())
                 if (deleted > 0) logActivity("contracts", "حذف عمليات متعددة",
-                    "تم حذف $deleted عملية وكل أقساطها ودفعاتها وسجلاتها المرتبطة: ${names.joinToString("، ")}.")
+                    "تم حذف $deleted عملية وكل أقساطها ودفعاتها وسجلاتها المرتبطة: ${names.joinToString("، ")}."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 deleted
             }.onSuccess { onResult(Result.success(it)) }.onFailure { onResult(Result.failure(it)) }
         }
@@ -553,44 +581,48 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerV
 
     fun updateInstallment(id: Long, amount: Long, dueAt: Long, note: String? = null, onResult: (Result<Boolean>) -> Unit = {}) {
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = dao.getInstallment(id) ?: return@runCatching null
                 if (dao.updateInstallmentSafely(id, amount, dueAt, note)) before else null
             }.onSuccess { before ->
-                if (before != null) logActivity("installments", "تعديل قسط", "القسط #$id: ${before.amountPiasters / 100.0} ج.م بتاريخ ${auditDate(before.dueAt)} ← ${amount / 100.0} ج.م بتاريخ ${auditDate(dueAt)}.")
+                if (before != null) logActivity("installments", "تعديل قسط", "القسط #$id: ${before.amountPiasters / 100.0} ج.م بتاريخ ${auditDate(before.dueAt)} ← ${amount / 100.0} ج.م بتاريخ ${auditDate(dueAt)}."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 onResult(Result.success(before != null))
             }.onFailure { onResult(Result.failure(it)) }
         }
     }
     fun deleteInstallment(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = dao.getInstallment(id) ?: return@runCatching null
                 if (dao.deleteInstallmentSafely(id)) before else null
             }.onSuccess { before ->
-                if (before != null) logActivity("installments", "حذف قسط", "تم حذف القسط #$id بقيمة ${before.amountPiasters / 100.0} ج.م، والدفعات المرتبطة به، وتحديث إجمالي العملية.")
+                if (before != null) logActivity("installments", "حذف قسط", "تم حذف القسط #$id بقيمة ${before.amountPiasters / 100.0} ج.م، والدفعات المرتبطة به، وتحديث إجمالي العملية."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 onResult(Result.success(before != null))
             }.onFailure { onResult(Result.failure(it)) }
         }
     }
     fun updatePayment(id: Long, amount: Long, paidAt: Long, note: String?, receiptNumber: String? = null, onResult: (Result<Boolean>) -> Unit = {}) {
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = dao.getPaymentById(id) ?: return@runCatching null
                 if (dao.updatePaymentSafely(id, amount, paidAt, note, receiptNumber)) before else null
             }.onSuccess { before ->
-                if (before != null) logActivity("payments", "تعديل دفعة", "الدفعة #$id: ${before.amountPiasters / 100.0} ج.م بتاريخ ${auditDate(before.paidAt)} ← ${amount / 100.0} ج.م بتاريخ ${auditDate(paidAt)}. أُعيد حساب القسط والتحصيل.")
+                if (before != null) logActivity("payments", "تعديل دفعة", "الدفعة #$id: ${before.amountPiasters / 100.0} ج.م بتاريخ ${auditDate(before.paidAt)} ← ${amount / 100.0} ج.م بتاريخ ${auditDate(paidAt)}. أُعيد حساب القسط والتحصيل."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 onResult(Result.success(before != null))
             }.onFailure { onResult(Result.failure(it)) }
         }
     }
     fun deletePayment(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
         viewModelScope.launch {
+            val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = dao.getPaymentById(id) ?: return@runCatching null
                 if (dao.deletePaymentSafely(id)) before else null
             }.onSuccess { before ->
-                if (before != null) logActivity("payments", "حذف دفعة", "تم حذف الدفعة #$id بقيمة ${before.amountPiasters / 100.0} ج.م بتاريخ ${before.paidAt} وإعادة حساب القسط والتحصيل.")
+                if (before != null) logActivity("payments", "حذف دفعة", "تم حذف الدفعة #$id بقيمة ${before.amountPiasters / 100.0} ج.م بتاريخ ${before.paidAt} وإعادة حساب القسط والتحصيل."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 onResult(Result.success(before != null))
             }.onFailure { onResult(Result.failure(it)) }
         }
