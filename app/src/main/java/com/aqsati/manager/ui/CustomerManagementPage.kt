@@ -699,7 +699,6 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                         }
                                     }
                                 }
-                            }
                         }
                     }
                 }
