@@ -3195,8 +3195,10 @@ private fun SettingsPage(
                 }
             }
         } else if (page == "backup") {
-            AqsatiText(label("تتضمن النسخة العملاء والعمليات والأقساط والتحصيلات والمصروفات وحركات الصندوق.", "The backup includes customers, contracts, installments, payments, expenses and cash movements."),
+            AqsatiText(label("يُنشئ التطبيق نسخة احتياطية تلقائية يومياً داخل مساحة التطبيق الخاصة، مع الاحتفاظ بآخر 7 نسخ لكل قسم. بيانات النشاط التجاري و«أقساطي الشخصية» تُحفظ في ملفين منفصلين ولا تختلط.", "The app creates a daily automatic backup in its private storage and keeps the latest 7 backups for each module. Commercial and Personal Installments data are stored separately."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AqsatiText(label("يمكنك أيضاً إنشاء نسخة يدوية خارجية من بيانات النشاط التجاري واستعادتها من هنا.", "You can also create and restore a separate manual export of commercial data here."),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             OutlinedButton(onClick = { exportLauncher.launch("aqsati-backup.json") }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.CloudDownload, null); Spacer(Modifier.width(8.dp)); AqsatiText(label("إنشاء نسخة احتياطية", "Create backup"))
             }
