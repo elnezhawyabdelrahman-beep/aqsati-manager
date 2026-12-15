@@ -135,6 +135,92 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+private fun AppLockGate(vault: OwnerVault, content: @Composable () -> Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var unlocked by remember { mutableStateOf(false) }
+    var pin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    val setupRequired = !vault.hasPassword()
+
+    DisposableEffect(lifecycleOwner, vault) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && vault.hasPassword()) {
+                unlocked = false
+                pin = ""
+                confirmPin = ""
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    if (unlocked) {
+        content()
+    } else {
+        Column(
+            Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(76.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            AqsatiText(if (setupRequired) "إنشاء رمز حماية أقساطي" else "التطبيق محمي", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            AqsatiText(
+                if (setupRequired) "أنشئ رمزاً من 6 أرقام أو أكثر. سيُطلب عند فتح التطبيق والعودة إليه بعد مغادرته."
+                else "أدخل رمز الحماية لفتح بيانات التطبيق.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Spacer(Modifier.height(16.dp))
+            OutlinedTextField(
+                value = pin,
+                onValueChange = { pin = it.filter(Char::isDigit).take(12); error = "" },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                label = { AqsatiText("رمز الحماية") }
+            )
+            if (setupRequired) {
+                OutlinedTextField(
+                    value = confirmPin,
+                    onValueChange = { confirmPin = it.filter(Char::isDigit).take(12); error = "" },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    label = { AqsatiText("تأكيد رمز الحماية") }
+                )
+            }
+            if (error.isNotBlank()) AqsatiText(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = {
+                    if (setupRequired) {
+                        if (pin.length < 6) error = "الرمز يجب ألا يقل عن 6 أرقام."
+                        else if (pin != confirmPin) error = "الرمزان غير متطابقين."
+                        else {
+                            vault.setPassword(pin.toCharArray())
+                            pin = ""; confirmPin = ""; unlocked = true; error = ""
+                        }
+                    } else {
+                        val valid = vault.verifyPassword(pin.toCharArray())
+                        pin = ""
+                        if (valid) { unlocked = true; error = "" }
+                        else error = "رمز الحماية غير صحيح."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = pin.isNotBlank() && (!setupRequired || confirmPin.isNotBlank())
+            ) { AqsatiText(if (setupRequired) "حفظ الرمز وفتح التطبيق" else "فتح التطبيق") }
+        }
+    }
+}
+
+@Composable
 private fun AqsatiTheme(darkMode: Boolean, accentColor: Int, content: @Composable () -> Unit) {
     val accent = Color(accentColor)
     val scheme = if (darkMode) darkColorScheme(
