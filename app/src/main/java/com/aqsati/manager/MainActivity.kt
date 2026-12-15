@@ -3108,6 +3108,7 @@ private fun SettingsPage(
     var automaticBackupFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     val privacyPrefs = remember { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
     var hideFinancialValues by remember { mutableStateOf(privacyPrefs.getBoolean("hide_financial_values", false)) }
+    var reminderDaysBefore by remember { mutableIntStateOf(privacyPrefs.getInt("commercial_reminder_days_before", 2).coerceIn(0, 30)) }
     var showPinChange by remember { mutableStateOf(false) }
     var currentPin by remember { mutableStateOf("") }
     var newPin by remember { mutableStateOf("") }
@@ -3239,6 +3240,24 @@ private fun SettingsPage(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) { AqsatiText(label("تذكيرات الأقساط المستحقة والمتأخرة", "Due and overdue installment reminders"), fontWeight = FontWeight.SemiBold); AqsatiText(label("تشغيل أو إيقاف التذكيرات الدورية.", "Enable or disable scheduled reminders."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         Switch(checked = notificationsEnabled, onCheckedChange = onNotifications)
+                    }
+                    HorizontalDivider()
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AqsatiText(label("موعد التذكير قبل الاستحقاق", "Reminder lead time"), fontWeight = FontWeight.Bold)
+                        AqsatiText(
+                            if (reminderDaysBefore == 0) label("التذكير في يوم الاستحقاق", "Reminder on the due date")
+                            else label("سيصل التذكير قبل الموعد بـ $reminderDaysBefore يوم", "Reminder arrives $reminderDaysBefore days before the due date"),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Slider(value = reminderDaysBefore.toFloat(), onValueChange = {
+                            reminderDaysBefore = it.toInt()
+                            privacyPrefs.edit().putInt("commercial_reminder_days_before", reminderDaysBefore).apply()
+                        }, valueRange = 0f..30f, steps = 29)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            AqsatiText(label("يوم الاستحقاق", "Due date"), style = MaterialTheme.typography.labelSmall)
+                            AqsatiText(label("30 يومًا", "30 days"), style = MaterialTheme.typography.labelSmall)
+                        }
+                        if (reminderDaysBefore == 2) AqsatiText(label("يومان — الإعداد الافتراضي", "2 days — default"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
