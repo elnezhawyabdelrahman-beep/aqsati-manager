@@ -142,6 +142,7 @@ private fun AppLockGate(vault: OwnerVault, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val lockPrefs = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
     var lockEnabled by remember { mutableStateOf(lockPrefs.getBoolean("app_lock_enabled", vault.hasPassword())) }
+    var credentialType by remember { mutableStateOf(lockPrefs.getString("app_lock_type", "pin") ?: "pin") }
     DisposableEffect(lockPrefs, vault) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == "app_lock_enabled") lockEnabled = lockPrefs.getBoolean("app_lock_enabled", vault.hasPassword())
@@ -155,7 +156,6 @@ private fun AppLockGate(vault: OwnerVault, content: @Composable () -> Unit) {
     var credential by remember { mutableStateOf("") }
     var confirmCredential by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
-    var credentialType by remember { mutableStateOf(lockPrefs.getString("app_lock_type", "pin") ?: "pin") }
     val setupRequired = !vault.hasPassword()
 
     DisposableEffect(lifecycleOwner, vault, lockEnabled) {
