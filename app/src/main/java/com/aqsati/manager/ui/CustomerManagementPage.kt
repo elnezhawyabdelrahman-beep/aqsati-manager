@@ -33,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.aqsati.manager.data.CustomerEntity
 import com.aqsati.manager.data.ContractEntity
 import com.aqsati.manager.ui.AqsatiViewModel
@@ -420,7 +422,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                 AqsatiText("حذف المحدد (${selectedContractIds.size})")
             }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(bottom = 28.dp)) {
             if (contracts.isEmpty()) item { AqsatiText("لا توجد منتجات مسجلة لهذا العميل. أضف أول منتج لبدء التقسيط.") }
             items(contracts, key = { it.id }) { contract ->
                 val schedule by vm.observeContractInstallments(contract.id).collectAsState(initial = emptyList())
@@ -480,6 +482,27 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                             }
                         }
                         if (expandedId == contract.id) {
+                            Dialog(
+                                onDismissRequest = { expandedId = null },
+                                properties = DialogProperties(usePlatformDefaultWidth = false)
+                            ) {
+                                Surface(
+                                    modifier = Modifier.fillMaxSize().padding(12.dp),
+                                    shape = MaterialTheme.shapes.extraLarge,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    tonalElevation = 8.dp
+                                ) {
+                                    Column(
+                                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            AqsatiText("تفاصيل المنتج والأقساط", Modifier.weight(1f),
+                                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                            IconButton(onClick = { expandedId = null }) {
+                                                Icon(Icons.Rounded.Close, contentDescription = "إغلاق تفاصيل المنتج")
+                                            }
+                                        }
                             val contractPdfLines = buildList {
                                 add("أقساطي — إيصال وبيان اتفاق المنتج")
                                 add("العميل: ${customer.fullName}")
@@ -627,6 +650,10 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                                     }
                                                 }
                                             }
+                                        }
+                                    }
+                                }
+                            }
                                         }
                                     }
                                 }
