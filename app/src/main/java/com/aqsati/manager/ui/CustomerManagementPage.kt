@@ -438,13 +438,15 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
         ) {
             rows.sortedBy { it.dueAt }.forEachIndexed { index, row ->
                 val rowPayments = payments.filter { it.installmentId == row.id }.sortedBy { it.paidAt }
+                val completeSchedule = allInstallments.filter { it.contractId == row.contractId && it.status != "CANCELLED" }.sortedBy { it.dueAt }
+                val actualInstallmentNumber = completeSchedule.indexOfFirst { it.id == row.id } + 1
                 val status = when {
                     row.paidPiasters >= row.amountPiasters -> "[[STATUS_PAID]] حالة القسط: مدفوع"
                     row.paidPiasters > 0L -> "[[STATUS_PARTIAL]] حالة القسط: مدفوع جزئيًا"
                     else -> "[[STATUS_UNPAID]] حالة القسط: غير مدفوع"
                 }
                 target.add("")
-                target.add("القسط ${index + 1}")
+                target.add("القسط ${actualInstallmentNumber.coerceAtLeast(1)} من ${completeSchedule.size}")
                 target.add("تاريخ الاستحقاق: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(row.dueAt))}")
                 target.add("قيمة القسط المستحقة: ${pdfMoneyText(row.amountPiasters)}")
                 target.add("إجمالي المدفوع من القسط: ${pdfMoneyText(row.paidPiasters)}")
@@ -493,7 +495,8 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                     val rows = customerRows.filter { it.contractId == contract.id }
                     appendProductHeader(this, contract, rows)
                     add("تحصيلات هذا المنتج:")
-                    add("المقدم المحصل بتاريخ الاتفاق: ${pdfMoneyText(contract.downPaymentPiasters)}")
+                    add("المقدم المحصل: ${pdfMoneyText(contract.downPaymentPiasters)}")
+                    add("تاريخ استلام المقدم: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(contract.createdAt))}")
                     val productPayments = customerPayments.filter { payment -> rows.any { it.id == payment.installmentId } }
                     if (productPayments.isEmpty()) add("لا توجد دفعات أقساط مسجلة لهذا المنتج.")
                     productPayments.forEachIndexed { index, payment ->
