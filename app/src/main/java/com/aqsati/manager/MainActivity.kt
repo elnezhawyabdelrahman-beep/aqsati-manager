@@ -2484,23 +2484,6 @@ private fun ReportsPage(vm: AqsatiViewModel) {
     val balances by vm.balances.collectAsState()
     val active by vm.activeContracts.collectAsState()
     val completed by vm.completedContracts.collectAsState()
-    var exportStatus by remember { mutableStateOf("") }
-    var pendingCsv by remember { mutableStateOf("") }
-    var xlsxRows by remember { mutableStateOf<List<List<String>>>(emptyList()) }
-    var xlsxStatus by remember { mutableStateOf("") }
-    val xlsxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
-        if (uri != null) scope.launch {
-            val result = runCatching {
-                val bytes = withContext(Dispatchers.IO) { createAqsatiXlsx(xlsxRows) }
-                check(validateAqsatiXlsx(bytes)) { "ملف XLSX الناتج غير مكتمل أو غير صالح بنيوياً." }
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                        ?: error("تعذر فتح ملف Excel.")
-                }
-            }
-            xlsxStatus = if (result.isSuccess) "تم إنشاء ملف Excel بصيغة XLSX." else "تعذر إنشاء Excel: ${result.exceptionOrNull()?.message ?: "خطأ"}"
-        }
-    }
     var reportLanguage by remember { mutableStateOf("ar") }
     var reportPdfLanguage by remember { mutableStateOf("ar") }
     var reportPdfLines by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -2515,19 +2498,6 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                 }
             }
             reportPdfStatus = if (result.isSuccess) "تم حفظ التقرير PDF." else "فشل حفظ PDF: ${result.exceptionOrNull()?.message ?: "خطأ"}"
-        }
-    }
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) scope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                        it.write("\uFEFF")
-                        it.write(pendingCsv)
-                    } ?: error("تعذر فتح ملف التصدير.")
-                }
-            }
-            exportStatus = if (result.isSuccess) "تم تصدير التقرير بصيغة CSV المتوافقة مع Excel." else "تعذر التصدير: ${result.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
         }
     }
     var reportPeriod by remember { mutableStateOf("شهري") }
@@ -2710,73 +2680,6 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                 MetricCard("العقود المكتملة", completed.toString(), Modifier.weight(1f))
             }
         }
-        item {
-            OutlinedButton(onClick = {
-                fun csv(value: String) = "\"" + value.replace("\"", "\"\"") + "\""
-                val rows = mutableListOf(if (reportLanguage == "en") "Date,Type,Customer,Product or description,Amount (EGP),Status" else "التاريخ,النوع,العميل,المنتج أو البيان,المبلغ بالجنيه,الحالة")
-                contracts.forEach { c ->
-                    val customer = customers.firstOrNull { it.id == c.customerId }?.fullName.orEmpty()
-                    rows += listOf(date(c.createdAt), "عملية", customer, c.productName, money(c.totalInstallmentPiasters), c.status).joinToString(",") { csv(it) }
-                    vm.purchaseCostPiasters(c)?.let { cost ->
-                        rows += listOf(date(c.createdAt), "تكلفة شراء", customer, c.productName, money(cost), if (c.purchaseCostPaidFromCash) "مدفوعة من الصندوق" else "غير مدفوعة من الصندوق").joinToString(",") { csv(it) }
-                    }
-                }
-                expenses.forEach { e ->
-                    val customer = customers.firstOrNull { it.id == e.customerId }?.fullName.orEmpty()
-                    val product = contracts.firstOrNull { it.id == e.contractId }?.productName.orEmpty()
-                    rows += listOf(date(e.createdAt), "مصروف", customer, e.title + " " + product, money(e.amountPiasters), if (e.paidFromCash) "مدفوع من الصندوق" else "غير مدفوع من الصندوق").joinToString(",") { csv(it) }
-                }
-                cashEntries.forEach { e ->
-                    val customer = customers.firstOrNull { it.id == e.customerId }?.fullName.orEmpty()
-                    val product = contracts.firstOrNull { it.id == e.contractId }?.productName.orEmpty()
-                    rows += listOf(date(e.createdAt), e.direction, customer, e.title + " " + product, money(e.amountPiasters), e.note.orEmpty()).joinToString(",") { csv(it) }
-                }
-                payments.forEach { p ->
-                    val installment = vm.installments.value.firstOrNull { it.id == p.installmentId }
-                    val contract = contracts.firstOrNull { it.id == installment?.contractId }
-                    val customer = customers.firstOrNull { it.id == contract?.customerId }?.fullName.orEmpty()
-                    rows += listOf(date(p.paidAt), "تحصيل", customer, contract?.productName.orEmpty(), money(p.amountPiasters), p.receiptNumber.orEmpty()).joinToString(",") { csv(it) }
-                }
-                pendingCsv = rows.joinToString("\n")
-                exportLauncher.launch("aqsati-financial-report.csv")
-            }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.FileDownload, null); Spacer(Modifier.width(8.dp)); AqsatiText("تصدير تقرير Excel-compatible (CSV)")
-            }
-        }
-        item {
-            OutlinedButton(onClick = {
-                fun amount(value: Long) = String.format(Locale.US, "%.2f", value / 100.0)
-                val rows = mutableListOf(if (reportLanguage == "en") listOf("Date", "Type", "Customer", "Product or description", "Amount (EGP)", "Status") else listOf("التاريخ", "النوع", "العميل", "المنتج أو البيان", "المبلغ بالجنيه", "الحالة"))
-                contracts.forEach { c ->
-                    val customer = customers.firstOrNull { it.id == c.customerId }?.fullName.orEmpty()
-                    rows += listOf(date(c.createdAt), "عملية", customer, c.productName, amount(c.totalInstallmentPiasters), c.status)
-                    vm.purchaseCostPiasters(c)?.let { cost ->
-                        rows += listOf(date(c.createdAt), "تكلفة شراء", customer, c.productName, amount(cost), if (c.purchaseCostPaidFromCash) "مدفوعة من الصندوق" else "غير مدفوعة من الصندوق")
-                    }
-                }
-                expenses.forEach { e ->
-                    val customer = customers.firstOrNull { it.id == e.customerId }?.fullName.orEmpty()
-                    val product = contracts.firstOrNull { it.id == e.contractId }?.productName.orEmpty()
-                    rows += listOf(date(e.createdAt), "مصروف", customer, e.title + " " + product, amount(e.amountPiasters), if (e.paidFromCash) "مدفوع من الصندوق" else "غير مدفوع من الصندوق")
-                }
-                cashEntries.forEach { e ->
-                    val customer = customers.firstOrNull { it.id == e.customerId }?.fullName.orEmpty()
-                    val product = contracts.firstOrNull { it.id == e.contractId }?.productName.orEmpty()
-                    rows += listOf(date(e.createdAt), e.direction, customer, e.title + " " + product, amount(e.amountPiasters), e.note.orEmpty())
-                }
-                payments.forEach { p ->
-                    val installment = vm.installments.value.firstOrNull { it.id == p.installmentId }
-                    val contract = contracts.firstOrNull { it.id == installment?.contractId }
-                    val customer = customers.firstOrNull { it.id == contract?.customerId }?.fullName.orEmpty()
-                    rows += listOf(date(p.paidAt), "تحصيل", customer, contract?.productName.orEmpty(), amount(p.amountPiasters), p.receiptNumber.orEmpty())
-                }
-                xlsxRows = rows
-                xlsxLauncher.launch("aqsati-financial-report.xlsx")
-            }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.TableView, null); Spacer(Modifier.width(8.dp)); AqsatiText("تصدير ملف Excel XLSX")
-            }
-        }
-        if (xlsxStatus.isNotBlank()) item { AqsatiText(xlsxStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
         item {
             OutlinedButton(onClick = {
                 reportPdfLanguage = reportLanguage
