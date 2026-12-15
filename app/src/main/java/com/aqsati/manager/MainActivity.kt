@@ -2752,28 +2752,36 @@ private fun ReceiptsPage(
                     val paidCount = rows.count { it.paidPiasters >= it.amountPiasters }
                     rows.forEachIndexed { installmentIndex, installment ->
                         val installmentRemaining = (installment.amountPiasters - installment.paidPiasters).coerceAtLeast(0L)
-                        OutlinedButton(onClick = {
-                            val lines = buildList {
-                                add("بيان قسط — أقساطي")
-                                add("العميل: ${customer?.fullName ?: "غير معروف"}")
-                                add("المنتج: ${contract.productName}")
-                                add("رقم القسط: ${installmentIndex + 1} من ${rows.size}")
-                                add("إجمالي المبلغ المستحق بالتقسيط: ${money(contractTotal)} جنيه")
-                                add("المقدم المدفوع: ${money(contract.downPaymentPiasters)} جنيه")
-                                add("قيمة هذا القسط: ${money(installment.amountPiasters)} جنيه")
-                                add("المدفوع من هذا القسط: ${money(installment.paidPiasters)} جنيه")
-                                add("المتبقي من هذا القسط: ${money(installmentRemaining)} جنيه")
-                                add("إجمالي المدفوع من الأقساط: ${money(contractPaid)} جنيه")
-                                add("إجمالي المتبقي من الأقساط: ${money((contractTotal - contractPaid).coerceAtLeast(0L))} جنيه")
-                                add("الأقساط المدفوعة بالكامل: $paidCount من أصل ${rows.size}")
-                                add("تاريخ الاستحقاق: ${date(installment.dueAt)}")
-                                add("الحالة: ${if (installmentRemaining == 0L) "مدفوع" else if (installment.paidPiasters > 0L) "مدفوع جزئيًا" else "غير مدفوع"}")
-                                add("تاريخ إصدار البيان: ${date(System.currentTimeMillis())}")
+                        val installmentPdfLines = buildList {
+                            add("بيان قسط — أقساطي")
+                            add("العميل: ${customer?.fullName ?: "غير معروف"}")
+                            add("المنتج: ${contract.productName}")
+                            add("رقم القسط: ${installmentIndex + 1} من ${rows.size}")
+                            add("إجمالي المبلغ المستحق بالتقسيط: ${money(contractTotal)} جنيه")
+                            add("المقدم المدفوع: ${money(contract.downPaymentPiasters)} جنيه")
+                            add("قيمة هذا القسط: ${money(installment.amountPiasters)} جنيه")
+                            add("المدفوع من هذا القسط: ${money(installment.paidPiasters)} جنيه")
+                            add("المتبقي من هذا القسط: ${money(installmentRemaining)} جنيه")
+                            add("إجمالي المدفوع من الأقساط: ${money(contractPaid)} جنيه")
+                            add("إجمالي المتبقي من الأقساط: ${money((contractTotal - contractPaid).coerceAtLeast(0L))} جنيه")
+                            add("الأقساط المدفوعة بالكامل: $paidCount من أصل ${rows.size}")
+                            add("تاريخ الاستحقاق: ${date(installment.dueAt)}")
+                            add("الحالة: ${if (installmentRemaining == 0L) "مدفوع" else if (installment.paidPiasters > 0L) "مدفوع جزئيًا" else "غير مدفوع"}")
+                            add("تاريخ إصدار البيان: ${date(System.currentTimeMillis())}")
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                shareAqsatiPdf(context, "aqsati-installment-${contract.id}-${installmentIndex + 1}.pdf", installmentPdfLines)
+                            }, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(5.dp))
+                                AqsatiText("مشاركة القسط ${installmentIndex + 1}")
                             }
-                            shareAqsatiPdf(context, "aqsati-installment-${contract.id}-${installmentIndex + 1}.pdf", lines)
-                        }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(7.dp))
-                            AqsatiText("مشاركة القسط ${installmentIndex + 1} PDF")
+                            OutlinedButton(onClick = {
+                                exportPdf("aqsati-installment-${contract.id}-${installmentIndex + 1}.pdf", installmentPdfLines)
+                            }, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Rounded.SaveAlt, null); Spacer(Modifier.width(5.dp))
+                                AqsatiText("حفظ PDF")
+                            }
                         }
                     }
                     OutlinedButton(onClick = {
