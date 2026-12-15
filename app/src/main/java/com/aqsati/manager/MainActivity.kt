@@ -1942,6 +1942,14 @@ private fun ExpensesPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, on
     var selectingExpenses by remember { mutableStateOf(false) }
     var selectedExpenseIds by remember { mutableStateOf(setOf<Long>()) }
     var confirmBulkExpenseDelete by remember { mutableStateOf(false) }
+    var selectingProducts by remember { mutableStateOf(false) }
+    var selectedProductIds by remember { mutableStateOf(setOf<Long>()) }
+    var confirmBulkProductDelete by remember { mutableStateOf(false) }
+    var deletingProduct by remember { mutableStateOf<ContractEntity?>(null) }
+    var selectingCustomers by remember { mutableStateOf(false) }
+    var selectedCustomerIds by remember { mutableStateOf(setOf<Long>()) }
+    var confirmBulkCustomerDelete by remember { mutableStateOf(false) }
+    var deletingCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
     val allContracts = contracts.sortedWith(
         compareBy<ContractEntity> { customers.firstOrNull { customer -> customer.id == it.customerId }?.fullName.orEmpty().lowercase(Locale.ROOT) }
             .thenByDescending { it.createdAt }
@@ -1978,15 +1986,29 @@ private fun ExpensesPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, on
                 }
             }
         }
-        item { AqsatiText("مصروفات المنتجات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AqsatiText("مصروفات المنتجات", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { selectingProducts = !selectingProducts; selectedProductIds = emptySet() }) { AqsatiText(if (selectingProducts) "إلغاء التحديد" else "تحديد المنتجات") }
+            }
+            if (selectingProducts) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { val ids = allContracts.map { it.id }.toSet(); selectedProductIds = if (selectedProductIds.containsAll(ids)) emptySet() else ids }, modifier = Modifier.weight(1f)) { AqsatiText("تحديد الكل") }
+                Button(onClick = { confirmBulkProductDelete = true }, enabled = selectedProductIds.isNotEmpty(), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("حذف المحدد (${selectedProductIds.size})") }
+            }
+        }
         items(allContracts, key = { "expense-product-" + it.id }) { c ->
             val cost = vm.purchaseCostPiasters(c) ?: 0L
             val extras = extraExpenses.filter { it.contractId == c.id }
-            Surface(Modifier.fillMaxWidth().clickable { onOpenContract(c) }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f), tonalElevation = 2.dp) {
+            Surface(Modifier.fillMaxWidth().clickable(enabled = !selectingProducts) { onOpenContract(c) }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f), tonalElevation = 2.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (selectingProducts) Checkbox(checked = c.id in selectedProductIds, onCheckedChange = { checked -> selectedProductIds = if (checked) selectedProductIds + c.id else selectedProductIds - c.id })
                         AqsatiText(c.productName, Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                        Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.primary)
+                        if (!selectingProducts) {
+                            IconButton(onClick = { onOpenContract(c) }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل المنتج") }
+                            IconButton(onClick = { deletingProduct = c }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف المنتج", tint = MaterialTheme.colorScheme.error) }
+                            Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.primary)
+                        }
                     }
                     if (c.status == "CANCELLED") AqsatiText("عملية ملغاة — التكلفة تظل ضمن المصروفات التاريخية", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                     AqsatiText(customers.firstOrNull { it.id == c.customerId }?.fullName ?: "عميل غير معروف",
@@ -1999,17 +2021,31 @@ private fun ExpensesPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, on
                 }
             }
         }
-        item { AqsatiText("مصروفات العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AqsatiText("مصروفات العملاء", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { selectingCustomers = !selectingCustomers; selectedCustomerIds = emptySet() }) { AqsatiText(if (selectingCustomers) "إلغاء التحديد" else "تحديد العملاء") }
+            }
+            if (selectingCustomers) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { val ids = customers.map { it.id }.toSet(); selectedCustomerIds = if (selectedCustomerIds.containsAll(ids)) emptySet() else ids }, modifier = Modifier.weight(1f)) { AqsatiText("تحديد الكل") }
+                Button(onClick = { confirmBulkCustomerDelete = true }, enabled = selectedCustomerIds.isNotEmpty(), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("حذف المحدد (${selectedCustomerIds.size})") }
+            }
+        }
         items(customers, key = { "expense-customer-" + it.id }) { customer ->
             val rows = allContracts.filter { it.customerId == customer.id }
             val ids = rows.map { it.id }.toSet()
             val extras = extraExpenses.filter { it.customerId == customer.id || it.contractId in ids }
             val total = rows.sumOf { vm.purchaseCostPiasters(it) ?: 0L } + extras.sumOf { it.amountPiasters }
-            Surface(Modifier.fillMaxWidth().clickable { onOpenCustomer(customer.id) }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f), tonalElevation = 2.dp) {
+            Surface(Modifier.fillMaxWidth().clickable(enabled = !selectingCustomers) { onOpenCustomer(customer.id) }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f), tonalElevation = 2.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (selectingCustomers) Checkbox(checked = customer.id in selectedCustomerIds, onCheckedChange = { checked -> selectedCustomerIds = if (checked) selectedCustomerIds + customer.id else selectedCustomerIds - customer.id })
                         AqsatiText(customer.fullName, Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                        Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.secondary)
+                        if (!selectingCustomers) {
+                            IconButton(onClick = { onOpenCustomer(customer.id) }) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل العميل") }
+                            IconButton(onClick = { deletingCustomer = customer }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف العميل", tint = MaterialTheme.colorScheme.error) }
+                            Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.secondary)
+                        }
                     }
                     AqsatiText(rows.size.toString() + " منتج • " + extras.size + " مصروف إضافي", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     AqsatiText(money(total), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
@@ -2095,6 +2131,34 @@ private fun ExpensesPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, on
                 deletingExpense = null
             }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("حذف") } },
             dismissButton = { TextButton(onClick = { deletingExpense = null }) { AqsatiText("إلغاء") } })
+    }
+    if (confirmBulkProductDelete) {
+        val selected = allContracts.filter { it.id in selectedProductIds }
+        AlertDialog(onDismissRequest = { confirmBulkProductDelete = false }, title = { AqsatiText("حذف المنتجات المحددة") },
+            text = { AqsatiText("سيتم حذف ${selected.size} منتج مع جداول الأقساط والدفعات والحركات المرتبطة بها. إجمالي تكلفة الشراء المحددة: ${money(selected.sumOf { vm.purchaseCostPiasters(it) ?: 0L })}.") },
+            confirmButton = { Button(onClick = { vm.deleteContracts(selectedProductIds) { result -> expenseMessage = result.fold({ "تم حذف $it منتج." }, { "تعذر الحذف: ${it.message}" }) }; confirmBulkProductDelete = false; selectingProducts = false; selectedProductIds = emptySet() }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("تأكيد الحذف") } },
+            dismissButton = { TextButton(onClick = { confirmBulkProductDelete = false }) { AqsatiText("إلغاء") } })
+    }
+    if (confirmBulkCustomerDelete) {
+        val selected = customers.filter { it.id in selectedCustomerIds }
+        val linkedCount = allContracts.count { it.customerId in selectedCustomerIds }
+        AlertDialog(onDismissRequest = { confirmBulkCustomerDelete = false }, title = { AqsatiText("حذف العملاء المحددين") },
+            text = { AqsatiText("سيتم حذف ${selected.size} عميل و${linkedCount} منتج/عملية مع الأقساط والدفعات والسجلات المرتبطة بها.") },
+            confirmButton = { Button(onClick = { vm.deleteCustomers(selectedCustomerIds) { result -> expenseMessage = result.fold({ "تم حذف $it عميل." }, { "تعذر الحذف: ${it.message}" }) }; confirmBulkCustomerDelete = false; selectingCustomers = false; selectedCustomerIds = emptySet() }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("تأكيد الحذف") } },
+            dismissButton = { TextButton(onClick = { confirmBulkCustomerDelete = false }) { AqsatiText("إلغاء") } })
+    }
+    deletingProduct?.let { product ->
+        AlertDialog(onDismissRequest = { deletingProduct = null }, title = { AqsatiText("حذف المنتج") },
+            text = { AqsatiText("سيتم حذف ${product.productName} مع جدول الأقساط والدفعات والحركات المرتبطة. هل تريد المتابعة؟") },
+            confirmButton = { Button(onClick = { vm.deleteContract(product.id) { result -> expenseMessage = if (result.getOrDefault(false)) "تم حذف المنتج وسجلاته المرتبطة." else "تعذر حذف المنتج." }; deletingProduct = null }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("حذف") } },
+            dismissButton = { TextButton(onClick = { deletingProduct = null }) { AqsatiText("إلغاء") } })
+    }
+    deletingCustomer?.let { customer ->
+        val productCount = allContracts.count { it.customerId == customer.id }
+        AlertDialog(onDismissRequest = { deletingCustomer = null }, title = { AqsatiText("حذف العميل") },
+            text = { AqsatiText("سيتم حذف العميل ${customer.fullName} وكل المنتجات (${productCount}) والأقساط والدفعات والسجلات المرتبطة به. هل تريد المتابعة؟") },
+            confirmButton = { Button(onClick = { vm.deleteCustomer(customer.id) { result -> expenseMessage = if (result.getOrDefault(false)) "تم حذف العميل وسجلاته المرتبطة." else "تعذر حذف العميل." }; deletingCustomer = null }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { AqsatiText("حذف") } },
+            dismissButton = { TextButton(onClick = { deletingCustomer = null }) { AqsatiText("إلغاء") } })
     }
     if (expenseMessage.isNotBlank()) AlertDialog(onDismissRequest = { expenseMessage = "" }, title = { AqsatiText("المصروفات") },
         text = { AqsatiText(expenseMessage) }, confirmButton = { TextButton(onClick = { expenseMessage = "" }) { AqsatiText("حسنًا") } })
