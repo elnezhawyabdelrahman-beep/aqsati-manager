@@ -43,6 +43,20 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
             val graceDays = prefs.getInt("commercial_grace_days", 2).coerceIn(0, 7)
             val graceMillis = TimeUnit.DAYS.toMillis(graceDays.toLong())
             val dao = database.aqsatiDao()
+            // Remove any still-visible reminder as soon as a commercial installment is fully paid.
+            dao.backupInstallments().filter { it.paidPiasters >= it.amountPiasters }.forEach { paidRow ->
+                val baseId = paidRow.id * 3L
+                NotificationManagerCompat.from(context).cancel((baseId + 0L).toInt())
+                NotificationManagerCompat.from(context).cancel((baseId + 1L).toInt())
+                NotificationManagerCompat.from(context).cancel((baseId + 2L).toInt())
+                listOf("commercial_before_${paidRow.id}", "commercial_due_${paidRow.id}", "commercial_overdue_${paidRow.id}")
+                    .forEach { NotificationInbox.delete(context, "general", it) }
+                prefs.edit()
+                    .remove("commercial_before_notified_${paidRow.id}")
+                    .remove("commercial_due_notified_${paidRow.id}")
+                    .remove("commercial_overdue_notified_${paidRow.id}")
+                    .apply()
+            }
             val today = Calendar.getInstance().apply {
                 timeInMillis = now
                 set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
