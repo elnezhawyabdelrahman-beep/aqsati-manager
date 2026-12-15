@@ -645,8 +645,8 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
             title = { AqsatiText("مراجعة حذف الأقساط المحددة") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 AqsatiText("عدد الأقساط: ${selectedRows.size}")
-                AqsatiText("إجمالي قيم الأقساط: ${moneyText(selectedRows.sumOf { it.amountPiasters })}")
-                AqsatiText("المبالغ المحصلة التي ستُحذف سجلاتها: ${moneyText(selectedPaymentRows.sumOf { it.amountPiasters })}")
+                AqsatiText("إجمالي قيم الأقساط: ${pdfMoneyText(selectedRows.sumOf { it.amountPiasters })}")
+                AqsatiText("المبالغ المحصلة التي ستُحذف سجلاتها: ${pdfMoneyText(selectedPaymentRows.sumOf { it.amountPiasters })}")
                 AqsatiText("سيتم تعديل إجمالي العملية وعدد أقساطها وإعادة حساب حالتها تلقائيًا.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             } },
             confirmButton = { Button(onClick = {
@@ -661,7 +661,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
             title = { AqsatiText("مراجعة حذف الدفعات المحددة") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 AqsatiText("عدد الدفعات: ${selectedRows.size}")
-                AqsatiText("إجمالي المبلغ المحصل: ${moneyText(selectedRows.sumOf { it.amountPiasters })}")
+                AqsatiText("إجمالي المبلغ المحصل: ${pdfMoneyText(selectedRows.sumOf { it.amountPiasters })}")
                 AqsatiText("سيتم إعادة حساب الأقساط وحالة كل عملية بعد الحذف.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             } },
             confirmButton = { Button(onClick = {
@@ -683,7 +683,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                 AqsatiText("عدد العمليات: ${targets.size}")
                 AqsatiText("الأقساط: ${rows.size} • الدفعات: ${linkedPayments.size}")
                 AqsatiText("المصروفات المرتبطة: ${linkedExpenses.size} • حركات الصندوق: ${linkedCash.size}")
-                AqsatiText("المبالغ المسددة في الدفعات: ${moneyText(linkedPayments.sumOf { it.amountPiasters })}")
+                AqsatiText("المبالغ المسددة في الدفعات: ${pdfMoneyText(linkedPayments.sumOf { it.amountPiasters })}")
                 AqsatiText("سيتم حذف العمليات والسجلات المرتبطة بها نهائيًا. لن تتأثر أقساطي الشخصية.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             } },
             confirmButton = { Button(onClick = {
@@ -727,9 +727,9 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
         AlertDialog(onDismissRequest = { deletingContract = null }, title = { AqsatiText("مراجعة حذف العملية") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 AqsatiText("العملية: «${contract.productName}»")
-                AqsatiText("إجمالي الأقساط: ${moneyText(contract.totalInstallmentPiasters)}")
-                AqsatiText("المقدم والتحصيلات المسجلة: ${moneyText(collectedForDelete)}")
-                AqsatiText("المتبقي على العميل: ${moneyText(outstandingForDelete)}")
+                AqsatiText("إجمالي الأقساط: ${pdfMoneyText(contract.totalInstallmentPiasters)}")
+                AqsatiText("المقدم والتحصيلات المسجلة: ${pdfMoneyText(collectedForDelete)}")
+                AqsatiText("المتبقي على العميل: ${pdfMoneyText(outstandingForDelete)}")
                 HorizontalDivider()
                 AqsatiText("سيتم حذف ${linkedInstallments.size} قسط، و${linkedPayments.size} دفعة، و${linkedExpenses.size} مصروف مرتبط، و${linkedCash.size} حركة نقدية مرتبطة.")
                 AqsatiText("الحذف نهائي لهذه السجلات المرتبطة؛ راجع الأرقام قبل التأكيد.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -755,9 +755,9 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
         val linkedRows = payments.filter { it.installmentId == row.id }
         AlertDialog(onDismissRequest = { deletingInstallment = null }, title = { AqsatiText("مراجعة حذف القسط") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                AqsatiText("قيمة القسط: ${moneyText(row.amountPiasters)}")
-                AqsatiText("المحصل المسجل: ${moneyText(row.paidPiasters)}")
-                AqsatiText("المتبقي: ${moneyText((row.amountPiasters - row.paidPiasters).coerceAtLeast(0L))}")
+                AqsatiText("قيمة القسط: ${pdfMoneyText(row.amountPiasters)}")
+                AqsatiText("المحصل المسجل: ${pdfMoneyText(row.paidPiasters)}")
+                AqsatiText("المتبقي: ${pdfMoneyText((row.amountPiasters - row.paidPiasters).coerceAtLeast(0L))}")
                 AqsatiText("عدد الدفعات المرتبطة التي ستُحذف: ${linkedRows.size}")
                 AqsatiText("سيتم تقليل إجمالي العملية بقيمة القسط وإعادة حساب حالتها.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             } },
@@ -781,11 +781,11 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
         val parentInstallment = vm.installments.value.firstOrNull { it.id == payment.installmentId }
         AlertDialog(onDismissRequest = { deletingPayment = null }, title = { AqsatiText("مراجعة حذف الدفعة") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                AqsatiText("مبلغ الدفعة: ${moneyText(payment.amountPiasters)}")
+                AqsatiText("مبلغ الدفعة: ${pdfMoneyText(payment.amountPiasters)}")
                 AqsatiText("تاريخها: ${SimpleDateFormat("yyyy/MM/dd - hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}")
                 if (parentInstallment != null) {
-                    AqsatiText("القسط المرتبط: ${moneyText(parentInstallment.amountPiasters)}")
-                    AqsatiText("المدفوع حاليًا من القسط: ${moneyText(parentInstallment.paidPiasters)}")
+                    AqsatiText("القسط المرتبط: ${pdfMoneyText(parentInstallment.amountPiasters)}")
+                    AqsatiText("المدفوع حاليًا من القسط: ${pdfMoneyText(parentInstallment.paidPiasters)}")
                 }
                 AqsatiText("سيتم حذف الدفعة وإعادة حساب المدفوع والمتبقي وحالة القسط.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             } },
