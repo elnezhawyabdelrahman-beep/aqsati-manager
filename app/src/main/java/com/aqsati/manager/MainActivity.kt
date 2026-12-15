@@ -171,7 +171,7 @@ private fun AppLockGate(vault: OwnerVault, content: @Composable () -> Unit) {
             Spacer(Modifier.height(18.dp))
             AqsatiText(if (setupRequired) "إنشاء رمز حماية أقساطي" else "التطبيق محمي", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             AqsatiText(
-                if (setupRequired) "أنشئ رمزاً من 6 أرقام أو أكثر. سيُطلب عند فتح التطبيق والعودة إليه بعد مغادرته."
+                if (setupRequired) "أنشئ رمزاً من 4 أرقام أو أكثر. سيُطلب عند فتح التطبيق والعودة إليه بعد مغادرته."
                 else "أدخل رمز الحماية لفتح بيانات التطبيق.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium
@@ -200,7 +200,7 @@ private fun AppLockGate(vault: OwnerVault, content: @Composable () -> Unit) {
             Button(
                 onClick = {
                     if (setupRequired) {
-                        if (pin.length < 6) error = "الرمز يجب ألا يقل عن 6 أرقام."
+                        if (pin.length < 4) error = "الرمز يجب ألا يقل عن 4 أرقام."
                         else if (pin != confirmPin) error = "الرمزان غير متطابقين."
                         else {
                             vault.setPassword(pin.toCharArray())
@@ -3395,7 +3395,7 @@ private fun SettingsPage(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(currentPin, { currentPin = it.filter(Char::isDigit).take(12) }, label = { AqsatiText(label("الرمز الحالي", "Current PIN")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                OutlinedTextField(newPin, { newPin = it.filter(Char::isDigit).take(12) }, label = { AqsatiText(label("الرمز الجديد (6 أرقام على الأقل)", "New PIN (at least 6 digits)")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(newPin, { newPin = it.filter(Char::isDigit).take(12) }, label = { AqsatiText(label("الرمز الجديد (4 أرقام على الأقل)", "New PIN (at least 4 digits)")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                 OutlinedTextField(confirmNewPin, { confirmNewPin = it.filter(Char::isDigit).take(12) }, label = { AqsatiText(label("تأكيد الرمز الجديد", "Confirm new PIN")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                 if (pinChangeStatus.isNotBlank()) AqsatiText(pinChangeStatus, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
@@ -3411,7 +3411,7 @@ private fun SettingsPage(
                         status = label("تم تغيير رمز الحماية بنجاح.", "App PIN changed successfully.")
                     } else pinChangeStatus = result.exceptionOrNull()?.message ?: label("تعذر تغيير الرمز.", "Could not change PIN.")
                 }
-            }, enabled = currentPin.isNotBlank() && newPin.length >= 6 && confirmNewPin.isNotBlank()) { AqsatiText(label("حفظ الرمز الجديد", "Save new PIN")) }
+            }, enabled = currentPin.isNotBlank() && newPin.length >= 4 && confirmNewPin.isNotBlank()) { AqsatiText(label("حفظ الرمز الجديد", "Save new PIN")) }
         },
         dismissButton = { TextButton(onClick = { showPinChange = false }) { AqsatiText(label("إلغاء", "Cancel")) } }
     )
