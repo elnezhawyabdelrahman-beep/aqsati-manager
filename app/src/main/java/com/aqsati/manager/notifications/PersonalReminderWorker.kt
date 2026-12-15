@@ -73,7 +73,7 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
                 else -> "موعد القسط بعد ${purchase.reminderDaysBefore} أيام"
             }
             val body = if (late) {
-                "البائع: $who • المنتج: ${purchase.productName} • القسط $index من ${all.size} • المطلوب: $amount جنيه • الاستحقاق: $dueDate"
+                "البائع: $who • المنتج: ${purchase.productName} • القسط $index من ${all.size} • قيمة القسط: ${String.format(Locale("ar", "EG"), "%.2f", row.amountPiasters / 100.0)} جنيه • المدفوع: ${String.format(Locale("ar", "EG"), "%.2f", row.paidPiasters / 100.0)} • المتبقي: $amount جنيه • الحالة: متأخر • الاستحقاق: $dueDate"
             } else {
                 "$dueReminderText $index من منتج ${purchase.productName} لدى $who • المطلوب: $amount جنيه • الموعد: $dueDate"
             }
