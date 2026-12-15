@@ -312,8 +312,8 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     PersonalReminderScheduler.schedule(context,updated.id,row.id,row.dueAt,updated.reminderDaysBefore,updated.reminderHour,updated.reminderMinute)
    }
   }.onSuccess{
-   onUndoSnapshot("تعديل اتفاق شراء",undoBefore)
    onActivityLog("personal","تعديل اتفاق شراء • ${target.productName} • تم تحديث بيانات المنتج وجدول أقساطه الشخصي.")
+   onUndoSnapshot("تعديل اتفاق شراء",undoBefore)
    msg="تم تعديل اتفاق الشراء وإعادة توزيع الأقساط مع الحفاظ على الدفعات السابقة."
   }.onFailure{msg="تعذر تعديل اتفاق الشراء: ${it.message}"}}
   editingPurchaseDetails=null

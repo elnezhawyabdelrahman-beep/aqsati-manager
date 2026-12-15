@@ -569,7 +569,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
 
 @Composable
 private fun ActivityLogPage(events: List<com.aqsati.manager.data.ActivityLogEntity>, onUndo: () -> Unit = {}) {
-    val latestUndoId = events.maxByOrNull { it.id }?.takeIf { it.category == "undo_snapshot" }?.id
+    val latestUndoId = events.maxByOrNull { it.id }?.takeIf { it.category == "undo_snapshot" || it.category == "undo_snapshot_personal" }?.id
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         AqsatiText("سجل نشاط التطبيق", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         AqsatiText("كل الإضافات والتعديلات والتحصيلات والحركات المسجلة تظهر هنا مرتبة من الأحدث.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
