@@ -464,7 +464,11 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
         }
     }
 
-    suspend fun exportBackupJson(): String = BackupManager(dao).exportJson()
+    suspend fun exportBackupJson(): String {
+        val json = BackupManager(dao).exportJson()
+        logActivity("backup", "إنشاء نسخة احتياطية يدوية", "تم إنشاء نسخة احتياطية يدوية للنشاط التجاري.")
+        return json
+    }
 
     suspend fun restoreBackupJson(json: String) {
         BackupManager(dao).restoreJson(json)
