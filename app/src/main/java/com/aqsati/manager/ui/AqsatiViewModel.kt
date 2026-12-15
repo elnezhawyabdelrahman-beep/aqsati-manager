@@ -481,7 +481,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
     }
 
     suspend fun changeAppPin(currentPin: String, newPin: String): Result<Unit> = runCatching {
-        require(newPin.length >= 4 && newPin.all(Char::isDigit)) { "رمز الحماية يجب أن يتكون من 4 أرقام على الأقل." }
+        require(newPin.length >= 4) { "وسيلة الحماية يجب ألا تقل عن 4 خانات." }
         check(ownerVault.verifyPassword(currentPin.toCharArray())) { "رمز الحماية الحالي غير صحيح." }
         ownerVault.setPassword(newPin.toCharArray())
         logActivity("settings", "تغيير رمز الحماية", "تم تغيير رمز حماية التطبيق.")
