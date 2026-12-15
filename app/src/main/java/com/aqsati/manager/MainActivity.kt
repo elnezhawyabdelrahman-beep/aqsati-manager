@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -1505,7 +1506,7 @@ private fun CollectionCenterPage(vm: AqsatiViewModel, gracePeriodDays: Int) {
             }
         }
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("الكل", "المتأخرة", "مستحقة اليوم", "القادمة").forEach { option ->
                     FilterChip(selected = filter == option, onClick = { filter = option }, label = { AqsatiText(option, maxLines = 1) })
                 }
