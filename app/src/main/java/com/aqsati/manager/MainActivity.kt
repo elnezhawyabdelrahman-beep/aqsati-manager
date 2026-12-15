@@ -456,7 +456,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                 Box(Modifier.fillMaxSize().padding(innerPadding)) {
                 when (page) {
                     Page.HOME -> HomeDashboardPage(
-                        customerCount = customers.size, activeContracts = active, completedContracts = completed,
+                        customerCount = customers.size, productCount = contracts.size, activeContracts = active, completedContracts = completed,
                         collected = collected, balances = balances, cashBalance = cashBalance,
                         salesTotal = sales, expensesTotal = expenses, expectedProfit = expectedProfit,
                         realizedProfit = realizedProfit, dueTodayCount = dueTodayCount,
@@ -746,7 +746,7 @@ private fun CommercialNotificationsPage(notifications:List<InboxNotification>,on
 
 @Composable
 private fun HomeDashboardPage(
-    customerCount: Int, activeContracts: Int, completedContracts: Int,
+    customerCount: Int, productCount: Int, activeContracts: Int, completedContracts: Int,
     collected: Long, balances: Long, cashBalance: Long,
     salesTotal: Long, expensesTotal: Long, expectedProfit: Long, realizedProfit: Long, dueTodayCount: Int,
     upcomingDueLabels: List<String>, recentActivityLabels: List<String>,
@@ -789,6 +789,19 @@ private fun HomeDashboardPage(
             }
         }
         item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AqsatiText("أهم الأرقام", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DashboardMetric("العملاء", customerCount.toString(), Icons.Rounded.PeopleAlt, Modifier.weight(1f))
+                    DashboardMetric("المنتجات", productCount.toString(), Icons.Rounded.Inventory2, Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DashboardMetric("عمليات نشطة", activeContracts.toString(), Icons.Rounded.Description, Modifier.weight(1f))
+                    DashboardMetric("مستحق اليوم", dueTodayCount.toString(), Icons.Rounded.Today, Modifier.weight(1f))
+                }
+            }
+        }
+        item {
             Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AqsatiText("إجراءات سريعة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -815,12 +828,7 @@ private fun HomeDashboardPage(
             }
         }
         item {
-            AqsatiText("نظرة عامة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DashboardMetric("العملاء", customerCount.toString(), Icons.Rounded.PeopleAlt, Modifier.weight(1f))
-                DashboardMetric("العمليات النشطة", activeContracts.toString(), Icons.Rounded.Description, Modifier.weight(1f))
-            }
+            AqsatiText("المؤشرات المالية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DashboardMetric("عمليات مكتملة", completedContracts.toString(), Icons.Rounded.TaskAlt, Modifier.weight(1f))
@@ -838,8 +846,6 @@ private fun HomeDashboardPage(
                 DashboardMetric("الربح المتوقع", money(expectedProfit), Icons.Rounded.ShowChart, Modifier.weight(1f))
                 DashboardMetric("الربح المحقق", money(realizedProfit), Icons.Rounded.Payments, Modifier.weight(1f))
             }
-            Spacer(Modifier.height(10.dp))
-            DashboardMetric("أقساط مستحقة اليوم", dueTodayCount.toString(), Icons.Rounded.Today, Modifier.fillMaxWidth())
         }
         item {
             AqsatiText("أقرب الاستحقاقات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
