@@ -7,6 +7,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.app.NotificationChannel
+import android.app.PendingIntent
 import android.app.NotificationManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -197,6 +198,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     var selectedSearchPaymentId by remember { mutableStateOf<Long?>(null) }
     var language by remember { mutableStateOf(settingsPrefs.getString("language", "ar") ?: "ar") }
     var notificationsEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("installment_reminders", true)) }
+    var gracePeriodDays by remember { mutableIntStateOf(settingsPrefs.getInt("commercial_grace_days", 2).coerceIn(0, 7)) }
     val notificationCategories = listOf("customers", "contracts", "payments", "installments", "expenses", "cash", "personal")
     val notificationCategoryPrefs = remember { mutableStateMapOf<String, Boolean>().apply { notificationCategories.forEach { put(it, settingsPrefs.getBoolean("notify_$it", true)) } } }
     val activityLogs by vm.activityLogs.collectAsState()
@@ -229,25 +231,33 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     val todayStart = remember { Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
     val tomorrowStart = remember(todayStart) { Calendar.getInstance().apply { timeInMillis = todayStart; add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis }
     val dueTodayCount = installments.count { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt >= todayStart && it.dueAt < tomorrowStart }
-    val commercialActionableIds = installments.filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt < tomorrowStart }.map { it.id.toString() }.toSet()
+    val commercialActionableIds = installments.filter { row ->
+        row.status != "CANCELLED" && row.paidPiasters < row.amountPiasters &&
+            (row.dueAt in dashboardNow..(dashboardNow + java.util.concurrent.TimeUnit.DAYS.toMillis(1)) ||
+                row.dueAt + graceMillis < dashboardNow)
+    }.map { it.id.toString() }.toSet()
     val commercialUnreadCount = commercialActionableIds.count { it !in seenCommercialIds }
     val isCompact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
     val dashboardNow = System.currentTimeMillis()
-    val regularCustomerIds = remember(customers, contracts, installments, payments) {
+    val graceMillis = java.util.concurrent.TimeUnit.DAYS.toMillis(gracePeriodDays.toLong())
+    val regularCustomerIds = remember(customers, contracts, installments, payments, gracePeriodDays) {
         customers.filter { customer ->
             val customerContractIds = contracts.filter { it.customerId == customer.id }.map { it.id }.toSet()
             val rows = installments.filter { it.contractId in customerContractIds && it.status != "CANCELLED" }
-            val hasPaidOnTime = rows.any { row ->
-                row.paidPiasters >= row.amountPiasters &&
-                    (payments.filter { it.installmentId == row.id }.maxOfOrNull { it.paidAt } ?: Long.MAX_VALUE) <= row.dueAt
+            val lateOccurrences = rows.count { row ->
+                val lastPaymentAt = payments.filter { it.installmentId == row.id }.maxOfOrNull { it.paidAt }
+                if (row.paidPiasters >= row.amountPiasters) {
+                    lastPaymentAt != null && lastPaymentAt > row.dueAt + graceMillis
+                } else {
+                    dashboardNow > row.dueAt + graceMillis
+                }
             }
-            val hasOverdue = rows.any { it.paidPiasters < it.amountPiasters && it.dueAt < dashboardNow }
-            hasPaidOnTime && !hasOverdue
+            rows.isNotEmpty() && lateOccurrences < 2
         }.map { it.id }.toSet()
     }
-    val overdueCustomerIds = remember(contracts, installments) {
+    val overdueCustomerIds = remember(contracts, installments, gracePeriodDays) {
         val overdueContractIds = installments.filter {
-            it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt < dashboardNow
+            it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt + graceMillis < dashboardNow
         }.map { it.contractId }.toSet()
         contracts.filter { it.id in overdueContractIds }.map { it.customerId }.toSet()
     }
@@ -366,16 +376,24 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                     Page.OVERDUE_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "overdue")
                     Page.CONTRACTS -> ContractsPage(vm)
                     Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm)
-                    Page.NOTIFICATIONS -> CommercialNotificationsPage(installments, contracts, customers)
+                    Page.NOTIFICATIONS -> CommercialNotificationsPage(installments, contracts, customers, gracePeriodDays) { contractId ->
+                        selectedSearchCustomerId = contracts.firstOrNull { it.id == contractId }?.customerId
+                        selectedSearchContractId = contractId
+                        navigate(Page.CUSTOMERS)
+                    }
                     Page.ACTIVITY_LOG -> ActivityLogPage(activityLogs)
                     Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), Modifier.fillMaxSize(), notificationPermissionGranted, ::requestNotificationPermission, onActivityLog = vm::recordExternalActivity)
                     Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance,
                         customers, contracts, installments, payments, expenseItems, cashEntries, vm)
-                    Page.EXPENSES -> ExpensesPage(vm)
+                    Page.EXPENSES -> ExpensesPage(vm,
+                        onOpenCustomer = { customerId -> selectedSearchCustomerId = customerId; selectedSearchContractId = null; navigate(Page.CUSTOMERS) },
+                        onOpenContract = { contract -> selectedSearchCustomerId = contract.customerId; selectedSearchContractId = contract.id; navigate(Page.CUSTOMERS) })
                     Page.REPORTS -> ReportsPage(vm)
-                    Page.PROFITS -> ProfitsPage(vm)
+                    Page.PROFITS -> ProfitsPage(vm,
+                        onOpenCustomer = { customerId -> selectedSearchCustomerId = customerId; selectedSearchContractId = null; navigate(Page.CUSTOMERS) },
+                        onOpenContract = { contract -> selectedSearchCustomerId = contract.customerId; selectedSearchContractId = contract.id; navigate(Page.CUSTOMERS) })
                     Page.RECEIPTS -> ReceiptsPage(contracts, customers, installments, payments)
-                    Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, darkMode, accentColor, notificationPermissionGranted, notificationPermissionStatus, notificationCategoryPrefs, onNotificationCategory = { key, enabled -> notificationCategoryPrefs[key] = enabled; settingsPrefs.edit().putBoolean("notify_$key", enabled).apply() }, onRequestNotificationPermission = ::requestNotificationPermission, onAccentColor, onLanguage = { language = it; settingsPrefs.edit().putString("language", it).apply() }, onNotifications = { enabled -> notificationsEnabled = enabled; settingsPrefs.edit().putBoolean("installment_reminders", enabled).apply(); ReminderScheduler.schedule(context.applicationContext, enabled) }, onDarkMode = onDarkMode)
+                    Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, darkMode, accentColor, notificationPermissionGranted, notificationPermissionStatus, notificationCategoryPrefs, gracePeriodDays, onGracePeriodDays = { days -> gracePeriodDays = days.coerceIn(0, 7); settingsPrefs.edit().putInt("commercial_grace_days", gracePeriodDays).apply() }, onNotificationCategory = { key, enabled -> notificationCategoryPrefs[key] = enabled; settingsPrefs.edit().putBoolean("notify_$key", enabled).apply() }, onRequestNotificationPermission = ::requestNotificationPermission, onAccentColor, onLanguage = { language = it; settingsPrefs.edit().putString("language", it).apply() }, onNotifications = { enabled -> notificationsEnabled = enabled; settingsPrefs.edit().putBoolean("installment_reminders", enabled).apply(); ReminderScheduler.schedule(context.applicationContext, enabled) }, onDarkMode = onDarkMode)
                     else -> EmptySectionPage(title = page.title, modifier = Modifier.fillMaxSize())
                 }
                 }
@@ -574,9 +592,11 @@ private fun postAqsatiActivityNotification(context: android.content.Context, tit
 
 @Composable
 private fun CommercialNotificationsPage(
-    installments: List<InstallmentEntity>, contracts: List<ContractEntity>, customers: List<CustomerEntity>
+    installments: List<InstallmentEntity>, contracts: List<ContractEntity>, customers: List<CustomerEntity>,
+    gracePeriodDays: Int, onOpenContract: (Long) -> Unit
 ) {
     val now = System.currentTimeMillis()
+    val graceMillis = java.util.concurrent.TimeUnit.DAYS.toMillis(gracePeriodDays.toLong())
     val rows = installments.filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters }
         .sortedBy { it.dueAt }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
@@ -588,8 +608,9 @@ private fun CommercialNotificationsPage(
         rows.forEach { row ->
             val contract = contracts.firstOrNull { it.id == row.contractId }
             val customer = customers.firstOrNull { it.id == contract?.customerId }
-            val late = row.dueAt < now
-            Card(colors = CardDefaults.cardColors(containerColor = if (late) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface),
+            val late = row.dueAt + graceMillis < now
+            Card(modifier = Modifier.fillMaxWidth().clickable { contract?.let { onOpenContract(it.id) } },
+                colors = CardDefaults.cardColors(containerColor = if (late) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1911,7 +1932,7 @@ private fun CashEntryEditDialog(initial: CashEntryEntity, customers: List<Custom
 }
 
 @Composable
-private fun ExpensesPage(vm: AqsatiViewModel) {
+private fun ExpensesPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, onOpenContract: (ContractEntity) -> Unit) {
     val customers by vm.customers.collectAsState()
     val contracts by vm.contracts.collectAsState()
     val extraExpenses by vm.expenses.collectAsState()
@@ -1962,9 +1983,12 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
         items(allContracts, key = { "expense-product-" + it.id }) { c ->
             val cost = vm.purchaseCostPiasters(c) ?: 0L
             val extras = extraExpenses.filter { it.contractId == c.id }
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(Modifier.fillMaxWidth().clickable { onOpenContract(c) }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f), tonalElevation = 2.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    AqsatiText(c.productName, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AqsatiText(c.productName, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.primary)
+                    }
                     if (c.status == "CANCELLED") AqsatiText("عملية ملغاة — التكلفة تظل ضمن المصروفات التاريخية", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                     AqsatiText(customers.firstOrNull { it.id == c.customerId }?.fullName ?: "عميل غير معروف",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1982,9 +2006,12 @@ private fun ExpensesPage(vm: AqsatiViewModel) {
             val ids = rows.map { it.id }.toSet()
             val extras = extraExpenses.filter { it.customerId == customer.id || it.contractId in ids }
             val total = rows.sumOf { vm.purchaseCostPiasters(it) ?: 0L } + extras.sumOf { it.amountPiasters }
-            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f), tonalElevation = 1.dp) {
+            Surface(Modifier.fillMaxWidth().clickable { onOpenCustomer(customer.id) }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f), tonalElevation = 2.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AqsatiText(customer.fullName, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AqsatiText(customer.fullName, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.secondary)
+                    }
                     AqsatiText(rows.size.toString() + " منتج • " + extras.size + " مصروف إضافي", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     AqsatiText(money(total), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                 }
@@ -2141,7 +2168,7 @@ private fun AddExpenseDialog(
 }
 
 @Composable
-private fun ProfitsPage(vm: AqsatiViewModel) {
+private fun ProfitsPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, onOpenContract: (ContractEntity) -> Unit) {
     val customers by vm.customers.collectAsState()
     val contracts by vm.contracts.collectAsState()
     val installments by vm.installments.collectAsState()
@@ -2178,9 +2205,12 @@ private fun ProfitsPage(vm: AqsatiViewModel) {
             val purchase = cost(c)
             val collectedValue = collectedFor(c)
             val extras = extraFor(c)
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(Modifier.fillMaxWidth().clickable { onOpenContract(c) }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.30f), tonalElevation = 2.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    AqsatiText(c.productName, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AqsatiText(c.productName, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.primary)
+                    }
                     if (c.status == "CANCELLED") AqsatiText("عملية ملغاة — الأرباح المتوقعة مستبعدة، والتحصيلات السابقة محفوظة في المحقق.",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                     AqsatiText(customers.firstOrNull { it.id == c.customerId }?.fullName ?: "عميل غير معروف",
@@ -2201,9 +2231,12 @@ private fun ProfitsPage(vm: AqsatiViewModel) {
             val customerExtras = expenses.filter { it.customerId == customer.id && it.contractId == null }.sumOf { it.amountPiasters }
             val customerExpected = earningRows.sumOf { it.totalInstallmentPiasters - cost(it) }
             val customerRealized = rows.sumOf { collectedFor(it) - cost(it) - extraFor(it) } - customerExtras
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(Modifier.fillMaxWidth().clickable { onOpenCustomer(customer.id) }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.30f), tonalElevation = 2.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AqsatiText(customer.fullName, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AqsatiText(customer.fullName, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.secondary)
+                    }
                     AqsatiText(rows.size.toString() + " منتج / عملية", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     MoneyLine("الربح المتوقع", customerExpected)
                     MoneyLine("الربح المحقق", customerRealized, true)
@@ -2816,7 +2849,8 @@ private fun createArabicPdf(lines: List<String>, language: String = "ar"): ByteA
 private fun SettingsPage(
     vm: AqsatiViewModel, language: String, notificationsEnabled: Boolean, darkMode: Boolean,
     accentColor: Int, notificationPermissionGranted: Boolean, notificationPermissionStatus: String,
-    notificationCategoryPrefs: Map<String, Boolean>, onNotificationCategory: (String, Boolean) -> Unit,
+    notificationCategoryPrefs: Map<String, Boolean>, gracePeriodDays: Int, onGracePeriodDays: (Int) -> Unit,
+    onNotificationCategory: (String, Boolean) -> Unit,
     onRequestNotificationPermission: () -> Unit, onAccentColor: (Int) -> Unit,
     onLanguage: (String) -> Unit, onNotifications: (Boolean) -> Unit, onDarkMode: (Boolean) -> Unit
 ) {
@@ -2870,6 +2904,7 @@ private fun SettingsPage(
             AqsatiText(when (page) {
                 "language" -> label("لغة التطبيق", "App language")
                 "alerts" -> label("الإشعارات والتنبيهات", "Notifications")
+                "grace" -> label("فترة السماح للأقساط", "Installment grace period")
                 "activity" -> label("سجل النشاط", "Activity history")
                 "appearance" -> label("المظهر والألوان", "Appearance & colors")
                 "backup" -> label("النسخ الاحتياطي والاستعادة", "Backup & restore")
@@ -2883,6 +2918,7 @@ private fun SettingsPage(
             val rows = listOf(
                 Triple("language", label("اللغة", "Language"), label("العربية الفصحى أو اللهجة المصرية أو الإنجليزية", "Standard Arabic, Egyptian Arabic or English")),
                 Triple("alerts", label("الإشعارات والتنبيهات", "Notifications"), label("صلاحية الإشعارات والتحكم في كل نوع", "Permission and per-type controls")),
+                Triple("grace", label("فترة السماح للأقساط", "Installment grace period"), label("تحديد عدد أيام السماح قبل تسجيل التأخير", "Days allowed before marking an installment late")),
                 Triple("activity", label("سجل النشاط", "Activity history"), label("كل الأحداث والتعديلات داخل التطبيق", "All app events and changes")),
                 Triple("appearance", label("المظهر والألوان", "Appearance & colors"), label("الوضع الليلي ولون الواجهة", "Dark mode and app accent color")),
                 Triple("backup", label("النسخ الاحتياطي والاستعادة", "Backup & restore"), label("حفظ بياناتك أو استعادتها", "Save or restore your data")),
@@ -2891,7 +2927,19 @@ private fun SettingsPage(
             rows.forEach { row ->
                 Surface(Modifier.fillMaxWidth().clickable { page = row.first }, shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val iconAndTint = when (row.first) {
+                            "language" -> Icons.Rounded.Language to Color(0xFF2563EB)
+                            "alerts" -> Icons.Rounded.NotificationsActive to Color(0xFF0D9488)
+                            "grace" -> Icons.Rounded.Schedule to Color(0xFFD97706)
+                            "activity" -> Icons.Rounded.History to Color(0xFF7C3AED)
+                            "appearance" -> Icons.Rounded.Palette to Color(0xFFDB2777)
+                            "backup" -> Icons.Rounded.Backup to Color(0xFF0891B2)
+                            else -> Icons.Rounded.Security to Color(0xFF64748B)
+                        }
+                        Surface(shape = CircleShape, color = iconAndTint.second.copy(alpha = 0.13f), modifier = Modifier.size(46.dp)) {
+                            Box(contentAlignment = Alignment.Center) { Icon(iconAndTint.first, null, tint = iconAndTint.second) }
+                        }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             AqsatiText(row.second, fontWeight = FontWeight.Bold)
                             AqsatiText(row.third, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2930,6 +2978,28 @@ private fun SettingsPage(
                         Column(Modifier.weight(1f)) { AqsatiText(label("تذكيرات الأقساط المستحقة والمتأخرة", "Due and overdue installment reminders"), fontWeight = FontWeight.SemiBold); AqsatiText(label("تشغيل أو إيقاف التذكيرات الدورية.", "Enable or disable scheduled reminders."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         Switch(checked = notificationsEnabled, onCheckedChange = onNotifications)
                     }
+                }
+            }
+        } else if (page == "grace") {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(shape = CircleShape, color = Color(0xFFD97706).copy(alpha = 0.13f), modifier = Modifier.size(46.dp)) {
+                            Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Schedule, null, tint = Color(0xFFD97706)) }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            AqsatiText(label("فترة السماح بعد الاستحقاق", "Grace period after due date"), fontWeight = FontWeight.Bold)
+                            AqsatiText(label("لا يُصنّف القسط متأخرًا قبل انتهاء هذه المدة.", "An installment is not late until this period ends."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    AqsatiText(label("المدة الحالية: $gracePeriodDays يوم", "Current period: $gracePeriodDays days"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Slider(value = gracePeriodDays.toFloat(), onValueChange = { onGracePeriodDays(it.toInt()) }, valueRange = 0f..7f, steps = 6)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        AqsatiText(label("بدون سماح", "No grace"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        AqsatiText(label("7 أيام", "7 days"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (gracePeriodDays == 2) AqsatiText(label("يومان — الإعداد الافتراضي", "2 days — default setting"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                 }
             }
         } else if (page == "appearance") {
