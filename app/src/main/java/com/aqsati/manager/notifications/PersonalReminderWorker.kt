@@ -82,6 +82,7 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
             val intent = Intent(ctx, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                 putExtra("open_personal_purchase_id", purchaseId)
+                putExtra("open_personal_installment_id", installmentId)
                 putExtra("inbox_notification_id", inboxId)
                 putExtra("inbox_scope", "personal")
             }
