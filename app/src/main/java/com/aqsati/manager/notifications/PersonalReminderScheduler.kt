@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.core.app.NotificationManagerCompat
 import androidx.work.workDataOf
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -75,6 +76,11 @@ object PersonalReminderScheduler {
         val manager = WorkManager.getInstance(context)
         manager.cancelUniqueWork(dueWorkName(purchaseId, installmentId))
         manager.cancelUniqueWork(overdueWorkName(purchaseId, installmentId))
+        val baseId = purchaseId * 62L + installmentId * 2L
+        NotificationManagerCompat.from(context).cancel(baseId.toInt())
+        NotificationManagerCompat.from(context).cancel((baseId + 1L).toInt())
+        NotificationInbox.delete(context, "personal", "personal_due_$installmentId")
+        NotificationInbox.delete(context, "personal", "personal_overdue_$installmentId")
     }
 
     fun cancelPurchase(context: Context, purchaseId: Long) {
