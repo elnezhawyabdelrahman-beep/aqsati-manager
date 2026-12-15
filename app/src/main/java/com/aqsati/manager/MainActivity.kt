@@ -151,6 +151,7 @@ private fun AppLockGate(vault: OwnerVault, content: @Composable () -> Unit) {
         onDispose { lockPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var unlocked by remember { mutableStateOf(false) }
+    LaunchedEffect(lockEnabled) { if (lockEnabled) unlocked = false }
     var credential by remember { mutableStateOf("") }
     var confirmCredential by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
@@ -3503,7 +3504,7 @@ private fun SettingsPage(
     }
     if (showPinChange) AlertDialog(
         onDismissRequest = { showPinChange = false },
-        title = { AqsatiText(label("تغيير رمز الحماية", "Change app PIN")) },
+        title = { AqsatiText(label("تغيير وسيلة الحماية", "Change security method")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AqsatiText(label("وسيلة الحماية الحالية", "Current security method"), fontWeight = FontWeight.SemiBold)
