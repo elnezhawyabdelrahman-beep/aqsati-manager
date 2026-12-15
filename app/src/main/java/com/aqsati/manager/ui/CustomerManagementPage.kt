@@ -552,6 +552,30 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                     Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(5.dp)); AqsatiText("حفظ PDF")
                                 }
                             }
+                            val productReceiptsPdfLines = buildList {
+                                add("أقساطي — سجل جميع إيصالات المنتج")
+                                add("العميل: ${customer.fullName}")
+                                add("المنتج: ${contract.productName}")
+                                add("إجمالي التحصيلات: ${pdfMoneyText(payments.filter { payment -> schedule.any { it.id == payment.installmentId } }.sumOf { it.amountPiasters })}")
+                                payments.filter { payment -> schedule.any { it.id == payment.installmentId } }
+                                    .sortedBy { it.paidAt }.forEachIndexed { receiptIndex, payment ->
+                                        val linked = schedule.firstOrNull { it.id == payment.installmentId }
+                                        val installmentNumber = schedule.indexOfFirst { it.id == payment.installmentId } + 1
+                                        add("")
+                                        add("الإيصال ${receiptIndex + 1}: ${payment.receiptNumber ?: "PAY-${payment.id}"}")
+                                        add("القسط المرتبط: ${installmentNumber.coerceAtLeast(1)}")
+                                        add("المبلغ المحصل: ${pdfMoneyText(payment.amountPiasters)}")
+                                        add("تاريخ التحصيل: ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}")
+                                        if (linked != null) add("المتبقي من القسط بعد التحصيل المسجل: ${pdfMoneyText((linked.amountPiasters - linked.paidPiasters).coerceAtLeast(0L))}")
+                                    }
+                                if (payments.none { payment -> schedule.any { it.id == payment.installmentId } }) add("لا توجد إيصالات تحصيل مسجلة لهذا المنتج.")
+                            }
+                            OutlinedButton(
+                                onClick = { shareAqsatiPdf(context, "aqsati-product-receipts-${contract.id}.pdf", productReceiptsPdfLines) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Rounded.ReceiptLong, null); Spacer(Modifier.width(6.dp)); AqsatiText("مشاركة كل إيصالات المنتج")
+                            }
                             Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), shape = MaterialTheme.shapes.medium) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     AqsatiText("تفاصيل الاتفاق", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
