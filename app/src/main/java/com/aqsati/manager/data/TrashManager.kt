@@ -21,8 +21,17 @@ object TrashManager {
   val nc=now.getJSONArray("customers");val nk=now.getJSONArray("contracts");val ni=now.getJSONArray("installments");val np=now.getJSONArray("payments")
   fun addAncestors(contractId:Long){
    val c=ok.one{it.getLong("id")==contractId}!!
+   val contractAlreadyPresent=nk.one{it.getLong("id")==contractId}!=null
    add(nc,oc){it.getLong("id")==c.getLong("customerId")}
    add(nk,ok){it.getLong("id")==contractId}
+   if(!contractAlreadyPresent){
+    val rows=oi.many{it.getLong("contractId")==contractId}
+    val ids=rows.map{it.getLong("id")}.toSet()
+    add(ni,oi){it.getLong("contractId")==contractId}
+    add(np,op){it.getLong("installmentId") in ids}
+    add(now.getJSONArray("expenses"),oe){it.optLong("contractId",-1)==contractId}
+    add(now.getJSONArray("cashEntries"),ox){it.optLong("contractId",-1)==contractId}
+   }
   }
   when(r.type){
    "customer"->{
@@ -54,8 +63,18 @@ object TrashManager {
     val target=ni.one{it.getLong("id")==row.getLong("id")}!!;val paid=np.many{it.getLong("installmentId")==row.getLong("id")}.sumOf{it.getLong("amountPiasters")}
     target.put("paidPiasters",paid);target.put("status",status(paid,target.getLong("amountPiasters")))
    }
-   "expense"->add(now.getJSONArray("expenses"),oe){it.getLong("id")==id}
-   "cash"->add(now.getJSONArray("cashEntries"),ox){it.getLong("id")==id}
+   "expense"->{
+    val item=oe.one{it.getLong("id")==id}!!
+    val cid=item.lng("contractId");val customerId=item.lng("customerId")
+    if(cid!=null)addAncestors(cid) else if(customerId!=null)add(nc,oc){it.getLong("id")==customerId}
+    add(now.getJSONArray("expenses"),oe){it.getLong("id")==id}
+   }
+   "cash"->{
+    val item=ox.one{it.getLong("id")==id}!!
+    val cid=item.lng("contractId");val customerId=item.lng("customerId")
+    if(cid!=null)addAncestors(cid) else if(customerId!=null)add(nc,oc){it.getLong("id")==customerId}
+    add(now.getJSONArray("cashEntries"),ox){it.getLong("id")==id}
+   }
    else->error("نوع العنصر غير مدعوم للاستعادة.")
   }
   if(r.type=="installment"||r.type=="payment"){
@@ -73,7 +92,17 @@ object TrashManager {
   val old=JSONObject(JSONObject(r.log.details).getString("snapshot"));val now=JSONObject(PersonalBackupManager(dao).exportJson());val id=r.entityId
   val os=old.getJSONArray("sellers");val op=old.getJSONArray("purchases");val oi=old.getJSONArray("installments");val oy=old.getJSONArray("payments")
   val ns=now.getJSONArray("sellers");val np=now.getJSONArray("purchases");val ni=now.getJSONArray("installments");val ny=now.getJSONArray("payments")
-  fun parent(p:JSONObject){add(ns,os){it.getLong("id")==p.getLong("sellerId")};add(np,op){it.getLong("id")==p.getLong("id")}}
+  fun parent(p:JSONObject){
+   val purchaseAlreadyPresent=np.one{it.getLong("id")==p.getLong("id")}!=null
+   add(ns,os){it.getLong("id")==p.getLong("sellerId")}
+   add(np,op){it.getLong("id")==p.getLong("id")}
+   if(!purchaseAlreadyPresent){
+    val rows=oi.many{it.getLong("purchaseId")==p.getLong("id")}
+    val ids=rows.map{it.getLong("id")}.toSet()
+    add(ni,oi){it.getLong("purchaseId")==p.getLong("id")}
+    add(ny,oy){it.getLong("installmentId") in ids}
+   }
+  }
   when(r.type){
    "seller"->{add(ns,os){it.getLong("id")==id};val ids=op.many{it.getLong("sellerId")==id}.map{it.getLong("id")}.toSet();add(np,op){it.getLong("sellerId")==id};val iids=oi.many{it.getLong("purchaseId") in ids}.map{it.getLong("id")}.toSet();add(ni,oi){it.getLong("purchaseId") in ids};add(ny,oy){it.getLong("installmentId") in iids}}
    "purchase"->{val p=op.one{it.getLong("id")==id}!!;parent(p);val ids=oi.many{it.getLong("purchaseId")==id}.map{it.getLong("id")}.toSet();add(ni,oi){it.getLong("purchaseId")==id};add(ny,oy){it.getLong("installmentId") in ids}}
