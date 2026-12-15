@@ -295,6 +295,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     val settingsPrefs = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
     var page by remember { mutableStateOf(if (initialContractId != null) Page.CUSTOMERS else if (initialPersonalPurchaseId != null) Page.PERSONAL_INSTALLMENTS else Page.HOME) }
     val pageHistory = remember { mutableStateListOf<Page>() }
+    var showExitConfirmation by remember { mutableStateOf(false) }
     var drawerOpen by remember { mutableStateOf(false) }
     var showGlobalSearch by remember { mutableStateOf(false) }
     var globalSearchQuery by remember { mutableStateOf("") }
@@ -403,8 +404,13 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
             page = target
         }
     }
-    BackHandler(enabled = pageHistory.isNotEmpty()) {
-        page = pageHistory.removeAt(pageHistory.lastIndex)
+    BackHandler(enabled = true) {
+        when {
+            drawerOpen -> drawerOpen = false
+            showGlobalSearch -> showGlobalSearch = false
+            pageHistory.isNotEmpty() -> page = pageHistory.removeAt(pageHistory.lastIndex)
+            else -> showExitConfirmation = true
+        }
     }
 
     CompositionLocalProvider(LocalAppLanguage provides language, LocalLayoutDirection provides if (language == "en") LayoutDirection.Ltr else LayoutDirection.Rtl) {
@@ -658,6 +664,24 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
             confirmButton = { TextButton(onClick = { showGlobalSearch = false }) { AqsatiText("إغلاق") } }
         )
         }
+    }
+    if (showExitConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showExitConfirmation = false },
+            title = { AqsatiText(if (language == "en") "Exit Aqsati?" else "الخروج من تطبيق أقساطي؟", fontWeight = FontWeight.Bold) },
+            text = { AqsatiText(if (language == "en") "You are on the home page. Press Exit again to close the app." else "أنت الآن في الصفحة الرئيسية. هل تريد الخروج من التطبيق؟") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExitConfirmation = false
+                    (context as? ComponentActivity)?.finish()
+                }) { AqsatiText(if (language == "en") "Exit" else "خروج") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitConfirmation = false }) {
+                    AqsatiText(if (language == "en") "Stay" else "إلغاء")
+                }
+            }
+        )
     }
 }
 
