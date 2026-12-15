@@ -96,6 +96,10 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        intent.getStringExtra("inbox_notification_id")?.let { id ->
+            val scope = intent.getStringExtra("inbox_scope") ?: "general"
+            NotificationInbox.markRead(this, scope, id)
+        }
         val reminderPrefs = getSharedPreferences("aqsati_settings", MODE_PRIVATE)
         ReminderScheduler.schedule(applicationContext, reminderPrefs.getBoolean("installment_reminders", true))
         val database = Room.databaseBuilder(applicationContext, AqsatiDatabase::class.java, "aqsati.db")
