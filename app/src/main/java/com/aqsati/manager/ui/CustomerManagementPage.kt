@@ -12,6 +12,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -19,6 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -29,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -377,6 +384,18 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
     val allInstallments by vm.installments.collectAsState()
     val allExpenses by vm.expenses.collectAsState()
     val allCashEntries by vm.cashEntries.collectAsState()
+    val productListState = rememberLazyListState()
+    var showCustomerDocuments by remember { mutableStateOf(true) }
+    LaunchedEffect(productListState) {
+        var previousPosition = 0
+        snapshotFlow {
+            productListState.firstVisibleItemIndex * 100000 + productListState.firstVisibleItemScrollOffset
+        }.collect { position ->
+            if (position > previousPosition) showCustomerDocuments = false
+            else if (position < previousPosition) showCustomerDocuments = true
+            previousPosition = position
+        }
+    }
     LaunchedEffect(openPaymentId, openContractId, openInstallmentId, payments) {
         if (openInstallmentId != null && openContractId != null) expandedId = openContractId
         if (openPaymentId != null && openContractId != null) {
@@ -570,6 +589,11 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
             ))
         }
 
+        AnimatedVisibility(
+            visible = showCustomerDocuments,
+            enter = fadeIn() + slideInVertically(initialOffsetY = { -it / 5 }),
+            exit = fadeOut() + slideOutVertically(targetOffsetY = { -it / 5 })
+        ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val tabletLayout = maxWidth >= 600.dp
             Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
@@ -627,6 +651,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                 }
             }
         }
+        }
         if (showUpcomingOptions) AlertDialog(
             onDismissRequest = { showUpcomingOptions = false },
             title = { AqsatiText("حدد فترة الأقساط القادمة") },
@@ -680,7 +705,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                 AqsatiText("حذف المحدد (${selectedContractIds.size})")
             }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(bottom = 28.dp)) {
+        LazyColumn(state = productListState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(bottom = 28.dp)) {
             if (contracts.isEmpty()) item { AqsatiText("لا توجد منتجات مسجلة لهذا العميل. أضف أول منتج لبدء التقسيط.") }
             items(contracts, key = { it.id }) { contract ->
                 val schedule by vm.observeContractInstallments(contract.id).collectAsState(initial = emptyList())
