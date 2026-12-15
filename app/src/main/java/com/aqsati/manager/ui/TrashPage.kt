@@ -43,7 +43,7 @@ fun TrashPage(logs:List<ActivityLogEntity>,dao:AqsatiDao,personalDao:PersonalIns
    Text(visible.size.toString()+" عنصر",color=MaterialTheme.colorScheme.primary)
   }
   if(visible.isEmpty()){
-   Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp)){
+   Card(Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.medium){
     Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
      Icon(Icons.Rounded.DeleteSweep,null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(38.dp))
      Text("السلة فارغة",fontWeight=FontWeight.Bold)
@@ -52,7 +52,7 @@ fun TrashPage(logs:List<ActivityLogEntity>,dao:AqsatiDao,personalDao:PersonalIns
    }
   }else LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)){
    items(visible,key={it.log.id}){item->
-    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp)){
+    Card(Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.medium){
      Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
       Row(verticalAlignment=Alignment.CenterVertically){
        Icon(Icons.Rounded.DeleteSweep,null,tint=MaterialTheme.colorScheme.primary)
@@ -63,7 +63,7 @@ fun TrashPage(logs:List<ActivityLogEntity>,dao:AqsatiDao,personalDao:PersonalIns
         Text(SimpleDateFormat("yyyy/MM/dd • hh:mm a",Locale.getDefault()).format(Date(item.log.createdAt)),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         TrashManager.details(item).forEach { detail -> Text(detail,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
        }
-       Surface(color=MaterialTheme.colorScheme.secondaryContainer,shape=RoundedCornerShape(20.dp)){Text(if(item.personal)"شخصي" else "تجاري",Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall)}
+       Surface(color=MaterialTheme.colorScheme.secondaryContainer,shape = MaterialTheme.shapes.medium){Text(if(item.personal)"شخصي" else "تجاري",Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall)}
       }
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
        Button(onClick={scope.launch{runCatching{
