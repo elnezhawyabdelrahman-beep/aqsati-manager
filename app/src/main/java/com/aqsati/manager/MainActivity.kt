@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
         }
         val reminderPrefs = getSharedPreferences("aqsati_settings", MODE_PRIVATE)
         ReminderScheduler.schedule(applicationContext, reminderPrefs.getBoolean("installment_reminders", true))
+        com.aqsati.manager.data.AutomaticBackupWorker.schedule(applicationContext)
         val database = Room.databaseBuilder(applicationContext, AqsatiDatabase::class.java, "aqsati.db")
             .addMigrations(AqsatiDatabase.MIGRATION_1_2, AqsatiDatabase.MIGRATION_2_3, AqsatiDatabase.MIGRATION_3_4, AqsatiDatabase.MIGRATION_4_5, AqsatiDatabase.MIGRATION_5_6).build()
         val factory = object : ViewModelProvider.Factory {
