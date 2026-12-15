@@ -298,6 +298,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                 latestActivityId = newest
             }
         }
+        generalInbox = NotificationInbox.all(context, "general")
     }
 
     fun navigate(target: Page) {
@@ -312,6 +313,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
 
     CompositionLocalProvider(LocalAppLanguage provides language, LocalLayoutDirection provides if (language == "en") LayoutDirection.Ltr else LayoutDirection.Rtl) {
         val drawerState = rememberDrawerState(DrawerValue.Closed)
+        val drawerScope = rememberCoroutineScope()
         LaunchedEffect(drawerOpen) {
             if (drawerOpen) drawerState.open() else drawerState.close()
         }
@@ -330,7 +332,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                         },
                         navigationIcon = {
                             if (isCompact) {
-                                IconButton(onClick = { drawerOpen = true }) {
+                                IconButton(onClick = { drawerOpen = true; drawerScope.launch { drawerState.open() } }) {
                                     Icon(Icons.Rounded.Menu, contentDescription = localizedAqsatiLabel("فتح القائمة"))
                                 }
                             }
