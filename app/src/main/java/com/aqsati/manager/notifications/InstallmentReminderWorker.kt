@@ -64,25 +64,28 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
             }
             val todayStart = today.timeInMillis
             val tomorrowStart = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
-            val reminderDays = prefs.getInt("commercial_reminder_days_before", 2).coerceIn(0, 30)
-            val reminderDate = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, reminderDays) }
-            val reminderDateStart = reminderDate.timeInMillis
-            val reminderDateEnd = (reminderDate.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
+            val reminderDateEnd = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 31) }.timeInMillis
             val upcoming = dao.getUpcomingInstallments(todayStart, reminderDateEnd)
             val overdue = dao.getOverdueInstallments(now).filter { it.dueAt + graceMillis <= now }
             val overdueIds = overdue.map { it.id }.toSet()
             createChannel()
 
-            upcoming.filterNot { it.id in overdueIds }.filter { row ->
-                val rowDay = Calendar.getInstance().apply { timeInMillis = row.dueAt; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
-                rowDay == todayStart || (reminderDays > 0 && rowDay == reminderDateStart)
-            }.forEach { row ->
-                val isBefore = row.dueAt >= tomorrowStart
-                val stage = if (isBefore) "before" else "due"
-                val key = "commercial_${stage}_notified_${row.id}"
-                if (!prefs.getBoolean(key, false)) {
-                    postInstallmentNotification(row.id, row.contractId, false, dao, context, isBefore, reminderDays)
-                    prefs.edit().putBoolean(key, true).apply()
+            upcoming.filterNot { it.id in overdueIds }.forEach { row ->
+                val leadDays = prefs.getInt("commercial_product_reminder_days_${row.contractId}", prefs.getInt("commercial_reminder_days_before", 2)).coerceIn(0, 30)
+                val hour = prefs.getInt("commercial_product_reminder_hour_${row.contractId}", prefs.getInt("commercial_reminder_hour", 9)).coerceIn(0, 23)
+                val minute = prefs.getInt("commercial_product_reminder_minute_${row.contractId}", prefs.getInt("commercial_reminder_minute", 0)).coerceIn(0, 59)
+                val dueDay = Calendar.getInstance().apply { timeInMillis = row.dueAt; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+                val reminderDay = Calendar.getInstance().apply { timeInMillis = dueDay; add(Calendar.DAY_OF_YEAR, -leadDays) }.timeInMillis
+                val clock = Calendar.getInstance()
+                val afterChosenTime = clock.get(Calendar.HOUR_OF_DAY) > hour || (clock.get(Calendar.HOUR_OF_DAY) == hour && clock.get(Calendar.MINUTE) >= minute)
+                if (reminderDay == todayStart && afterChosenTime) {
+                    val isBefore = dueDay > todayStart
+                    val stage = if (isBefore) "before" else "due"
+                    val key = "commercial_${stage}_notified_${row.id}"
+                    if (!prefs.getBoolean(key, false)) {
+                        postInstallmentNotification(row.id, row.contractId, false, dao, context, isBefore, leadDays)
+                        prefs.edit().putBoolean(key, true).apply()
+                    }
                 }
             }
             overdue.forEach { row ->
@@ -114,10 +117,10 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
         val dueDate = SimpleDateFormat("d MMMM yyyy", Locale("ar", "EG")).format(Date(row.dueAt))
         val remaining = (row.amountPiasters - row.paidPiasters).coerceAtLeast(0L)
         val title = when { overdue -> "تنبيه: قسط متأخر"; dueTomorrow -> "تذكير قبل موعد القسط"; else -> "موعد القسط اليوم" }
-        val body = when {
-            overdue -> "العميل: $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • قيمة القسط: ${moneyText(row.amountPiasters)} جنيه • المدفوع: ${moneyText(row.paidPiasters)} • المتبقي: ${moneyText(remaining)} جنيه • الحالة: متأخر • الاستحقاق: $dueDate"
-            dueTomorrow -> "موعد القسط بعد $reminderDays يوم • العميل: $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • قيمة القسط: ${moneyText(row.amountPiasters)} جنيه • المدفوع: ${moneyText(row.paidPiasters)} جنيه • المتبقي: ${moneyText(remaining)} جنيه • الموعد: $dueDate"
-            else -> "اليوم موعد قسط العميل $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • قيمة القسط: ${moneyText(row.amountPiasters)} جنيه • المدفوع: ${moneyText(row.paidPiasters)} جنيه • المتبقي: ${moneyText(remaining)} جنيه • الموعد: $dueDate"
+        val body = if (overdue) {
+            "العميل: $name • المنتج: ${contract.productName} • المتأخر: ${moneyText(remaining)} جنيه • كان موعده: $dueDate"
+        } else {
+            "العميل: $name • المنتج: ${contract.productName} • المطلوب: ${moneyText(remaining)} جنيه • موعد السداد: $dueDate"
         }
         val stage = if (overdue) "overdue" else if (dueTomorrow) "before" else "due"
         val inboxId = "commercial_${stage}_$installmentId"
