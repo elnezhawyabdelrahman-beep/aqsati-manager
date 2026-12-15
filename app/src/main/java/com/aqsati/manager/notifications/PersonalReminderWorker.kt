@@ -54,7 +54,7 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
             val graceDays = prefs.getInt("personal_grace_days", 2).coerceIn(0, 7)
             val graceMillis = TimeUnit.DAYS.toMillis(graceDays.toLong())
             if (late && now < row.dueAt + graceMillis) return Result.retry()
-            if (!late && row.dueAt < now - TimeUnit.DAYS.toMillis(1)) return Result.success()
+            if (!late && (row.dueAt < now - TimeUnit.DAYS.toMillis(1) || now >= row.dueAt + graceMillis)) return Result.success()
 
             val seller = db.personalInstallmentsDao().sellerForPurchase(purchase.sellerId)
             if (Build.VERSION.SDK_INT >= 26) {
@@ -78,7 +78,7 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
                 "$dueReminderText $index من منتج ${purchase.productName} لدى $who • المطلوب: $amount جنيه • الموعد: $dueDate"
             }
             val inboxId = "personal_${if (late) "overdue" else "due"}_$installmentId"
-            NotificationInbox.add(ctx, "personal", inboxId, title, body, personalPurchaseId = purchaseId)
+            if (!NotificationInbox.add(ctx, "personal", inboxId, title, body, personalPurchaseId = purchaseId)) return Result.success()
             val intent = Intent(ctx, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                 putExtra("open_personal_purchase_id", purchaseId)
