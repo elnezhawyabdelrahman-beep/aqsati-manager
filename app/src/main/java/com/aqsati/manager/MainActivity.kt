@@ -247,6 +247,8 @@ private fun AppLockGate(vault: OwnerVault, content: @Composable () -> Unit) {
 @Composable
 private fun PatternLockInput(onPatternChange: (String) -> Unit) {
     val selected = remember { mutableStateListOf<Int>() }
+    val primary = MaterialTheme.colorScheme.primary
+    val outline = MaterialTheme.colorScheme.outline
     Canvas(
         Modifier.fillMaxWidth().height(220.dp).pointerInput(Unit) {
             fun addPoint(position: Offset) {
@@ -270,9 +272,9 @@ private fun PatternLockInput(onPatternChange: (String) -> Unit) {
         val stepX = size.width / 4f
         val stepY = size.height / 4f
         val centers = (0..8).map { index -> Offset(stepX * (index % 3 + 1), stepY * (index / 3 + 1)) }
-        selected.zipWithNext().forEach { (a, b) -> drawLine(MaterialTheme.colorScheme.primary, centers[a - 1], centers[b - 1], strokeWidth = 8f) }
+        selected.zipWithNext().forEach { (a, b) -> drawLine(primary, centers[a - 1], centers[b - 1], strokeWidth = 8f) }
         centers.forEachIndexed { index, center ->
-            drawCircle(if (index + 1 in selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, radius = if (index + 1 in selected) 17f else 12f, center = center)
+            drawCircle(if (index + 1 in selected) primary else outline, radius = if (index + 1 in selected) 17f else 12f, center = center)
         }
     }
 }
@@ -3222,6 +3224,8 @@ private fun SettingsPage(
     var newPin by remember { mutableStateOf("") }
     var confirmNewPin by remember { mutableStateOf("") }
     var pinChangeStatus by remember { mutableStateOf("") }
+    var currentCredentialType by remember { mutableStateOf(privacyPrefs.getString("app_lock_type", "pin") ?: "pin") }
+    var newCredentialType by remember { mutableStateOf(privacyPrefs.getString("app_lock_type", "pin") ?: "pin") }
     var askNotificationPermission by remember { mutableStateOf(false) }
     var notificationPermissionDeclined by remember { mutableStateOf(false) }
     val english = language == "en"
