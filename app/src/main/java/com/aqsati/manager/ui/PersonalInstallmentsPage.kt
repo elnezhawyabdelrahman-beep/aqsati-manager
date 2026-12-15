@@ -155,7 +155,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     val remaining=(product.totalPiasters-paid).coerceAtLeast(0)
     val overdueCount=productRows.count{it.dueAt<System.currentTimeMillis()&&it.paidPiasters<it.amountPiasters}
     LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)){
-     item{PersonalPaymentProgress(paid,product.totalPiasters,overdueCount)}
+     item{PersonalPaymentProgress(paid,product.totalPiasters,overdueCount,productRows.count{it.paidPiasters>=it.amountPiasters},productRows.size)}
      item{
       Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
@@ -490,7 +490,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  if(msg.isNotBlank())AlertDialog(onDismissRequest={msg=""},title={Text("أقساطي الشخصية")},text={Text(msg)},confirmButton={TextButton(onClick={msg=""}){Text("حسنًا")}})
 }
 @Composable private fun SettingSwitch(label:String,checked:Boolean,onChange:(Boolean)->Unit){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f),fontWeight=FontWeight.Medium);Switch(checked=checked,onCheckedChange=onChange)}}
-@Composable private fun PersonalPaymentProgress(paid:Long,total:Long,overdueCount:Int,modifier:Modifier=Modifier){
+@Composable private fun PersonalPaymentProgress(paid:Long,total:Long,overdueCount:Int,paidInstallmentCount:Int,totalInstallmentCount:Int,modifier:Modifier=Modifier){
  val safeTotal=total.coerceAtLeast(0L)
  val safePaid=paid.coerceIn(0L,safeTotal)
  val progress=if(safeTotal==0L)0f else safePaid.toFloat()/safeTotal.toFloat()
@@ -508,6 +508,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     Text("${(progress*100).toInt()}٪",fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium,color=statusColor)
    }
    Text("تم دفع ${pMoney(safePaid)} من أصل ${pMoney(safeTotal)}",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.bodyMedium)
+   Text("$paidInstallmentCount من أصل $totalInstallmentCount أقساط مدفوعة بالكامل",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
    LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth(),color=statusColor,trackColor=MaterialTheme.colorScheme.surface.copy(alpha=.75f))
    Row(verticalAlignment=Alignment.CenterVertically){
     Text("المتبقي ${pMoney(remaining)}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.weight(1f))

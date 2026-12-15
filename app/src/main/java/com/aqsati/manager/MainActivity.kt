@@ -1402,6 +1402,8 @@ private fun InstallmentsPage(
                             InstallmentSummaryChip("المدفوع", completed.toString() + " / " + list.size, Modifier.weight(1f))
                             InstallmentSummaryChip("المتأخر", overdue.toString(), Modifier.weight(1f), overdue > 0)
                         }
+                        AqsatiText("تم دفع ${money(paid)} من أصل ${money(total)} • ${completed} من ${list.size} أقساط",
+                            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                         LinearProgressIndicator(progress = { if (total == 0L) 0f else (paid.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
