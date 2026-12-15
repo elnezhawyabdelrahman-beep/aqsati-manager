@@ -2686,15 +2686,15 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                 reportPdfLines = buildList {
                     add(if (reportLanguage == "en") "Aqsati Financial Report" else "تقرير أقساطي المالي")
                     add((if (reportLanguage == "en") "Report date: " else "تاريخ إعداد التقرير: ") + date(System.currentTimeMillis()))
-                    add((if (reportLanguage == "en") "Installment sales: " else "إجمالي قيمة عمليات التقسيط: ") + if (reportLanguage == "en") docMoney(sales) else money(sales))
-                    add((if (reportLanguage == "en") "Total collected: " else "إجمالي التحصيلات: ") + if (reportLanguage == "en") docMoney(collected) else money(collected))
-                    add((if (reportLanguage == "en") "Outstanding balances: " else "الأرصدة المتبقية: ") + if (reportLanguage == "en") docMoney(balances) else money(balances))
-                    add((if (reportLanguage == "en") "Cash in: " else "إجمالي الداخل النقدي: ") + if (reportLanguage == "en") docMoney(cashInTotal) else money(cashInTotal))
-                    add((if (reportLanguage == "en") "Cash out: " else "إجمالي الخارج النقدي: ") + if (reportLanguage == "en") docMoney(cashOutTotal) else money(cashOutTotal))
+                    add((if (reportLanguage == "en") "Installment sales: " else "إجمالي قيمة عمليات التقسيط: ") + if (reportLanguage == "en") docMoney(sales) else rawMoney(sales))
+                    add((if (reportLanguage == "en") "Total collected: " else "إجمالي التحصيلات: ") + if (reportLanguage == "en") docMoney(collected) else rawMoney(collected))
+                    add((if (reportLanguage == "en") "Outstanding balances: " else "الأرصدة المتبقية: ") + if (reportLanguage == "en") docMoney(balances) else rawMoney(balances))
+                    add((if (reportLanguage == "en") "Cash in: " else "إجمالي الداخل النقدي: ") + if (reportLanguage == "en") docMoney(cashInTotal) else rawMoney(cashInTotal))
+                    add((if (reportLanguage == "en") "Cash out: " else "إجمالي الخارج النقدي: ") + if (reportLanguage == "en") docMoney(cashOutTotal) else rawMoney(cashOutTotal))
                     add((if (reportLanguage == "en") "Active contracts: " else "العقود النشطة: ") + active)
                     add((if (reportLanguage == "en") "Completed contracts: " else "العقود المكتملة: ") + completed)
                     add(if (reportLanguage == "en") "Cash movement — $reportPeriod:" else "حركة الصندوق — $reportPeriod:")
-                    months.forEach { add(if (reportLanguage == "en") "${it.label}: In ${docMoney(it.incoming)} — Out ${docMoney(it.outgoing)} — Net ${docMoney(it.incoming - it.outgoing)} — Profit ${docMoney(it.profit)}" else "${it.label}: داخل ${money(it.incoming)} — خارج ${money(it.outgoing)} — صافي ${money(it.incoming - it.outgoing)} — ربح ${money(it.profit)}") }
+                    months.forEach { add(if (reportLanguage == "en") "${it.label}: In ${docMoney(it.incoming)} — Out ${docMoney(it.outgoing)} — Net ${docMoney(it.incoming - it.outgoing)} — Profit ${docMoney(it.profit)}" else "${it.label}: داخل ${rawMoney(it.incoming)} — خارج ${rawMoney(it.outgoing)} — صافي ${rawMoney(it.incoming - it.outgoing)} — ربح ${rawMoney(it.profit)}") }
                 }
                 reportPdfLauncher.launch("aqsati-financial-report.pdf")
             }, modifier = Modifier.fillMaxWidth()) {
@@ -2702,7 +2702,6 @@ private fun ReportsPage(vm: AqsatiViewModel) {
             }
         }
         if (reportPdfStatus.isNotBlank()) item { AqsatiText(reportPdfStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
-        if (exportStatus.isNotBlank()) item { AqsatiText(exportStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
         item { AqsatiText("عدد العملاء والمنتجات والتفاصيل يظهر من الأقسام المختصة، ولا تُستخدم بيانات تجريبية في هذا التقرير.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
@@ -2812,7 +2811,6 @@ private fun ReceiptsPage(
                             rows.forEachIndexed { index, row ->
                                 add("Installment ${index + 1} — Due: ${SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date(row.dueAt))} — Amount: ${docMoney(row.amountPiasters)} — Paid: ${docMoney(row.paidPiasters)} — Remaining: ${docMoney(row.amountPiasters - row.paidPiasters)}")
                             }
-                            contract.notes?.takeIf { it.isNotBlank() }?.let { add("Notes: $it") }
                             add("Document issue date: ${SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date(System.currentTimeMillis()))}")
                         } else buildList {
                             add("عقد تقسيط — أقساطي")
@@ -2820,16 +2818,15 @@ private fun ReceiptsPage(
                             add("العميل: ${customer?.fullName ?: "غير معروف"}")
                             add("المنتج: ${contract.productName}")
                             add("تاريخ العقد: ${date(contract.createdAt)}")
-                            add("سعر البيع النقدي: ${money(contract.cashPricePiasters)}")
+                            add("سعر البيع النقدي: ${rawMoney(contract.cashPricePiasters)}")
                             add("نسبة الزيادة: ${contract.increasePercent}%")
-                            add("المقدم: ${money(contract.downPaymentPiasters)}")
-                            add("إجمالي التقسيط: ${money(contract.totalInstallmentPiasters)}")
+                            add("المقدم: ${rawMoney(contract.downPaymentPiasters)}")
+                            add("إجمالي التقسيط: ${rawMoney(contract.totalInstallmentPiasters)}")
                             add("الحالة: ${if (contract.status == "CANCELLED") "ملغي" else if (contract.status == "COMPLETED") "مكتمل" else "نشط"}")
                             add("جدول الأقساط الشهري:")
                             rows.forEachIndexed { index, row ->
-                                add("القسط ${index + 1} — الاستحقاق: ${date(row.dueAt)} — القيمة: ${money(row.amountPiasters)} — المسدد: ${money(row.paidPiasters)} — المتبقي: ${money(row.amountPiasters - row.paidPiasters)}")
+                                add("القسط ${index + 1} — الاستحقاق: ${date(row.dueAt)} — القيمة: ${rawMoney(row.amountPiasters)} — المسدد: ${rawMoney(row.paidPiasters)} — المتبقي: ${rawMoney(row.amountPiasters - row.paidPiasters)}")
                             }
-                            contract.notes?.takeIf { it.isNotBlank() }?.let { add("ملاحظات: $it") }
                             add("تاريخ إصدار المستند: ${date(System.currentTimeMillis())}")
                         }
                         exportPdf("aqsati-contract-${contract.id}.pdf", lines)
@@ -2871,18 +2868,16 @@ private fun ReceiptsPage(
                             linked.forEach { (payment, installment, _) ->
                                 add("Installment #${installment.id} — Paid: ${docMoney(payment.amountPiasters)} — Remaining after payment: ${docMoney(installment.amountPiasters - installment.paidPiasters)}")
                             }
-                            add("Notes: ${group.mapNotNull { it.note }.distinct().joinToString(" • ")}")
                         } else buildList {
                             add("إيصال تحصيل — أقساطي")
                             add("رقم الإيصال: $receiptNo")
                             add("العميل: ${customer?.fullName ?: "غير معروف"}")
                             add("المنتج: ${contract?.productName ?: "غير معروف"}")
                             add("تاريخ ووقت التحصيل: ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(group.maxOf { it.paidAt }))}")
-                            add("إجمالي المبلغ المستلم: ${money(total)}")
+                            add("إجمالي المبلغ المستلم: ${rawMoney(total)}")
                             linked.forEach { (payment, installment, _) ->
-                                add("القسط #${installment.id} — المبلغ: ${money(payment.amountPiasters)} — المتبقي بعد التحصيل: ${money(installment.amountPiasters - installment.paidPiasters)}")
+                                add("القسط #${installment.id} — المبلغ: ${rawMoney(payment.amountPiasters)} — المتبقي بعد التحصيل: ${rawMoney(installment.amountPiasters - installment.paidPiasters)}")
                             }
-                            add("ملاحظات: ${group.mapNotNull { it.note }.distinct().joinToString(" • ")}")
                         }
                         exportPdf("aqsati-receipt-$receiptNo.pdf", lines)
                     }, modifier = Modifier.fillMaxWidth()) {
@@ -2895,11 +2890,11 @@ private fun ReceiptsPage(
                             add("العميل: ${customer?.fullName ?: "غير معروف"}")
                             add("المنتج: ${contract?.productName ?: "غير معروف"}")
                             add("تاريخ ووقت التحصيل: ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(group.maxOf { it.paidAt }))}")
-                            add("إجمالي المبلغ المستلم: ${money(total)} جنيه")
+                            add("إجمالي المبلغ المستلم: ${rawMoney(total)} جنيه")
                             linked.forEach { (payment, installment, _) ->
                                 val allRows = installments.filter { it.contractId == contract?.id }
                                 val number = allRows.sortedBy { it.dueAt }.indexOfFirst { it.id == installment.id } + 1
-                                add("القسط $number: المدفوع ${money(payment.amountPiasters)} جنيه — المتبقي من القسط ${money((installment.amountPiasters - installment.paidPiasters).coerceAtLeast(0L))} جنيه")
+                                add("القسط $number: المدفوع ${rawMoney(payment.amountPiasters)} جنيه — المتبقي من القسط ${rawMoney((installment.amountPiasters - installment.paidPiasters).coerceAtLeast(0L))} جنيه")
                             }
                             add("ملاحظات: ${group.mapNotNull { it.note }.distinct().joinToString(" • ")}")
                         }
@@ -3409,6 +3404,7 @@ private fun parseMoney(value: String): Long {
     return ((normalized.toDoubleOrNull() ?: 0.0) * 100.0).toLong()
 }
 private fun money(piasters: Long): String = FinancialPrivacy.display(piasters)
+private fun rawMoney(piasters: Long): String = "%,.2f ج.م".format(Locale.US, piasters / 100.0)
 private fun docMoney(piasters: Long): String = String.format(Locale.US, "%.2f EGP", piasters / 100.0)
 private fun date(time: Long): String = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(time))
 
