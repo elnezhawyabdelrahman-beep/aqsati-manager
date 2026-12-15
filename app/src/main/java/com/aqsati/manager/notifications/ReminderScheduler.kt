@@ -17,7 +17,7 @@ object ReminderScheduler {
             manager.cancelUniqueWork(WORK_NAME)
             return
         }
-        val request = PeriodicWorkRequestBuilder<InstallmentReminderWorker>(24, TimeUnit.HOURS).build()
+        val request = PeriodicWorkRequestBuilder<InstallmentReminderWorker>(15, TimeUnit.MINUTES).build()
         manager.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 }

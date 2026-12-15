@@ -29,8 +29,8 @@ object PersonalReminderScheduler {
             set(Calendar.MILLISECOND, 0)
         }
         val reminderAt = (due.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -daysBefore.coerceIn(0, 30)) }.timeInMillis
-        val graceDays = context.getSharedPreferences("aqsati_settings", Context.MODE_PRIVATE)
-            .getInt("commercial_grace_days", 2).coerceIn(0, 7)
+        val graceDays = context.getSharedPreferences("aqsati_personal_settings", Context.MODE_PRIVATE)
+            .getInt("personal_grace_days", 2).coerceIn(0, 7)
         val overdueAt = (due.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, graceDays) }.timeInMillis
         enqueue(context, "personal_due_$purchaseId", purchaseId, installmentId, reminderAt - System.currentTimeMillis(), false)
         enqueue(context, "personal_overdue_$purchaseId", purchaseId, installmentId, overdueAt - System.currentTimeMillis(), true)

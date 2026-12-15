@@ -27,7 +27,6 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         val prefs = ctx.getSharedPreferences("aqsati_personal_settings", Context.MODE_PRIVATE)
-        val generalPrefs = ctx.getSharedPreferences("aqsati_settings", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("reminders_enabled", true)) return Result.success()
         val late = inputData.getBoolean("overdue", false)
         if (late && !prefs.getBoolean("overdue_notifications_enabled", true)) return Result.success()
@@ -52,7 +51,7 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
             if (current.id != installmentId) return Result.success()
 
             val now = System.currentTimeMillis()
-            val graceDays = generalPrefs.getInt("commercial_grace_days", 2).coerceIn(0, 7)
+            val graceDays = prefs.getInt("personal_grace_days", 2).coerceIn(0, 7)
             val graceMillis = TimeUnit.DAYS.toMillis(graceDays.toLong())
             if (late && now < row.dueAt + graceMillis) return Result.retry()
             if (!late && row.dueAt < now - TimeUnit.DAYS.toMillis(1)) return Result.success()

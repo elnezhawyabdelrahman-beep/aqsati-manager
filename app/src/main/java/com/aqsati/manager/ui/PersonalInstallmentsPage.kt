@@ -72,6 +72,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  var personalReminders by remember{mutableStateOf(personalPrefs.getBoolean("reminders_enabled",true))}
  var partialNotifications by remember{mutableStateOf(personalPrefs.getBoolean("partial_notifications_enabled",true))}
  var overdueNotifications by remember{mutableStateOf(personalPrefs.getBoolean("overdue_notifications_enabled",true))}
+ var personalGraceDays by remember{mutableIntStateOf(personalPrefs.getInt("personal_grace_days",2).coerceIn(0,7))}
  var hidePaidInstallments by remember{mutableStateOf(personalPrefs.getBoolean("hide_paid_installments",false))}
  var sellerSort by remember{mutableStateOf(personalPrefs.getString("seller_sort","oldest")?:"oldest")}
  var defaultInstallmentCount by remember{mutableStateOf(personalPrefs.getInt("default_installment_count",12))}
@@ -433,7 +434,18 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      SettingSwitch("تذكيرات موعد القسط",personalReminders){enabled->personalReminders=enabled;personalPrefs.edit().putBoolean("reminders_enabled",enabled).apply();if(enabled)purchases.forEach{purchase->installments.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}.minByOrNull{it.dueAt}?.let{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}}}
      SettingSwitch("إشعارات السداد الجزئي",partialNotifications){partialNotifications=it;personalPrefs.edit().putBoolean("partial_notifications_enabled",it).apply()}
      SettingSwitch("إشعارات الأقساط المتأخرة",overdueNotifications){overdueNotifications=it;personalPrefs.edit().putBoolean("overdue_notifications_enabled",it).apply()}
-     Text("كل نوع من الإشعارات مستقل ويمكن تشغيله أو إيقافه دون التأثير على إشعارات النشاط التجاري.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+     Text("فترة السماح قبل اعتبار القسط متأخرًا",fontWeight=FontWeight.SemiBold)
+     Text("$personalGraceDays يوم",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
+     Slider(value=personalGraceDays.toFloat(),onValueChange={value->
+      personalGraceDays=value.toInt().coerceIn(0,7)
+      personalPrefs.edit().putInt("personal_grace_days",personalGraceDays).apply()
+     },valueRange=0f..7f,steps=6)
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+      Text("بدون سماح",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+      Text("7 أيام",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+     }
+     if(personalGraceDays==2)Text("يومان — الإعداد الافتراضي",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+     Text("فترة السماح الشخصية مستقلة عن إعدادات النشاط التجاري. كل نوع من الإشعارات مستقل ويمكن تشغيله أو إيقافه.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
     "cards"->{
      SettingSwitch("إظهار رقم هاتف البائع على الكارت",showSellerPhoneOnCard){showSellerPhoneOnCard=it;personalPrefs.edit().putBoolean("card_show_seller_phone",it).apply()}

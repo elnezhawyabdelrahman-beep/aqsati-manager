@@ -53,9 +53,10 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
             val afterTomorrowStart = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 2) }.timeInMillis
             val upcoming = dao.getUpcomingInstallments(todayStart, afterTomorrowStart)
             val overdue = dao.getOverdueInstallments(now).filter { it.dueAt + graceMillis <= now }
+            val overdueIds = overdue.map { it.id }.toSet()
             createChannel()
 
-            upcoming.forEach { row ->
+            upcoming.filterNot { it.id in overdueIds }.forEach { row ->
                 val isTomorrow = row.dueAt >= tomorrowStart
                 val stage = if (isTomorrow) "before" else "due"
                 val key = "commercial_${stage}_notified_${row.id}"
