@@ -38,7 +38,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.aqsati.manager.data.CustomerEntity
 import com.aqsati.manager.data.ContractEntity
 import com.aqsati.manager.ui.AqsatiViewModel
-import com.aqsati.manager.createArabicPdf
+import com.aqsati.manager.createAqsatiPdf
 import com.aqsati.manager.shareAqsatiPdf
 import java.io.File
 import java.io.FileOutputStream
@@ -352,7 +352,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
     val installmentPdfSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         val lines = pendingPdfLines
         if (uri != null && lines != null) runCatching {
-            val bytes = createArabicPdf(lines, "ar")
+            val bytes = createAqsatiPdf(context, lines)
             context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("تعذر فتح ملف PDF للحفظ.")
         }.onFailure { actionMessage = "تعذر حفظ PDF: ${it.message}" }
         pendingPdfLines = null
