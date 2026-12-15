@@ -2743,6 +2743,35 @@ private fun ReceiptsPage(
                     MoneyLine("إجمالي التقسيط", contract.totalInstallmentPiasters, true)
                     MoneyLine("المقدم", contract.downPaymentPiasters)
                     AqsatiText("${rows.size} قسط • أول استحقاق: ${date(contract.firstDueAt)}", style = MaterialTheme.typography.bodySmall)
+                    val contractPaid = rows.sumOf { it.paidPiasters }
+                    val contractTotal = rows.sumOf { it.amountPiasters }
+                    val paidCount = rows.count { it.paidPiasters >= it.amountPiasters }
+                    rows.forEachIndexed { installmentIndex, installment ->
+                        val installmentRemaining = (installment.amountPiasters - installment.paidPiasters).coerceAtLeast(0L)
+                        OutlinedButton(onClick = {
+                            val lines = buildList {
+                                add("بيان قسط — أقساطي")
+                                add("العميل: ${customer?.fullName ?: "غير معروف"}")
+                                add("المنتج: ${contract.productName}")
+                                add("رقم القسط: ${installmentIndex + 1} من ${rows.size}")
+                                add("إجمالي المبلغ المستحق بالتقسيط: ${money(contractTotal)} جنيه")
+                                add("المقدم المدفوع: ${money(contract.downPaymentPiasters)} جنيه")
+                                add("قيمة هذا القسط: ${money(installment.amountPiasters)} جنيه")
+                                add("المدفوع من هذا القسط: ${money(installment.paidPiasters)} جنيه")
+                                add("المتبقي من هذا القسط: ${money(installmentRemaining)} جنيه")
+                                add("إجمالي المدفوع من الأقساط: ${money(contractPaid)} جنيه")
+                                add("إجمالي المتبقي من الأقساط: ${money((contractTotal - contractPaid).coerceAtLeast(0L))} جنيه")
+                                add("الأقساط المدفوعة بالكامل: $paidCount من أصل ${rows.size}")
+                                add("تاريخ الاستحقاق: ${date(installment.dueAt)}")
+                                add("الحالة: ${if (installmentRemaining == 0L) "مدفوع" else if (installment.paidPiasters > 0L) "مدفوع جزئيًا" else "غير مدفوع"}")
+                                add("تاريخ إصدار البيان: ${date(System.currentTimeMillis())}")
+                            }
+                            shareAqsatiPdf(context, "aqsati-installment-${contract.id}-${installmentIndex + 1}.pdf", lines)
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(7.dp))
+                            AqsatiText("مشاركة القسط ${installmentIndex + 1} PDF")
+                        }
+                    }
                     OutlinedButton(onClick = {
                         val lines = if (documentLanguage == "en") buildList {
                             add("Installment Contract — Aqsati")
@@ -2834,6 +2863,25 @@ private fun ReceiptsPage(
                         exportPdf("aqsati-receipt-$receiptNo.pdf", lines)
                     }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); AqsatiText("حفظ إيصال PDF")
+                    }
+                    OutlinedButton(onClick = {
+                        val lines = buildList {
+                            add("إيصال تحصيل — أقساطي")
+                            add("رقم الإيصال: $receiptNo")
+                            add("العميل: ${customer?.fullName ?: "غير معروف"}")
+                            add("المنتج: ${contract?.productName ?: "غير معروف"}")
+                            add("تاريخ ووقت التحصيل: ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(group.maxOf { it.paidAt }))}")
+                            add("إجمالي المبلغ المستلم: ${money(total)} جنيه")
+                            linked.forEach { (payment, installment, _) ->
+                                val allRows = installments.filter { it.contractId == contract?.id }
+                                val number = allRows.sortedBy { it.dueAt }.indexOfFirst { it.id == installment.id } + 1
+                                add("القسط $number: المدفوع ${money(payment.amountPiasters)} جنيه — المتبقي من القسط ${money((installment.amountPiasters - installment.paidPiasters).coerceAtLeast(0L))} جنيه")
+                            }
+                            add("ملاحظات: ${group.mapNotNull { it.note }.distinct().joinToString(" • ")}")
+                        }
+                        shareAqsatiPdf(context, "aqsati-receipt-$receiptNo.pdf", lines)
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(8.dp)); AqsatiText("مشاركة الإيصال PDF")
                     }
                 }
             }

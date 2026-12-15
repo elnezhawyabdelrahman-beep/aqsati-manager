@@ -19,6 +19,7 @@ import com.aqsati.manager.R
 import com.aqsati.manager.data.AqsatiDatabase
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -42,14 +43,24 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
             val graceDays = prefs.getInt("commercial_grace_days", 2).coerceIn(0, 7)
             val graceMillis = TimeUnit.DAYS.toMillis(graceDays.toLong())
             val dao = database.aqsatiDao()
-            val upcoming = dao.getUpcomingInstallments(now, now + TimeUnit.DAYS.toMillis(1))
+            val today = Calendar.getInstance().apply {
+                timeInMillis = now
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }
+            val todayStart = today.timeInMillis
+            val tomorrowStart = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
+            val afterTomorrowStart = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 2) }.timeInMillis
+            val upcoming = dao.getUpcomingInstallments(todayStart, afterTomorrowStart)
             val overdue = dao.getOverdueInstallments(now).filter { it.dueAt + graceMillis <= now }
             createChannel()
 
             upcoming.forEach { row ->
-                val key = "commercial_due_notified_${row.id}"
+                val isTomorrow = row.dueAt >= tomorrowStart
+                val stage = if (isTomorrow) "before" else "due"
+                val key = "commercial_${stage}_notified_${row.id}"
                 if (!prefs.getBoolean(key, false)) {
-                    postInstallmentNotification(row.id, row.contractId, false, dao, context)
+                    postInstallmentNotification(row.id, row.contractId, false, dao, context, isTomorrow)
                     prefs.edit().putBoolean(key, true).apply()
                 }
             }
@@ -70,7 +81,7 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
 
     private suspend fun postInstallmentNotification(
         installmentId: Long, contractId: Long, overdue: Boolean,
-        dao: com.aqsati.manager.data.AqsatiDao, context: Context
+        dao: com.aqsati.manager.data.AqsatiDao, context: Context, dueTomorrow: Boolean = false
     ) {
         val contract = dao.getContract(contractId) ?: return
         val customer = dao.observeCustomerOnce(contract.customerId)
@@ -81,13 +92,14 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
         val name = customer?.fullName?.takeIf { it.isNotBlank() } ?: "عميل غير معروف"
         val dueDate = SimpleDateFormat("d MMMM yyyy", Locale("ar", "EG")).format(Date(row.dueAt))
         val remaining = (row.amountPiasters - row.paidPiasters).coerceAtLeast(0L)
-        val title = if (overdue) "تنبيه: قسط متأخر" else "تذكير بقسط قادم"
-        val body = if (overdue) {
-            "العميل: $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • المطلوب: ${moneyText(remaining)} جنيه • الاستحقاق: $dueDate"
-        } else {
-            "غدًا موعد قسط العميل $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • المطلوب: ${moneyText(remaining)} جنيه • الموعد: $dueDate"
+        val title = when { overdue -> "تنبيه: قسط متأخر"; dueTomorrow -> "تذكير قبل موعد القسط"; else -> "موعد القسط اليوم" }
+        val body = when {
+            overdue -> "العميل: $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • المطلوب: ${moneyText(remaining)} جنيه • الاستحقاق: $dueDate"
+            dueTomorrow -> "غدًا موعد قسط العميل $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • المطلوب: ${moneyText(remaining)} جنيه • الموعد: $dueDate"
+            else -> "اليوم موعد قسط العميل $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • المطلوب: ${moneyText(remaining)} جنيه • الموعد: $dueDate"
         }
-        val inboxId = "commercial_${if (overdue) "overdue" else "due"}_$installmentId"
+        val stage = if (overdue) "overdue" else if (dueTomorrow) "before" else "due"
+        val inboxId = "commercial_${stage}_$installmentId"
         NotificationInbox.add(context, "general", inboxId, title, body, contractId = contractId)
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -109,7 +121,7 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
             .setAutoCancel(true)
             .build()
         if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-            NotificationManagerCompat.from(context).notify(installmentId.toInt(), notification)
+            NotificationManagerCompat.from(context).notify((installmentId * 3L + if (overdue) 2L else if (dueTomorrow) 0L else 1L).toInt(), notification)
         }
     }
 

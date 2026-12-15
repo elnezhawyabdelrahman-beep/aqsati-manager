@@ -67,11 +67,16 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
             val dueDate = SimpleDateFormat("d MMMM yyyy", Locale("ar", "EG")).format(Date(row.dueAt))
             val remaining = (row.amountPiasters - row.paidPiasters).coerceAtLeast(0)
             val amount = String.format(Locale("ar", "EG"), "%.2f", remaining / 100.0)
-            val title = if (late) "قسط شخصي متأخر" else "تذكير بموعد قسطك الشخصي"
+            val title = if (late) "قسط شخصي متأخر" else if (purchase.reminderDaysBefore > 0) "تذكير قبل موعد قسطك الشخصي" else "موعد قسطك الشخصي اليوم"
+            val dueReminderText = when (purchase.reminderDaysBefore) {
+                0 -> "اليوم موعد القسط"
+                1 -> "غدًا موعد القسط"
+                else -> "موعد القسط بعد ${purchase.reminderDaysBefore} أيام"
+            }
             val body = if (late) {
                 "البائع: $who • المنتج: ${purchase.productName} • القسط $index من ${all.size} • المطلوب: $amount جنيه • الاستحقاق: $dueDate"
             } else {
-                "غدًا موعد القسط $index من منتج ${purchase.productName} لدى $who • المطلوب: $amount جنيه • الموعد: $dueDate"
+                "$dueReminderText $index من منتج ${purchase.productName} لدى $who • المطلوب: $amount جنيه • الموعد: $dueDate"
             }
             val inboxId = "personal_${if (late) "overdue" else "due"}_$installmentId"
             NotificationInbox.add(ctx, "personal", inboxId, title, body, personalPurchaseId = purchaseId)
