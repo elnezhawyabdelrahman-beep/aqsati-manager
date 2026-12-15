@@ -1,0 +1,86 @@
+package com.aqsati.manager.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.aqsati.manager.data.*
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun TrashPage(logs:List<ActivityLogEntity>,dao:AqsatiDao,personalDao:PersonalInstallmentsDao,modifier:Modifier=Modifier){
+ val scope=rememberCoroutineScope()
+ val records=remember(logs){TrashManager.records(logs).sortedByDescending{it.log.createdAt}}
+ var personal by remember{mutableStateOf(false)}
+ var pending by remember{mutableStateOf<TrashManager.Record?>(null)}
+ var message by remember{mutableStateOf("")}
+ val visible=records.filter{it.personal==personal}
+ Column(modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+  Text("سلة المحذوفات",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.ExtraBold)
+  Text("استعادة فردية مع الحفاظ على البيانات الحالية وتحديث الحسابات المرتبطة.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+  SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()){
+   SegmentedButton(selected=!personal,onClick={personal=false},shape=SegmentedButtonDefaults.itemShape(0)){Text("النشاط التجاري")}
+   SegmentedButton(selected=personal,onClick={personal=true},shape=SegmentedButtonDefaults.itemShape(1)){Text("أقساطي الشخصية")}
+  }
+  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+   Text(if(personal)"المحذوفات الشخصية" else "المحذوفات التجارية",fontWeight=FontWeight.Bold)
+   Text(visible.size.toString()+" عنصر",color=MaterialTheme.colorScheme.primary)
+  }
+  if(visible.isEmpty()){
+   Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp)){
+    Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
+     Icon(Icons.Rounded.DeleteSweep,null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(38.dp))
+     Text("السلة فارغة",fontWeight=FontWeight.Bold)
+     Text("العناصر المحذوفة بعد تفعيل الأرشفة ستظهر هنا.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+   }
+  }else LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)){
+   items(visible,key={it.log.id}){item->
+    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp)){
+     Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+      Row(verticalAlignment=Alignment.CenterVertically){
+       Icon(Icons.Rounded.DeleteSweep,null,tint=MaterialTheme.colorScheme.primary)
+       Spacer(Modifier.width(9.dp))
+       Column(Modifier.weight(1f)){
+        Text(item.log.title,fontWeight=FontWeight.Bold)
+        Text(SimpleDateFormat("yyyy/MM/dd • hh:mm a",Locale.getDefault()).format(Date(item.log.createdAt)),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+       }
+       Surface(color=MaterialTheme.colorScheme.secondaryContainer,shape=RoundedCornerShape(20.dp)){Text(if(item.personal)"شخصي" else "تجاري",Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall)}
+      }
+      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+       Button(onClick={scope.launch{runCatching{
+        if(item.personal)TrashManager.restorePersonal(personalDao,item) else TrashManager.restoreCommercial(dao,item)
+        if(item.personal){dao.deleteActivityLog(item.log.id);dao.addActivityLog(ActivityLogEntity(category="trash_restore",title="استعادة "+item.log.title,details="تمت استعادة العنصر الشخصي وتحديث حساباته."))}
+        message="تمت الاستعادة وتحديث الحسابات المرتبطة."
+       }.onFailure{message="تعذرت الاستعادة: "+(it.message?: "خطأ غير معروف")}}},modifier=Modifier.weight(1f)){
+        Icon(Icons.Rounded.Restore,null);Spacer(Modifier.width(5.dp));Text("استعادة")
+       }
+       OutlinedButton(onClick={pending=item},modifier=Modifier.weight(1f)){
+        Icon(Icons.Rounded.DeleteForever,null);Spacer(Modifier.width(5.dp));Text("حذف نهائي")
+       }
+      }
+     }
+    }
+   }
+  }
+  if(message.isNotBlank())Text(message,color=MaterialTheme.colorScheme.primary)
+ }
+ pending?.let{item->
+  AlertDialog(onDismissRequest={pending=null},title={Text("حذف نهائي؟")},text={Text("سيتم حذف «"+item.log.title+"» من السلة نهائيًا ولن يمكن استعادته.")},
+   confirmButton={TextButton(onClick={scope.launch{dao.deleteActivityLog(item.log.id);pending=null;message="تم الحذف النهائي."}}){Text("حذف نهائي",color=MaterialTheme.colorScheme.error)}},
+   dismissButton={TextButton(onClick={pending=null}){Text("إلغاء")}})
+ }
+}

@@ -116,7 +116,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
     fun deleteCustomer(customerId: Long, onResult: (Result<Boolean>) -> Unit = {}) {
         viewModelScope.launch {
             val undoBefore = captureUndoSnapshot()
-            runCatching { dao.deleteCustomerSafely(customerId) }.onSuccess { deleted ->
+            runCatching { dao.observeCustomerOnce(customerId)?.let { TrashManager.archiveCommercial(dao,"customer",customerId,"عميل: "+it.fullName,undoBefore) }; dao.deleteCustomerSafely(customerId) }.onSuccess { deleted ->
                 if (deleted) logActivity("customers", "حذف عميل", "تم حذف العميل وكل سجلاته المالية المرتبطة بشكل مترابط."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 onResult(Result.success(deleted))
             }.onFailure { onResult(Result.failure(it)) }
@@ -128,7 +128,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
         viewModelScope.launch {
             val undoBefore = captureUndoSnapshot()
             runCatching {
-                val names = customerIds.mapNotNull { dao.observeCustomerOnce(it)?.fullName }
+                val names = customerIds.mapNotNull { dao.observeCustomerOnce(it)?.let { c -> TrashManager.archiveCommercial(dao,"customer",c.id,"عميل: "+c.fullName,undoBefore); c.fullName } }
                 val deleted = dao.deleteCustomersSafely(customerIds.toList())
                 if (deleted > 0) logActivity("customers", "حذف عملاء متعددين",
                     "تم حذف $deleted عميل مع سجلاتهم التجارية المرتبطة: ${names.joinToString("، ")}."); saveUndoSnapshot("آخر إجراء", undoBefore)
@@ -479,6 +479,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
             val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = dao.getExpenseById(id) ?: return@runCatching null
+                TrashManager.archiveCommercial(dao,"expense",id,"مصروف: "+before.title,undoBefore)
                 if (dao.deleteExpenseById(id) == 1) before else null
             }.onSuccess { item ->
                 if (item != null) logActivity("expenses", "حذف مصروف", "${item.title} • ${item.amountPiasters / 100.0} ج.م • ${if (item.paidFromCash) "كان محسوبًا على الصندوق" else "لم يكن محسوبًا على الصندوق"}."); saveUndoSnapshot("آخر إجراء", undoBefore)
@@ -492,6 +493,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
             val undoBefore = captureUndoSnapshot()
             runCatching {
                 val selected = expenses.value.filter { it.id in ids }
+                selected.forEach { TrashManager.archiveCommercial(dao,"expense",it.id,"مصروف: "+it.title,undoBefore) }
                 val deleted = dao.deleteExpensesByIds(selected.map { it.id })
                 if (deleted > 0) logActivity("expenses", "حذف مصروفات متعددة", "تم حذف $deleted مصروف بإجمالي ${selected.sumOf { it.amountPiasters } / 100.0} ج.م: ${selected.joinToString("، ") { it.title }}. تم تحديث رصيد الصندوق تلقائيًا حسب طريقة الدفع."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 deleted
@@ -520,6 +522,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
             val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = dao.getCashEntryById(id) ?: return@runCatching null
+                TrashManager.archiveCommercial(dao,"cash",id,"حركة صندوق: "+before.title,undoBefore)
                 if (dao.deleteCashEntryById(id) == 1) before else null
             }.onSuccess { item ->
                 if (item != null) logActivity("cash", "حذف حركة نقدية", "${item.title} • ${item.amountPiasters / 100.0} ج.م • ${item.direction}."); saveUndoSnapshot("آخر إجراء", undoBefore)
@@ -533,6 +536,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
             val undoBefore = captureUndoSnapshot()
             runCatching {
                 val selected = cashEntries.value.filter { it.id in ids && it.direction != "OPENING_ADJUSTMENT" }
+                selected.forEach { TrashManager.archiveCommercial(dao,"cash",it.id,"حركة صندوق: "+it.title,undoBefore) }
                 val deleted = dao.deleteCashEntriesByIds(selected.map { it.id })
                 if (deleted > 0) logActivity("cash", "حذف حركات نقدية متعددة", "تم حذف $deleted حركة بإجمالي ${selected.sumOf { it.amountPiasters } / 100.0} ج.م: ${selected.joinToString("، ") { it.title }}."); saveUndoSnapshot("آخر إجراء", undoBefore)
                 deleted
@@ -544,6 +548,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
             val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = dao.getContract(id) ?: return@runCatching null
+                TrashManager.archiveCommercial(dao,"contract",id,"منتج/عملية: "+before.productName,undoBefore)
                 if (dao.deleteContractSafely(id)) before else null
             }.onSuccess { contract ->
                 if (contract != null) logActivity("contracts", "حذف عملية تقسيط", "العملية: ${contract.productName} • السعر: ${contract.cashPricePiasters / 100.0} ج.م • إجمالي الأقساط: ${contract.totalInstallmentPiasters / 100.0} ج.م. تم حذف الأقساط والدفعات والحركات المرتبطة."); saveUndoSnapshot("آخر إجراء", undoBefore)
@@ -557,6 +562,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
             val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = installments.value.filter { it.id in ids }
+                before.forEach { TrashManager.archiveCommercial(dao,"installment",it.id,"قسط رقم #"+it.id,undoBefore) }
                 val deleted = dao.deleteInstallmentsSafely(before.map { it.id })
                 if (deleted > 0) logActivity("installments", "حذف أقساط متعددة",
                     "تم حذف $deleted قسط بإجمالي ${before.sumOf { it.amountPiasters } / 100.0} ج.م، والتحصيلات التابعة لها ${before.sumOf { it.paidPiasters } / 100.0} ج.م."); saveUndoSnapshot("آخر إجراء", undoBefore)
@@ -571,6 +577,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
             val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = payments.value.filter { it.id in ids }
+                before.forEach { TrashManager.archiveCommercial(dao,"payment",it.id,"دفعة رقم #"+it.id,undoBefore) }
                 val deleted = dao.deletePaymentsSafely(before.map { it.id })
                 if (deleted > 0) logActivity("payments", "حذف دفعات متعددة",
                     "تم حذف $deleted دفعة بإجمالي ${before.sumOf { it.amountPiasters } / 100.0} ج.م وإعادة حساب حالات الأقساط والعمليات."); saveUndoSnapshot("آخر إجراء", undoBefore)
@@ -584,7 +591,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
         viewModelScope.launch {
             val undoBefore = captureUndoSnapshot()
             runCatching {
-                val names = ids.mapNotNull { dao.getContract(it)?.productName }
+                val names = ids.mapNotNull { id -> dao.getContract(id)?.let { c -> TrashManager.archiveCommercial(dao,"contract",id,"منتج/عملية: "+c.productName,undoBefore); c.productName } }
                 val deleted = dao.deleteContractsSafely(ids.toList())
                 if (deleted > 0) logActivity("contracts", "حذف عمليات متعددة",
                     "تم حذف $deleted عملية وكل أقساطها ودفعاتها وسجلاتها المرتبطة: ${names.joinToString("، ")}."); saveUndoSnapshot("آخر إجراء", undoBefore)
@@ -610,6 +617,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
             val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = dao.getInstallment(id) ?: return@runCatching null
+                TrashManager.archiveCommercial(dao,"installment",id,"قسط رقم #"+id,undoBefore)
                 if (dao.deleteInstallmentSafely(id)) before else null
             }.onSuccess { before ->
                 if (before != null) logActivity("installments", "حذف قسط", "تم حذف القسط #$id بقيمة ${before.amountPiasters / 100.0} ج.م، والدفعات المرتبطة به، وتحديث إجمالي العملية."); saveUndoSnapshot("آخر إجراء", undoBefore)
@@ -634,6 +642,7 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
             val undoBefore = captureUndoSnapshot()
             runCatching {
                 val before = dao.getPaymentById(id) ?: return@runCatching null
+                TrashManager.archiveCommercial(dao,"payment",id,"دفعة رقم #"+id,undoBefore)
                 if (dao.deletePaymentSafely(id)) before else null
             }.onSuccess { before ->
                 if (before != null) logActivity("payments", "حذف دفعة", "تم حذف الدفعة #$id بقيمة ${before.amountPiasters / 100.0} ج.م بتاريخ ${before.paidAt} وإعادة حساب القسط والتحصيل."); saveUndoSnapshot("آخر إجراء", undoBefore)

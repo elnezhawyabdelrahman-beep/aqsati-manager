@@ -162,6 +162,7 @@ private enum class Page(val title: String) {
     BACKUP("النسخ الاحتياطي"),
     NOTIFICATIONS("الإشعارات"),
     ACTIVITY_LOG("سجل النشاط"),
+    TRASH("سلة المحذوفات"),
     PERSONAL_INSTALLMENTS("أقساطي الشخصية"),
     SETTINGS("الإعدادات")
 }
@@ -394,6 +395,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                         onChanged = { generalInbox = NotificationInbox.all(context, "general") }
                     )
                     Page.ACTIVITY_LOG -> ActivityLogPage(activityLogs, onUndo = { vm.undoLastChange() })
+                    Page.TRASH -> TrashPage(activityLogs, database.aqsatiDao(), database.personalInstallmentsDao())
                     Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), Modifier.fillMaxSize(), notificationPermissionGranted, ::requestNotificationPermission, onActivityLog = { category, details -> vm.recordExternalActivity(category, details) }, onUndoSnapshot = vm::savePersonalUndoSnapshot, initialPurchaseId = initialPersonalPurchaseId)
                     Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance,
                         customers, contracts, installments, payments, expenseItems, cashEntries, vm)
@@ -932,7 +934,7 @@ private fun SidebarItem(page: Page, selected: Boolean, modifier: Modifier = Modi
 private fun MoreSectionsPage(modifier: Modifier = Modifier, onSelect: (Page) -> Unit) {
     val extraPages = listOf(
         Page.COLLECTIONS, Page.REPORTS,
-        Page.RECEIPTS, Page.BACKUP, Page.NOTIFICATIONS, Page.ACTIVITY_LOG
+        Page.RECEIPTS, Page.BACKUP, Page.NOTIFICATIONS, Page.ACTIVITY_LOG, Page.TRASH
     )
     Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AqsatiText("أقسام إضافية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -961,6 +963,7 @@ private fun MoreSectionsPage(modifier: Modifier = Modifier, onSelect: (Page) -> 
                                     Page.RECEIPTS -> Icons.Rounded.ReceiptLong
                                     Page.BACKUP -> Icons.Rounded.Backup
                                     Page.ACTIVITY_LOG -> Icons.Rounded.History
+                                    Page.TRASH -> Icons.Rounded.DeleteSweep
                                     else -> Icons.Rounded.Notifications
                                 },
                                 contentDescription = null,
