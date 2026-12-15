@@ -422,21 +422,21 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      Text("العملة الحالية: الجنيه المصري (ج.م). يتم حفظ المبالغ وعرضها بالجنيه المصري دون تحويل عملات.",style=MaterialTheme.typography.bodySmall)
      Text("ترتيب البائعين",fontWeight=FontWeight.SemiBold)
      Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){FilterChip(selected=sellerSort=="oldest",onClick={sellerSort="oldest";personalPrefs.edit().putString("seller_sort",sellerSort).apply()},label={Text("الأقدم أولًا")});FilterChip(selected=sellerSort=="newest",onClick={sellerSort="newest";personalPrefs.edit().putString("seller_sort",sellerSort).apply()},label={Text("الأحدث أولًا")});FilterChip(selected=sellerSort=="alphabetical",onClick={sellerSort="alphabetical";personalPrefs.edit().putString("seller_sort",sellerSort).apply()},label={Text("أبجديًا")})}
-     SettingSwitch("إخفاء الأقساط المدفوعة من جدول الأقساط",hidePaidInstallments){hidePaidInstallments=it;personalPrefs.edit().putBoolean("hide_paid_installments",it).apply()}
+     SettingSwitch("إخفاء الأقساط المدفوعة من جدول الأقساط",hidePaidInstallments){hidePaidInstallments=it;personalPrefs.edit().putBoolean("hide_paid_installments",it).apply();onActivityLog("settings","أقساطي الشخصية • ${if(it)"إخفاء الأقساط المدفوعة" else "إظهار الأقساط المدفوعة"}")}
     }
     "installments"->{
-     OutlinedTextField(defaultCountText,{v->defaultCountText=v;v.toIntOrNull()?.takeIf{it in 1..120}?.let{defaultInstallmentCount=it;personalPrefs.edit().putInt("default_installment_count",it).apply()}},label={Text("عدد الأقساط الافتراضي للمنتجات الجديدة")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)
+     OutlinedTextField(defaultCountText,{v->defaultCountText=v;v.toIntOrNull()?.takeIf{it in 1..120}?.let{defaultInstallmentCount=it;personalPrefs.edit().putInt("default_installment_count",it).apply();onActivityLog("settings","أقساطي الشخصية • تغيير عدد الأقساط الافتراضي إلى $it")}},label={Text("عدد الأقساط الافتراضي للمنتجات الجديدة")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)
      Text("التذكير الافتراضي للمنتجات الجديدة",fontWeight=FontWeight.SemiBold)
-     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(selected=defaultReminderDays==0,onClick={defaultReminderDays=0;personalPrefs.edit().putInt("default_reminder_days",0).apply()},label={Text("نفس اليوم")});FilterChip(selected=defaultReminderDays==1,onClick={defaultReminderDays=1;personalPrefs.edit().putInt("default_reminder_days",1).apply()},label={Text("قبلها بيوم")})}
-     OutlinedButton(onClick={TimePickerDialog(context,{_,h,m->defaultReminderHour=h;defaultReminderMinute=m;personalPrefs.edit().putInt("default_reminder_hour",h).putInt("default_reminder_minute",m).apply()},defaultReminderHour,defaultReminderMinute,true).show()},modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.AccessTime,null);Spacer(Modifier.width(8.dp));Text("الوقت الافتراضي: ${pTime(defaultReminderHour,defaultReminderMinute)}")}
+     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(selected=defaultReminderDays==0,onClick={defaultReminderDays=0;personalPrefs.edit().putInt("default_reminder_days",0).apply();onActivityLog("settings","أقساطي الشخصية • ضبط التذكير الافتراضي في نفس اليوم")},label={Text("نفس اليوم")});FilterChip(selected=defaultReminderDays==1,onClick={defaultReminderDays=1;personalPrefs.edit().putInt("default_reminder_days",1).apply();onActivityLog("settings","أقساطي الشخصية • ضبط التذكير قبل الاستحقاق بيوم")},label={Text("قبلها بيوم")})}
+     OutlinedButton(onClick={TimePickerDialog(context,{_,h,m->defaultReminderHour=h;defaultReminderMinute=m;personalPrefs.edit().putInt("default_reminder_hour",h).putInt("default_reminder_minute",m).apply();onActivityLog("settings","أقساطي الشخصية • تغيير وقت التذكير الافتراضي إلى ${pTime(h,m)}")},defaultReminderHour,defaultReminderMinute,true).show()},modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.AccessTime,null);Spacer(Modifier.width(8.dp));Text("الوقت الافتراضي: ${pTime(defaultReminderHour,defaultReminderMinute)}")}
      Text("تُستخدم هذه القيم عند إضافة منتج جديد، ويمكن تغيير موعده من شاشة الإضافة.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
     "notifications"->{
      Text(if(notificationAllowed && !personalPermissionDeclined) "حالة إذن الإشعارات: مسموح" else "حالة إذن الإشعارات: غير مسموح",color=if(notificationAllowed && !personalPermissionDeclined)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,fontWeight=FontWeight.SemiBold)
      OutlinedButton(onClick={askPersonalPermission=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.NotificationsActive,null);Spacer(Modifier.width(7.dp));Text("السماح بإشعارات أقساطي الشخصية")}
      SettingSwitch("تذكيرات موعد القسط",personalReminders){enabled->personalReminders=enabled;personalPrefs.edit().putBoolean("reminders_enabled",enabled).apply();if(enabled)purchases.forEach{purchase->installments.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}.forEach{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}}}
-     SettingSwitch("إشعارات السداد الجزئي",partialNotifications){partialNotifications=it;personalPrefs.edit().putBoolean("partial_notifications_enabled",it).apply()}
-     SettingSwitch("إشعارات الأقساط المتأخرة",overdueNotifications){overdueNotifications=it;personalPrefs.edit().putBoolean("overdue_notifications_enabled",it).apply()}
+     SettingSwitch("إشعارات السداد الجزئي",partialNotifications){partialNotifications=it;personalPrefs.edit().putBoolean("partial_notifications_enabled",it).apply();onActivityLog("settings","أقساطي الشخصية • إشعارات السداد الجزئي: ${if(it)"مفعّلة" else "متوقفة"}")}
+     SettingSwitch("إشعارات الأقساط المتأخرة",overdueNotifications){overdueNotifications=it;personalPrefs.edit().putBoolean("overdue_notifications_enabled",it).apply();onActivityLog("settings","أقساطي الشخصية • إشعارات التأخير: ${if(it)"مفعّلة" else "متوقفة"}")}
      Text("فترة السماح قبل اعتبار القسط متأخرًا",fontWeight=FontWeight.SemiBold)
      Text("$personalGraceDays يوم",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
      Slider(value=personalGraceDays.toFloat(),onValueChange={value->
@@ -444,6 +444,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
       if(updated!=personalGraceDays){
        personalGraceDays=updated
        personalPrefs.edit().putInt("personal_grace_days",updated).apply()
+       onActivityLog("settings","أقساطي الشخصية • تغيير فترة السماح إلى $updated يوم")
        purchases.forEach{purchase->
         installments.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}
          .forEach{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}
@@ -458,9 +459,9 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      Text("فترة السماح الشخصية مستقلة عن إعدادات النشاط التجاري. كل نوع من الإشعارات مستقل ويمكن تشغيله أو إيقافه.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
     "cards"->{
-     SettingSwitch("إظهار رقم هاتف البائع على الكارت",showSellerPhoneOnCard){showSellerPhoneOnCard=it;personalPrefs.edit().putBoolean("card_show_seller_phone",it).apply()}
-     SettingSwitch("إظهار موعد الاستحقاق على الكارت",showDueOnCard){showDueOnCard=it;personalPrefs.edit().putBoolean("card_show_due",it).apply()}
-     SettingSwitch("إظهار المبلغ المتبقي على الكارت",showRemainingOnCard){showRemainingOnCard=it;personalPrefs.edit().putBoolean("card_show_remaining",it).apply()}
+     SettingSwitch("إظهار رقم هاتف البائع على الكارت",showSellerPhoneOnCard){showSellerPhoneOnCard=it;personalPrefs.edit().putBoolean("card_show_seller_phone",it).apply();onActivityLog("settings","أقساطي الشخصية • ${if(it)"إظهار" else "إخفاء"} هاتف البائع على الكارت")}
+     SettingSwitch("إظهار موعد الاستحقاق على الكارت",showDueOnCard){showDueOnCard=it;personalPrefs.edit().putBoolean("card_show_due",it).apply();onActivityLog("settings","أقساطي الشخصية • ${if(it)"إظهار" else "إخفاء"} موعد الاستحقاق على الكارت")}
+     SettingSwitch("إظهار المبلغ المتبقي على الكارت",showRemainingOnCard){showRemainingOnCard=it;personalPrefs.edit().putBoolean("card_show_remaining",it).apply();onActivityLog("settings","أقساطي الشخصية • ${if(it)"إظهار" else "إخفاء"} المبلغ المتبقي على الكارت")}
     }
     "backup"->{
      Text("النسخ الاحتياطي يشمل البائعين والمنتجات والأقساط وسجل الدفعات الشخصية فقط.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
