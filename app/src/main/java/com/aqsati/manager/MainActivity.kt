@@ -169,6 +169,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     onAccentColor: (Int) -> Unit, onDarkMode: (Boolean) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var generalInbox by remember { mutableStateOf(NotificationInbox.all(context, "general")) }
     var notificationPermissionGranted by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
     var notificationPermissionStatus by remember { mutableStateOf(if (notificationPermissionGranted) "الإشعارات مسموح بها على الجهاز." else "الإشعارات غير مسموح بها على الجهاز.") }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -211,7 +212,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     val notificationCategories = listOf("customers", "contracts", "payments", "installments", "expenses", "cash", "personal")
     val notificationCategoryPrefs = remember { mutableStateMapOf<String, Boolean>().apply { notificationCategories.forEach { put(it, settingsPrefs.getBoolean("notify_$it", true)) } } }
     val activityLogs by vm.activityLogs.collectAsState()
-    var generalInbox by remember { mutableStateOf(NotificationInbox.all(context, "general")) }
+
     val customers by vm.customers.collectAsState()
     val contracts by vm.contracts.collectAsState()
     val installments by vm.installments.collectAsState()

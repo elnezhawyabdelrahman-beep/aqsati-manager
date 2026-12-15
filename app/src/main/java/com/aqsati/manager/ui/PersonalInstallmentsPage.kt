@@ -461,7 +461,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     val currentPurchases=withContext(Dispatchers.IO){dao.backupPurchases()}
     val currentRows=withContext(Dispatchers.IO){dao.backupInstallments()}
     currentPurchases.forEach{purchase->currentRows.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}.minByOrNull{it.dueAt}?.let{row->PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)}}
-    seenPersonalIds=emptySet();personalPrefs.edit().remove("seen_installment_ids").apply()
+    refreshPersonalInbox()
    }.onSuccess{msg="تمت استعادة النسخة الشخصية بنجاح وإعادة جدولة التذكيرات."}.onFailure{msg="فشلت استعادة النسخة الشخصية: ${it.message}"}}
   }){Text("استعادة واستبدال")}},
   dismissButton={TextButton(onClick={pendingPersonalRestore=null}){Text("إلغاء")}}
