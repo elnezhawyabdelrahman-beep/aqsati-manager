@@ -673,7 +673,7 @@ private fun ActivityLogPage(events: List<com.aqsati.manager.data.ActivityLogEnti
         if (visibleEvents.isEmpty()) EmptyState("السجل فارغ حاليًا", "ستظهر هنا الأحداث الجديدة التي تتم داخل التطبيق.")
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             items(visibleEvents, key = { it.id }) { event ->
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                     Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) { Icon(when(event.category) { "customers" -> Icons.Rounded.Person; "contracts" -> Icons.Rounded.Description; "payments" -> Icons.Rounded.Payments; "expenses" -> Icons.Rounded.ReceiptLong; "cash" -> Icons.Rounded.AccountBalance; "personal" -> Icons.Rounded.ShoppingBag; else -> Icons.Rounded.History }, null, Modifier.padding(10.dp), tint = MaterialTheme.colorScheme.primary) }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -724,7 +724,7 @@ private fun CommercialNotificationsPage(notifications:List<InboxNotification>,on
   notifications.sortedByDescending{it.receivedAt}.forEach{item->
    Card(modifier=Modifier.fillMaxWidth().clickable{
     NotificationInbox.markRead(context,"general",item.id);onChanged();item.contractId?.let(onOpenContract)
-   },colors=CardDefaults.cardColors(containerColor=if(!item.isRead)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.55f)else MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(18.dp)){
+   },colors=CardDefaults.cardColors(containerColor=if(!item.isRead)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.55f)else MaterialTheme.colorScheme.surface),shape = MaterialTheme.shapes.medium){
     Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
      Row(verticalAlignment=Alignment.CenterVertically){
       if(!item.isRead)Surface(shape=CircleShape,color=Color(0xFFE53935),modifier=Modifier.size(8.dp)){}
@@ -760,7 +760,7 @@ private fun HomeDashboardPage(
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(26.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = Color(0xFF2457A6),
                 shadowElevation = 3.dp
             ) {
@@ -772,7 +772,7 @@ private fun HomeDashboardPage(
                             AqsatiText("ملخص نشاطك المالي في مكان واحد", color = Color(0xFFD6EAE4),
                                 style = MaterialTheme.typography.bodyMedium)
                         }
-                        Surface(shape = RoundedCornerShape(18.dp), color = Color(0x33FFFFFF)) {
+                        Surface(shape = MaterialTheme.shapes.medium, color = Color(0x33FFFFFF)) {
                             Icon(Icons.Rounded.AccountBalanceWallet, null,
                                 Modifier.padding(13.dp).size(30.dp), tint = Color.White)
                         }
@@ -785,7 +785,7 @@ private fun HomeDashboardPage(
             }
         }
         item {
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+            Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AqsatiText("إجراءات سريعة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     AqsatiText("اختصارات مستقلة للمهام اليومية، بعيدًا عن مؤشرات وتقارير النشاط.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -842,7 +842,7 @@ private fun HomeDashboardPage(
             if (upcomingDueLabels.isEmpty()) {
                 AqsatiText("لا توجد أقساط قادمة مسجلة حالياً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else upcomingDueLabels.forEach { line ->
-                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+                Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Rounded.Event, null, tint = MaterialTheme.colorScheme.primary)
@@ -857,7 +857,7 @@ private fun HomeDashboardPage(
             if (recentActivityLabels.isEmpty()) {
                 AqsatiText("لا توجد عمليات أو تحصيلات مسجلة بعد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else recentActivityLabels.forEach { line ->
-                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+                Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Rounded.History, null, tint = MaterialTheme.colorScheme.primary)
@@ -884,11 +884,11 @@ private fun DashboardMetric(
         label.contains("متبقي") || label.contains("مستحق") -> Color(0xFFFFF6DF)
         else -> Color(0xFFEAF1FA)
     }
-    Surface(modifier, shape = RoundedCornerShape(22.dp), color = tint, tonalElevation = 1.dp) {
+    Surface(modifier, shape = MaterialTheme.shapes.medium, color = tint, tonalElevation = 1.dp) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = 0.78f)) {
+                Surface(shape = MaterialTheme.shapes.medium, color = Color.White.copy(alpha = 0.78f)) {
                     Icon(icon, null, Modifier.padding(10.dp).size(23.dp), tint = Color(0xFF365B55))
                 }
                 Spacer(Modifier.weight(1f))
@@ -908,7 +908,7 @@ private fun DashboardStatusAction(
 ) {
     Surface(
         modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.medium,
         color = background,
         tonalElevation = 1.dp
     ) {
@@ -931,7 +931,7 @@ private fun DashboardStatusAction(
 private fun DashboardAction(
     label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier
 ) {
-    Surface(modifier.clickable(onClick = onClick), shape = RoundedCornerShape(18.dp),
+    Surface(modifier.clickable(onClick = onClick), shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
         Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -962,7 +962,7 @@ private fun SidebarContent(selected: Page, compact: Boolean, onSelect: (Page) ->
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFE8F0FF)) {
+            Surface(shape = MaterialTheme.shapes.medium, color = Color(0xFFE8F0FF)) {
                 Icon(Icons.Rounded.AccountBalanceWallet, null,
                     Modifier.padding(12.dp).size(27.dp), tint = Color(0xFF2457A6))
             }
@@ -1022,7 +1022,7 @@ private fun SidebarItem(page: Page, selected: Boolean, modifier: Modifier = Modi
         label = { AqsatiText(page.title, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
         selected = selected,
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = NavigationDrawerItemDefaults.colors(
             selectedContainerColor = Color(0xFFE8F0FF),
             selectedIconColor = Color(0xFF2457A6),
@@ -1048,7 +1048,7 @@ private fun MoreSectionsPage(modifier: Modifier = Modifier, onSelect: (Page) -> 
                 rowPages.forEach { item ->
                     Surface(
                         modifier = Modifier.weight(1f).height(112.dp).clickable { onSelect(item) },
-                        shape = RoundedCornerShape(18.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = Color.White,
                         shadowElevation = 1.dp
                     ) {
@@ -1089,7 +1089,7 @@ private fun EmptySectionPage(title: String, modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(shape = RoundedCornerShape(26.dp), color = Color.White, shadowElevation = 1.dp) {
+            Surface(shape = MaterialTheme.shapes.medium, color = Color.White, shadowElevation = 1.dp) {
                 Icon(Icons.Rounded.Construction, null, Modifier.padding(24.dp).size(42.dp),
                     tint = Color(0xFF2457A6))
             }
@@ -1175,7 +1175,7 @@ private fun CustomersPage(customers: List<CustomerEntity>, onOpen: (CustomerEnti
         items(customers, key = { it.id }) { customer ->
             Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f), tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth().clickable { onOpen(customer) }) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
                         Icon(Icons.Rounded.Person, null, Modifier.padding(12.dp), tint = MaterialTheme.colorScheme.primary)
                     }
                     Spacer(Modifier.width(12.dp))
@@ -1195,7 +1195,7 @@ private fun CustomerDetails(customer: CustomerEntity, vm: AqsatiViewModel, onAdd
     val contracts by vm.observeCustomerContracts(customer.id).collectAsState(initial = emptyList())
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) {
+            Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AqsatiText(customer.fullName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     AqsatiText("الهاتف: ${if (FinancialPrivacy.hidden) "••••••" else customer.phone ?: "غير مسجل"}")
@@ -1237,7 +1237,7 @@ private fun ContractsPage(vm: AqsatiViewModel) {
             val paid = rows.sumOf { it.paidPiasters }
             val isCancelled = contract.status == "CANCELLED"
             val isCompleted = contract.status == "COMPLETED"
-            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp), shadowElevation = 1.dp) {
+            Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium, shadowElevation = 1.dp) {
                 Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -1549,7 +1549,7 @@ private fun InstallmentsPage(
             if (feedback.isNotBlank()) AqsatiText(feedback, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.primary)
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
-                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
                         Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             AqsatiText("ملخص العملية", fontWeight = FontWeight.Bold)
                             AqsatiText("إجمالي الأقساط: " + money(total))
@@ -1576,7 +1576,7 @@ private fun InstallmentsPage(
                         else -> Color(0xFFFCE8E8)
                     }
                     Surface(Modifier.fillMaxWidth().clickable { detailRow = row },
-                        shape = RoundedCornerShape(18.dp), color = statusSurface, tonalElevation = 1.dp) {
+                        shape = MaterialTheme.shapes.medium, color = statusSurface, tonalElevation = 1.dp) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
@@ -1666,7 +1666,7 @@ private fun InstallmentsPage(
 
 @Composable
 private fun InstallmentSummaryChip(label: String, value: String, modifier: Modifier = Modifier, isAlert: Boolean = false) {
-    Surface(modifier, shape = RoundedCornerShape(14.dp),
+    Surface(modifier, shape = MaterialTheme.shapes.medium,
         color = if (isAlert) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             AqsatiText(label, style = MaterialTheme.typography.labelSmall,
@@ -1746,7 +1746,7 @@ private fun CashPage(
         cashEntries.filter { it.contractId == c.id && it.direction == "OUT" }.sumOf { it.amountPiasters }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AqsatiText("إجمالي الصندوق", fontWeight = FontWeight.Bold)
                     AqsatiText(money(balance), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
@@ -1794,7 +1794,7 @@ private fun CashPage(
             val incoming = rows.sumOf { contractIn(it) } + cashEntries.filter { it.customerId == customer.id && it.contractId == null && it.direction == "IN" }.sumOf { it.amountPiasters }
             val outgoing = rows.sumOf { contractOut(it) } + expenses.filter { it.customerId == customer.id && it.contractId == null && it.paidFromCash }.sumOf { it.amountPiasters } +
                 cashEntries.filter { it.customerId == customer.id && it.contractId == null && it.direction == "OUT" }.sumOf { it.amountPiasters }
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     AqsatiText(customer.fullName, fontWeight = FontWeight.Bold)
                     AqsatiText(rows.size.toString() + " منتج / عملية", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2100,7 +2100,7 @@ private fun ExpensesPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, on
             }
         }
         item {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AqsatiText("إجمالي مصروفات النشاط", fontWeight = FontWeight.Bold)
                     AqsatiText(money(purchaseTotal + extraTotal), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
@@ -2121,7 +2121,7 @@ private fun ExpensesPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, on
         items(allContracts, key = { "expense-product-" + it.id }) { c ->
             val cost = vm.purchaseCostPiasters(c) ?: 0L
             val extras = extraExpenses.filter { it.contractId == c.id }
-            Surface(Modifier.fillMaxWidth().clickable(enabled = !selectingProducts) { onOpenContract(c) }, shape = RoundedCornerShape(18.dp), color = when ((c.id % 4).toInt()) {
+            Surface(Modifier.fillMaxWidth().clickable(enabled = !selectingProducts) { onOpenContract(c) }, shape = MaterialTheme.shapes.medium, color = when ((c.id % 4).toInt()) {
                     0 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.40f)
                     1 -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.36f)
                     2 -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.38f)
@@ -2188,7 +2188,7 @@ private fun ExpensesPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, on
         items(extraExpenses, key = { "expense-extra-" + it.id }) { expense ->
             val customer = customers.firstOrNull { it.id == expense.customerId }
             val product = contracts.firstOrNull { it.id == expense.contractId }
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (selectingExpenses) Checkbox(checked = expense.id in selectedExpenseIds, onCheckedChange = { checked ->
@@ -2383,7 +2383,7 @@ private fun ProfitsPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, onO
         expenses.filter { it.contractId == null }.sumOf { it.amountPiasters }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         item {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AqsatiText("إجمالي أرباح النشاط", fontWeight = FontWeight.Bold)
                     AqsatiText("الربح المتوقع قبل المصروفات", style = MaterialTheme.typography.bodySmall)
@@ -2399,7 +2399,7 @@ private fun ProfitsPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, onO
             val purchase = cost(c)
             val collectedValue = collectedFor(c)
             val extras = extraFor(c)
-            Surface(Modifier.fillMaxWidth().clickable { onOpenContract(c) }, shape = RoundedCornerShape(18.dp), color = when ((c.id % 4).toInt()) {
+            Surface(Modifier.fillMaxWidth().clickable { onOpenContract(c) }, shape = MaterialTheme.shapes.medium, color = when ((c.id % 4).toInt()) {
                     0 -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.42f)
                     1 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
                     2 -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f)
@@ -2430,7 +2430,7 @@ private fun ProfitsPage(vm: AqsatiViewModel, onOpenCustomer: (Long) -> Unit, onO
             val customerExtras = expenses.filter { it.customerId == customer.id && it.contractId == null }.sumOf { it.amountPiasters }
             val customerExpected = earningRows.sumOf { it.totalInstallmentPiasters - cost(it) }
             val customerRealized = rows.sumOf { collectedFor(it) - cost(it) - extraFor(it) } - customerExtras
-            Surface(Modifier.fillMaxWidth().clickable { onOpenCustomer(customer.id) }, shape = RoundedCornerShape(18.dp), color = when ((customer.id % 3).toInt()) {
+            Surface(Modifier.fillMaxWidth().clickable { onOpenCustomer(customer.id) }, shape = MaterialTheme.shapes.medium, color = when ((customer.id % 3).toInt()) {
                     0 -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.40f)
                     1 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
                     else -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.38f)
@@ -2555,7 +2555,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
     val profitColor = MaterialTheme.colorScheme.secondary
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AqsatiText("لغة ملفات التقارير", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     FilterChip(selected = reportLanguage == "ar", onClick = { reportLanguage = "ar" }, label = { AqsatiText("العربية") })
@@ -2564,7 +2564,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
             }
         }
         item {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     AqsatiText("ملخص النشاط المالي", fontWeight = FontWeight.Bold)
                     AqsatiText("قيمة عمليات التقسيط", style = MaterialTheme.typography.bodySmall)
@@ -2581,7 +2581,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
             }
         }
         item {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AqsatiText("حركة الصندوق حسب الفترة", fontWeight = FontWeight.Bold)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -2645,7 +2645,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
                     }
                     if (selectedMonthIndex in months.indices) {
                         val selected = months[selectedMonthIndex]
-                        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 AqsatiText("تفاصيل الفترة المحددة: ${selected.label}", fontWeight = FontWeight.Bold)
                                 MoneyLine("الداخل", selected.incoming)
@@ -2661,7 +2661,7 @@ private fun ReportsPage(vm: AqsatiViewModel) {
         }
         item { AqsatiText("تفاصيل الحركة " + reportPeriod, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(months) { month ->
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     AqsatiText(month.label, fontWeight = FontWeight.Bold)
                     MoneyLine("الداخل", month.incoming)
@@ -2735,7 +2735,7 @@ private fun ReceiptsPage(
         .values.sortedByDescending { rows -> rows.maxOfOrNull { it.paidAt } ?: 0L }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AqsatiText("لغة المستند", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     FilterChip(selected = documentLanguage == "ar", onClick = { documentLanguage = "ar" }, label = { AqsatiText("العربية") })
@@ -2748,7 +2748,7 @@ private fun ReceiptsPage(
         items(contracts, key = { "contract-pdf-" + it.id }) { contract ->
             val customer = customers.firstOrNull { it.id == contract.customerId }
             val rows = installments.filter { it.contractId == contract.id }.sortedBy { it.dueAt }
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     AqsatiText("عقد #${contract.id} • ${contract.productName}", fontWeight = FontWeight.Bold)
                     AqsatiText(customer?.fullName ?: "عميل غير معروف", style = MaterialTheme.typography.bodySmall)
@@ -2845,7 +2845,7 @@ private fun ReceiptsPage(
             val customer = customers.firstOrNull { it.id == contract?.customerId }
             val receiptNo = group.firstOrNull()?.receiptNumber ?: "PAY-" + group.first().id
             val total = group.sumOf { it.amountPiasters }
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AqsatiText("إيصال $receiptNo", fontWeight = FontWeight.Bold)
                     AqsatiText((customer?.fullName ?: "عميل") + " • " + (contract?.productName ?: "عملية"), style = MaterialTheme.typography.bodySmall)
@@ -3035,7 +3035,7 @@ private fun SettingsPage(
                 Triple("privacy", label("الأمان والخصوصية", "Security & privacy"), label("حماية البيانات والتفضيلات", "Data protection and preferences"))
             )
             rows.forEach { row ->
-                Surface(Modifier.fillMaxWidth().clickable { page = row.first }, shape = RoundedCornerShape(18.dp),
+                Surface(Modifier.fillMaxWidth().clickable { page = row.first }, shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         val iconAndTint = when (row.first) {
@@ -3061,7 +3061,7 @@ private fun SettingsPage(
         } else if (page == "language") {
             AqsatiText(label("اختيار لغة واجهة التطبيق", "Choose the app interface language"), fontWeight = FontWeight.Bold)
             listOf("ar" to label("العربية الفصحى", "Standard Arabic"), "eg" to label("اللهجة المصرية", "Egyptian Arabic"), "en" to "English").forEach { option ->
-                Surface(Modifier.fillMaxWidth().clickable { onLanguage(option.first) }, shape = RoundedCornerShape(14.dp),
+                Surface(Modifier.fillMaxWidth().clickable { onLanguage(option.first) }, shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = language == option.first, onClick = { onLanguage(option.first) })
@@ -3072,7 +3072,7 @@ private fun SettingsPage(
         } else if (page == "activity") {
             AqsatiText(label("سجل النشاط الكامل موجود في قسم المزيد.", "Full activity history is available under More."), style = MaterialTheme.typography.bodySmall)
         } else if (page == "alerts") {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AqsatiText(label("إذن الإشعارات", "Notification permission"), fontWeight = FontWeight.Bold)
                     AqsatiText(if (notificationPermissionGranted && !notificationPermissionDeclined) label("مسموح: يمكن للتطبيق إرسال الإشعارات.", "Allowed: app notifications are enabled.") else label("غير مسموح: لن تصلك إشعارات حتى تمنح الإذن.", "Not allowed: notifications are blocked until permission is granted."), color = if (notificationPermissionGranted && !notificationPermissionDeclined) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -3091,7 +3091,7 @@ private fun SettingsPage(
                 }
             }
         } else if (page == "grace") {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(shape = CircleShape, color = Color(0xFFD97706).copy(alpha = 0.13f), modifier = Modifier.size(46.dp)) {
@@ -3113,7 +3113,7 @@ private fun SettingsPage(
                 }
             }
         } else if (page == "appearance") {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         AqsatiText(label("الوضع الليلي", "Dark mode"), fontWeight = FontWeight.SemiBold)
@@ -3140,7 +3140,7 @@ private fun SettingsPage(
                 AqsatiText(label("النسخ التلقائية المتاحة", "Available automatic backups"), fontWeight = FontWeight.Bold)
                 automaticBackupFiles.forEach { backupFile ->
                     val isPersonal = backupFile.name.startsWith("personal-")
-                    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Icon(Icons.Rounded.Backup, null, tint = MaterialTheme.colorScheme.primary)
                             Column(Modifier.weight(1f)) {
@@ -3171,7 +3171,7 @@ private fun SettingsPage(
             InfoCard(label("حماية البيانات", "Data protection"),
                 label("بيانات تكلفة الشراء الحساسة محفوظة بصورة مشفرة على الجهاز. قفل التطبيق يطلب رمز الحماية عند فتح التطبيق وبعد مغادرته.", "Sensitive purchase-cost data is encrypted on device. App lock requests your PIN on launch and after leaving the app."),
                 label("تفضيلات اللغة والمظهر والتنبيهات محفوظة محلياً.", "Language, appearance and notification preferences are stored locally."))
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         AqsatiText(label("إخفاء الأرقام المالية", "Hide financial amounts"), fontWeight = FontWeight.Bold)
@@ -3389,7 +3389,7 @@ private fun AssistantBubble(onClick: () -> Unit) {
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (label.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp), shadowElevation = 3.dp) {
+        if (label.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium, shadowElevation = 3.dp) {
             AqsatiText(label, Modifier.padding(horizontal = 10.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
         }
         FloatingActionButton(onClick = onClick, containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White, modifier = Modifier.size(54.dp)) {
