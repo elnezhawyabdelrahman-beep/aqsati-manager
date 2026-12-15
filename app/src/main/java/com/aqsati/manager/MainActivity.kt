@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
             NotificationInbox.markRead(this, scope, id)
         }
         val reminderPrefs = getSharedPreferences("aqsati_settings", MODE_PRIVATE)
+        FinancialPrivacy.hidden = reminderPrefs.getBoolean("hide_financial_values", false)
         ReminderScheduler.schedule(applicationContext, reminderPrefs.getBoolean("installment_reminders", true))
         com.aqsati.manager.data.AutomaticBackupWorker.schedule(applicationContext)
         val database = Room.databaseBuilder(applicationContext, AqsatiDatabase::class.java, "aqsati.db")
@@ -116,6 +117,7 @@ class MainActivity : ComponentActivity() {
             var darkMode by remember { mutableStateOf(reminderPrefs.getBoolean("dark_mode", false)) }
             var accentColor by remember { mutableIntStateOf(reminderPrefs.getInt("accent_color", 0xFF2457A6.toInt())) }
             AqsatiTheme(darkMode, accentColor) {
+                AppLockGate(OwnerVault(applicationContext)) {
                 AqsatiApp(vm, database, darkMode, accentColor,
                     initialContractId = intent.getLongExtra("open_contract_id", -1L).takeIf { it > 0L },
                     initialPersonalPurchaseId = intent.getLongExtra("open_personal_purchase_id", -1L).takeIf { it > 0L },
@@ -125,6 +127,7 @@ class MainActivity : ComponentActivity() {
                 }) { enabled ->
                     darkMode = enabled
                     reminderPrefs.edit().putBoolean("dark_mode", enabled).apply()
+                }
                 }
             }
         }
@@ -3341,7 +3344,7 @@ private fun parseMoney(value: String): Long {
     val normalized = value.trim().replace(',', '.')
     return ((normalized.toDoubleOrNull() ?: 0.0) * 100.0).toLong()
 }
-private fun money(piasters: Long): String = "%,.2f ج.م".format(Locale.US, piasters / 100.0)
+private fun money(piasters: Long): String = FinancialPrivacy.display(piasters)
 private fun docMoney(piasters: Long): String = String.format(Locale.US, "%.2f EGP", piasters / 100.0)
 private fun date(time: Long): String = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(time))
 
