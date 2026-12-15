@@ -573,7 +573,12 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
 @Composable
 private fun ActivityLogPage(events: List<com.aqsati.manager.data.ActivityLogEntity>, onUndo: () -> Unit = {}) {
     val visibleEvents = events.filter { it.category != "trash_commercial" && it.category != "trash_personal" }
-    val latestUndoId = visibleEvents.maxByOrNull { it.id }?.takeIf { it.category == "undo_snapshot" || it.category == "undo_snapshot_personal" }?.id
+    val undoWindowMillis = 48L * 60L * 60L * 1000L
+    val now = System.currentTimeMillis()
+    val latestUndoId = visibleEvents.maxByOrNull { it.id }?.takeIf {
+        (it.category == "undo_snapshot" || it.category == "undo_snapshot_personal") &&
+            now - it.createdAt <= undoWindowMillis
+    }?.id
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         AqsatiText("سجل نشاط التطبيق", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         AqsatiText("كل الإضافات والتعديلات والتحصيلات والحركات المسجلة تظهر هنا مرتبة من الأحدث.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -587,7 +592,13 @@ private fun ActivityLogPage(events: List<com.aqsati.manager.data.ActivityLogEnti
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             AqsatiText(event.title, fontWeight = FontWeight.Bold)
                             if (event.category == "undo_snapshot" || event.category == "undo_snapshot_personal") {
-                                AqsatiText("تم حفظ نسخة من البيانات قبل هذا الإجراء. يمكنك التراجع عنه ما دام لم يحدث تعديل آخر بعده.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val stillValid = now - event.createdAt <= undoWindowMillis
+                                AqsatiText(
+                                    if (stillValid) "تم حفظ نسخة قبل هذا الإجراء. التراجع متاح لمدة 48 ساعة، بشرط عدم تنفيذ إجراء آخر بعده."
+                                    else "انتهت مهلة التراجع عن هذا الإجراء بعد مرور 48 ساعة.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (stillValid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outline
+                                )
                             } else if (event.details.isNotBlank()) AqsatiText(event.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             AqsatiText("${date(event.createdAt)} • ${SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(event.createdAt))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                             if (event.id == latestUndoId) {
