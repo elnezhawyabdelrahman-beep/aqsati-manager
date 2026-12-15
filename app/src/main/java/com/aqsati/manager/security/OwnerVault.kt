@@ -21,7 +21,7 @@ class OwnerVault(context: Context) {
     fun hasPassword(): Boolean = prefs.contains("password_hash") && prefs.contains("password_salt")
 
     fun setPassword(password: CharArray) {
-        require(password.size >= 6) { "Password must contain at least 6 characters" }
+        require(password.size >= 4) { "Password must contain at least 4 characters" }
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val hash = derive(password, salt)
         prefs.edit()
