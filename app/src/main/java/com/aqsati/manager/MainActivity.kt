@@ -141,7 +141,14 @@ private fun AppLockGate(vault: OwnerVault, content: @Composable () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val lockPrefs = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
-    val lockEnabled = remember { lockPrefs.getBoolean("app_lock_enabled", vault.hasPassword()) }
+    var lockEnabled by remember { mutableStateOf(lockPrefs.getBoolean("app_lock_enabled", vault.hasPassword())) }
+    DisposableEffect(lockPrefs, vault) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "app_lock_enabled") lockEnabled = lockPrefs.getBoolean("app_lock_enabled", vault.hasPassword())
+        }
+        lockPrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { lockPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     var unlocked by remember { mutableStateOf(false) }
     var credential by remember { mutableStateOf("") }
     var confirmCredential by remember { mutableStateOf("") }
@@ -3218,6 +3225,7 @@ private fun SettingsPage(
     var automaticBackupFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     val privacyPrefs = remember { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
     var hideFinancialValues by remember { mutableStateOf(privacyPrefs.getBoolean("hide_financial_values", false)) }
+    var appLockEnabled by remember { mutableStateOf(privacyPrefs.getBoolean("app_lock_enabled", OwnerVault(context).hasPassword())) }
     var reminderDaysBefore by remember { mutableIntStateOf(privacyPrefs.getInt("commercial_reminder_days_before", 2).coerceIn(0, 30)) }
     var showPinChange by remember { mutableStateOf(false) }
     var currentPin by remember { mutableStateOf("") }
@@ -3475,8 +3483,9 @@ private fun SettingsPage(
                         AqsatiText(label("عند التفعيل سيطلب التطبيق وسيلة الحماية عند فتحه والعودة إليه. عند الإيقاف لن يطلب رمزًا.", "When enabled, the app asks for your security method on launch and return. When disabled, no credential is required."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(
-                        checked = privacyPrefs.getBoolean("app_lock_enabled", OwnerVault(context).hasPassword()),
+                        checked = appLockEnabled,
                         onCheckedChange = { enabled ->
+                            appLockEnabled = enabled
                             privacyPrefs.edit().putBoolean("app_lock_enabled", enabled).apply()
                             status = if (enabled) label("تم تفعيل قفل التطبيق. سيُطلب إعداد وسيلة حماية إذا لم تكن موجودة.", "App lock enabled. Set up a security method if none exists.")
                                 else label("تم إيقاف قفل التطبيق.", "App lock disabled.")
