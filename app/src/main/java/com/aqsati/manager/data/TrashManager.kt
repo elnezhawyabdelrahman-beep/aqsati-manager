@@ -27,14 +27,9 @@ object TrashManager {
    "cash"->{val e=root.getJSONArray("cashEntries").one{it.getLong("id")==id}!!;listOf("الحركة: "+e.getString("title"),"المبلغ: "+money(e.getLong("amountPiasters")),"الاتجاه: "+if(e.optString("direction")=="IN")"داخل" else "خارج","التاريخ: "+date(e.getLong("createdAt")))}
    "seller"->{val s=root.getJSONArray("sellers").one{it.getLong("id")==id}!!;listOf("البائع: "+s.getString("name"),"الهاتف: "+s.optString("phone").ifBlank{"غير مسجل"},"عدد المنتجات: "+root.getJSONArray("purchases").many{it.getLong("sellerId")==id}.size)}
    "purchase"->{val p=root.getJSONArray("purchases").one{it.getLong("id")==id}!!;val seller=root.getJSONArray("sellers").one{it.getLong("id")==p.getLong("sellerId")};listOf("المنتج: "+p.getString("productName"),"البائع: "+(seller?.optString("name")?:"غير معروف"),"الإجمالي: "+money(p.getLong("totalPiasters")),"المقدم: "+money(p.getLong("downPaymentPiasters")),"عدد الأقساط: "+p.optInt("installmentCount"))}
-   "installment_personal"->emptyList()
-   else->{
-    if(r.personal&&r.type=="installment"){val i=root.getJSONArray("installments").one{it.getLong("id")==id}!!;val p=root.getJSONArray("purchases").one{it.getLong("id")==i.getLong("purchaseId")};listOf("المنتج: "+(p?.optString("productName")?:"غير معروف"),"قيمة القسط: "+money(i.getLong("amountPiasters")),"المسدد: "+money(i.optLong("paidPiasters")),"المتبقي: "+money((i.getLong("amountPiasters")-i.optLong("paidPiasters")).coerceAtLeast(0)),"الاستحقاق: "+date(i.getLong("dueAt")))}
-    else if(r.personal&&r.type=="payment"){val p=root.getJSONArray("payments").one{it.getLong("id")==id}!!;val i=root.getJSONArray("installments").one{it.getLong("id")==p.getLong("installmentId")};val product=i?.let{root.getJSONArray("purchases").one{v->v.getLong("id")==it.getLong("purchaseId")}};listOf("المنتج: "+(product?.optString("productName")?:"غير معروف"),"المبلغ: "+money(p.getLong("amountPiasters")),"التاريخ: "+date(p.getLong("paidAt")))}
-    else->emptyList()
-   }
-  }
- }.getOrDefault(emptyList())
+   else->emptyList()
+  }.getOrDefault(emptyList())
+ }
  fun records(logs:List<ActivityLogEntity>)=logs.filter{it.category==COMMERCIAL||it.category==PERSONAL}.mapNotNull{
   runCatching{val o=JSONObject(it.details);Record(it,o.getString("type"),o.getLong("id"),it.category==PERSONAL)}.getOrNull()
  }
