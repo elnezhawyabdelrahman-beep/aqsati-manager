@@ -519,10 +519,14 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                                 IconButton(onClick = { globalSearchQuery = ""; showGlobalSearch = true }) {
                                     Icon(Icons.Rounded.Search, contentDescription = localizedAqsatiLabel("بحث شامل"))
                                 }
-                                BadgedBox(badge = { if (commercialUnreadCount > 0) Badge(containerColor = Color(0xFF2EAD63)) }) {
+                                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                                     IconButton(onClick = { generalInbox = NotificationInbox.all(context, "general"); navigate(Page.NOTIFICATIONS) }) {
                                         Icon(Icons.Rounded.NotificationsNone, contentDescription = localizedAqsatiLabel("إشعارات النشاط التجاري"))
                                     }
+                                    if (commercialUnreadCount > 0) Surface(
+                                        modifier = Modifier.align(Alignment.Center).offset(x = 9.dp, y = 8.dp).size(10.dp),
+                                        shape = CircleShape, color = Color(0xFF22B85A)
+                                    ) {}
                                 }
                                 IconButton(onClick = { navigate(Page.SETTINGS) }) {
                                     Icon(Icons.Rounded.Settings, contentDescription = localizedAqsatiLabel("إعدادات النشاط التجاري"))
@@ -825,6 +829,7 @@ private fun CommercialNotificationsPage(
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var confirmDeleteSelected by remember { mutableStateOf(false) }
+    var pendingDeleteId by remember { mutableStateOf<String?>(null) }
     val allIds = notifications.map { it.id }.toSet()
     Column(
         Modifier.fillMaxSize().padding(18.dp),
@@ -882,8 +887,8 @@ private fun CommercialNotificationsPage(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (!item.isRead) MaterialTheme.colorScheme.primaryContainer.copy(alpha = .55f)
-                            else MaterialTheme.colorScheme.surface
+                            containerColor = if (!item.isRead) Color(0xFFE8F5EC)
+                            else MaterialTheme.colorScheme.surfaceVariant
                         ),
                         shape = MaterialTheme.shapes.medium
                     ) {
@@ -914,7 +919,7 @@ private fun CommercialNotificationsPage(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                IconButton(onClick = { NotificationInbox.delete(context, "general", item.id); onChanged(); selectedIds = selectedIds - item.id }) {
+                                IconButton(onClick = { pendingDeleteId = item.id }) {
                                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف الإشعار", tint = MaterialTheme.colorScheme.error)
                                 }
                             }
@@ -928,7 +933,7 @@ private fun CommercialNotificationsPage(
                                         NotificationInbox.markRead(context, "general", item.id)
                                         onChanged()
                                         onOpenInstallment(item.contractId, item.installmentId)
-                                    }) { AqsatiText("عرض تفاصيل القسط") }
+                                    }) { AqsatiText("التفاصيل") }
                                 }
                             }
                         }
@@ -937,6 +942,21 @@ private fun CommercialNotificationsPage(
             }
         }
     }
+    if (pendingDeleteId != null) AlertDialog(
+        onDismissRequest = { pendingDeleteId = null },
+        title = { AqsatiText("تأكيد حذف الإشعار") },
+        text = { AqsatiText("هل أنت متأكد أنك تريد حذف هذا الإشعار؟") },
+        confirmButton = {
+            TextButton(onClick = {
+                val id = pendingDeleteId
+                if (id != null) NotificationInbox.delete(context, "general", id)
+                pendingDeleteId = null
+                if (id != null) selectedIds = selectedIds - id
+                onChanged()
+            }) { AqsatiText("تأكيد الحذف", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { pendingDeleteId = null }) { AqsatiText("إلغاء") } }
+    )
     if (confirmDeleteAll) AlertDialog(
         onDismissRequest = { confirmDeleteAll = false },
         title = { AqsatiText("حذف كل الإشعارات؟") },
