@@ -7,9 +7,12 @@ object NotificationInbox{
  private const val FILE="aqsati_notification_inbox";private const val KEY="items";private val lock=Any()
  fun all(context:Context,scope:String):List<InboxNotification> = synchronized(lock){read(context,scope).sortedByDescending{it.receivedAt}}
  fun unreadCount(context:Context,scope:String):Int=all(context,scope).count{!it.isRead}
- fun add(context:Context,scope:String,id:String,title:String,message:String,contractId:Long?=null,personalPurchaseId:Long?=null,receivedAt:Long=System.currentTimeMillis())=synchronized(lock){
+ fun add(context:Context,scope:String,id:String,title:String,message:String,contractId:Long?=null,personalPurchaseId:Long?=null,receivedAt:Long=System.currentTimeMillis()):Boolean=synchronized(lock){
   val items=read(context,scope).toMutableList()
-  if(items.none{it.id==id}){items.add(InboxNotification(id,title,message,receivedAt,false,contractId,personalPurchaseId));write(context,scope,items)}
+  if(items.any{it.id==id}) return@synchronized false
+  items.add(InboxNotification(id,title,message,receivedAt,false,contractId,personalPurchaseId))
+  write(context,scope,items)
+  true
  }
  fun markRead(context:Context,scope:String,id:String)=synchronized(lock){write(context,scope,read(context,scope).map{if(it.id==id)it.copy(isRead=true)else it})}
  fun delete(context:Context,scope:String,id:String)=synchronized(lock){write(context,scope,read(context,scope).filterNot{it.id==id})}
