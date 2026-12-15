@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -849,7 +851,11 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                     installment.paidPiasters > 0L -> Color(0xFFFFF2D5)
                                     else -> Color(0xFFFCE7E7)
                                 }
-                                Surface(color = if (installment.id == openInstallmentId) MaterialTheme.colorScheme.tertiaryContainer else rowColor, shape = MaterialTheme.shapes.medium, border = if (installment.id == openInstallmentId) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.tertiary) else null) {
+                                val installmentBringRequester = remember(installment.id) { BringIntoViewRequester() }
+                                LaunchedEffect(openInstallmentId) {
+                                    if (openInstallmentId == installment.id) installmentBringRequester.bringIntoView()
+                                }
+                                Surface(modifier = Modifier.fillMaxWidth().bringIntoViewRequester(installmentBringRequester), color = if (installment.id == openInstallmentId) MaterialTheme.colorScheme.tertiaryContainer else rowColor, shape = MaterialTheme.shapes.medium, border = if (installment.id == openInstallmentId) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.tertiary) else null) {
                                     Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             if (selectingInstallments) Checkbox(checked = installment.id in selectedInstallmentIds, onCheckedChange = { checked ->
