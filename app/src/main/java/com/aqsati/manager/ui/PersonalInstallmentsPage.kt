@@ -191,12 +191,12 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      items(visibleProductRows,key={it.id}){row->
       val left=row.amountPiasters-row.paidPiasters;val late=row.dueAt+personalGraceMillis<System.currentTimeMillis()&&left>0
       val bg=when{left==0L->Color(0xFFE3F5E8);late->Color(0xFFFFE5E5);row.paidPiasters>0->Color(0xFFFFF2CC);else->MaterialTheme.colorScheme.surfaceVariant}
-      Card(colors=CardDefaults.cardColors(containerColor=bg),shape=RoundedCornerShape(18.dp),border=androidx.compose.foundation.BorderStroke(1.dp,when{left==0L->Color(0xFF9DD9AC);late->Color(0xFFF2A0A0);row.paidPiasters>0->Color(0xFFE8C45D);else->MaterialTheme.colorScheme.outlineVariant})){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+      Card(colors=CardDefaults.cardColors(containerColor=bg),shape = MaterialTheme.shapes.medium,border=androidx.compose.foundation.BorderStroke(1.dp,when{left==0L->Color(0xFF9DD9AC);late->Color(0xFFF2A0A0);row.paidPiasters>0->Color(0xFFE8C45D);else->MaterialTheme.colorScheme.outlineVariant})){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
        Row(verticalAlignment=Alignment.CenterVertically){
         if(selectingPersonalInstallments)Checkbox(checked=row.id in selectedPersonalInstallmentIds,onCheckedChange={checked->selectedPersonalInstallmentIds=if(checked)selectedPersonalInstallmentIds+row.id else selectedPersonalInstallmentIds-row.id})
         Text("القسط ${productRows.indexOf(row)+1}",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
         if(!selectingPersonalInstallments){IconButton(onClick={editingPersonalInstallment=row}){Icon(Icons.Rounded.Edit,null)};IconButton(onClick={deletingPersonalInstallment=row}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}}
-        Surface(color=when{left==0L->Color(0xFFBFE8C9);late->Color(0xFFFFCACA);row.paidPiasters>0->Color(0xFFFFDF8A);else->MaterialTheme.colorScheme.surfaceVariant},shape=RoundedCornerShape(30.dp)){Text(when{left==0L->"مدفوع";late->"متأخر";row.paidPiasters>0->"مدفوع جزئيًا";row.dueAt<System.currentTimeMillis()+86400000L->"مستحق قريبًا";else->"قادم"},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium,color=Color(0xFF28332D))}}
+        Surface(color=when{left==0L->Color(0xFFBFE8C9);late->Color(0xFFFFCACA);row.paidPiasters>0->Color(0xFFFFDF8A);else->MaterialTheme.colorScheme.surfaceVariant},shape = MaterialTheme.shapes.medium){Text(when{left==0L->"مدفوع";late->"متأخر";row.paidPiasters>0->"مدفوع جزئيًا";row.dueAt<System.currentTimeMillis()+86400000L->"مستحق قريبًا";else->"قادم"},modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium,color=Color(0xFF28332D))}}
        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Rounded.CalendarMonth,null,tint=MaterialTheme.colorScheme.primary);Text("موعد الاستحقاق: ${pDate(row.dueAt)}",fontWeight=FontWeight.Medium)}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("قيمة القسط",pMoney(row.amountPiasters),Modifier.weight(1f));PCard("المتبقي",pMoney(left),Modifier.weight(1f))}
         if(row.paidPiasters>0)PCard("تم سداده",pMoney(row.paidPiasters))
@@ -205,7 +205,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
         HorizontalDivider()
         Text("سجل دفعات القسط",fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.labelMedium)
         paymentHistory.forEach{payment->
-         Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface.copy(alpha=.8f)),shape=RoundedCornerShape(10.dp)){
+         Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface.copy(alpha=.8f)),shape = MaterialTheme.shapes.medium){
           Column(Modifier.fillMaxWidth().padding(9.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
            Text(pMoney(payment.amountPiasters),fontWeight=FontWeight.Bold)
            Text("${pDate(payment.paidAt)} • ${SimpleDateFormat("hh:mm a",Locale.getDefault()).format(Date(payment.paidAt))}",style=MaterialTheme.typography.bodySmall)
@@ -246,7 +246,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)){items(sellerProducts,key={it.id}){p->
      val rows=installments.filter{it.purchaseId==p.id};val pPaid=p.downPaymentPiasters+payments.filter{pay->rows.any{it.id==pay.installmentId}}.sumOf{it.amountPiasters};val left=(p.totalPiasters-pPaid).coerceAtLeast(0)
      val due=rows.filter{it.dueAt>=monthStart&&it.dueAt<monthEnd}.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}
-     Card(Modifier.fillMaxWidth().clickable{pid=p.id},shape=RoundedCornerShape(18.dp),border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+     Card(Modifier.fillMaxWidth().clickable{pid=p.id},shape = MaterialTheme.shapes.medium,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
       Row(verticalAlignment=Alignment.CenterVertically){
        if(selectingPurchases)Checkbox(checked=p.id in selectedPurchaseIds,onCheckedChange={checked->selectedPurchaseIds=if(checked)selectedPurchaseIds+p.id else selectedPurchaseIds-p.id})
        Text(p.productName,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
@@ -254,7 +254,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
       }
       PersonalPaymentProgress(pPaid.coerceAtMost(p.totalPiasters),p.totalPiasters,rows.count{it.dueAt+personalGraceMillis<System.currentTimeMillis()&&it.paidPiasters<it.amountPiasters},rows.count{it.paidPiasters>=it.amountPiasters},rows.size)
       Row(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){
-       Surface(color=if(left==0L)Color(0xFFE3F5E8) else MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(30.dp)){Text(if(left==0L)"مكتمل" else "قيد السداد",modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)}
+       Surface(color=if(left==0L)Color(0xFFE3F5E8) else MaterialTheme.colorScheme.surfaceVariant,shape = MaterialTheme.shapes.medium){Text(if(left==0L)"مكتمل" else "قيد السداد",modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)}
        if(showRemainingOnCard)PValue("المتبقي",pMoney(left),Modifier.weight(1f))
        if(showDueOnCard)PValue("المستحق هذا الشهر",pMoney(due),Modifier.weight(1f))
       }
@@ -262,8 +262,8 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     }}
    }
    else->{
-    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant)){Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Icon(Icons.Rounded.ShoppingBag,null,tint=MaterialTheme.colorScheme.primary);Column{Text("إدارة مشترياتك الشخصية",fontWeight=FontWeight.Bold);Text("البائعون والمنتجات والأقساط في مكان واحد، بعيدًا عن نشاطك التجاري.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}}
-    Card(Modifier.fillMaxWidth().clickable{monthInfo=true},colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer),shape=RoundedCornerShape(18.dp)){Column(Modifier.padding(16.dp)){Text("إجمالي أقساط جميع البائعين هذا الشهر",fontWeight=FontWeight.SemiBold);Text(pMoney(monthTotal),style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.ExtraBold);Text("اضغط لعرض تفاصيل كل بائع ومنتجاته",style=MaterialTheme.typography.bodySmall)}}
+    Card(Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.medium,colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant)){Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Icon(Icons.Rounded.ShoppingBag,null,tint=MaterialTheme.colorScheme.primary);Column{Text("إدارة مشترياتك الشخصية",fontWeight=FontWeight.Bold);Text("البائعون والمنتجات والأقساط في مكان واحد، بعيدًا عن نشاطك التجاري.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}}
+    Card(Modifier.fillMaxWidth().clickable{monthInfo=true},colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer),shape = MaterialTheme.shapes.medium){Column(Modifier.padding(16.dp)){Text("إجمالي أقساط جميع البائعين هذا الشهر",fontWeight=FontWeight.SemiBold);Text(pMoney(monthTotal),style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.ExtraBold);Text("اضغط لعرض تفاصيل كل بائع ومنتجاته",style=MaterialTheme.typography.bodySmall)}}
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("إجمالي المدفوع",pMoney(allPaid),Modifier.weight(1f));PCard("إجمالي المتبقي",pMoney(allRemain),Modifier.weight(1f))}
     OutlinedTextField(search,{search=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("ابحث عن بائع")},leadingIcon={Icon(Icons.Rounded.Search,null)})
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -279,7 +279,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      items(filtered,key={it.id}){s->
       val ps=purchases.filter{it.sellerId==s.id};val ids=ps.map{it.id}.toSet();val rows=installments.filter{it.purchaseId in ids}
       val paid=ps.sumOf{it.downPaymentPiasters}+payments.filter{pay->rows.any{it.id==pay.installmentId}}.sumOf{it.amountPiasters};val left=(ps.sumOf{it.totalPiasters}-paid).coerceAtLeast(0);val due=monthRows.filter{it.purchaseId in ids}.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)}
-      Card(Modifier.fillMaxWidth().clickable{sid=s.id},shape=RoundedCornerShape(17.dp)){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+      Card(Modifier.fillMaxWidth().clickable{sid=s.id},shape = MaterialTheme.shapes.medium){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
        Row(verticalAlignment=Alignment.CenterVertically){
        if(selectingSellers)Checkbox(checked=s.id in selectedSellerIds,onCheckedChange={checked->selectedSellerIds=if(checked)selectedSellerIds+s.id else selectedSellerIds-s.id})
        Icon(Icons.Rounded.Storefront,null,tint=MaterialTheme.colorScheme.primary);Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)){Text(s.name,fontWeight=FontWeight.Bold);if(showSellerPhoneOnCard)Text(if(FinancialPrivacy.hidden)"••••••" else s.phone?:"رقم الهاتف غير مسجل",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
@@ -411,7 +411,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
    if(settingsSection==null){
     Text("إعدادات مستقلة تمامًا عن النشاط التجاري.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     listOf("general" to ("الإعدادات العامة" to "العملة والترتيب وإظهار البيانات"),"installments" to ("إعدادات الأقساط" to "القيم الافتراضية والمواعيد والسداد"),"notifications" to ("الإشعارات" to "التذكير والسداد الجزئي والتأخير"),"cards" to ("تخصيص الكروت" to "اختيار الملخص الظاهر على الكروت"),"backup" to ("النسخ الاحتياطي والبيانات" to "تصدير واستعادة البيانات الشخصية"),"history" to ("سجل العمليات" to "مراجعة الدفعات المسجلة")).forEach{(key,item)->
-     Card(Modifier.fillMaxWidth().clickable{settingsSection=key},shape=RoundedCornerShape(14.dp)){Row(Modifier.padding(13.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+     Card(Modifier.fillMaxWidth().clickable{settingsSection=key},shape = MaterialTheme.shapes.medium){Row(Modifier.padding(13.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
       Icon(when(key){"general"->Icons.Rounded.Tune;"installments"->Icons.Rounded.CalendarMonth;"notifications"->Icons.Rounded.Notifications;"cards"->Icons.Rounded.ViewAgenda;"backup"->Icons.Rounded.Backup;else->Icons.Rounded.History},null,tint=MaterialTheme.colorScheme.primary)
       Column(Modifier.weight(1f)){Text(item.first,fontWeight=FontWeight.SemiBold);Text(item.second,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
       Icon(Icons.Rounded.ChevronLeft,null)
@@ -471,7 +471,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      if(payments.isEmpty())Text("لا توجد عمليات سداد مسجلة حتى الآن.")
      payments.sortedByDescending{it.paidAt}.take(30).forEach{payment->
       val row=installments.firstOrNull{it.id==payment.installmentId};val purchase=purchases.firstOrNull{it.id==row?.purchaseId};val sellerName=sellers.firstOrNull{it.id==purchase?.sellerId}?.name.orEmpty()
-      Card(shape=RoundedCornerShape(12.dp)){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+      Card(shape = MaterialTheme.shapes.medium){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
        Text(pMoney(payment.amountPiasters),fontWeight=FontWeight.Bold)
        Text("${sellerName} • ${purchase?.productName.orEmpty()}",style=MaterialTheme.typography.bodySmall)
        Text("${pDate(payment.paidAt)} • القسط رقم ${(installments.filter{it.purchaseId==purchase?.id}.sortedBy{it.dueAt}.indexOfFirst{it.id==row?.id}+1).coerceAtLeast(1)}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -513,7 +513,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     },colors=CardDefaults.cardColors(containerColor=if(!item.isRead)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.55f)else MaterialTheme.colorScheme.surfaceVariant)){
      Column(Modifier.padding(11.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
       Row(verticalAlignment=Alignment.CenterVertically){
-       if(!item.isRead)Surface(shape=RoundedCornerShape(50),color=Color(0xFFE53935),modifier=Modifier.size(8.dp)){}
+       if(!item.isRead)Surface(shape = MaterialTheme.shapes.medium,color=Color(0xFFE53935),modifier=Modifier.size(8.dp)){}
        Text(item.title,Modifier.weight(1f).padding(start=7.dp),fontWeight=FontWeight.Bold)
        Text(time,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
        IconButton(onClick={NotificationInbox.delete(context,"personal",item.id);refreshPersonalInbox()}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}
@@ -537,10 +537,10 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  val remaining=(safeTotal-safePaid).coerceAtLeast(0L)
  val status=when{remaining==0L&&safeTotal>0L->"تم السداد بالكامل";overdueCount>0->"يوجد أقساط متأخرة";safePaid>0L->"تم السداد جزئيًا";else->"لم يبدأ السداد"}
  val statusColor=when{remaining==0L&&safeTotal>0L->Color(0xFF247A45);overdueCount>0->Color(0xFFB3261E);safePaid>0L->Color(0xFF9A6A00);else->MaterialTheme.colorScheme.primary}
- Card(modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer.copy(alpha=.62f))){
+ Card(modifier.fillMaxWidth(),shape = MaterialTheme.shapes.medium,colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer.copy(alpha=.62f))){
   Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
-    Surface(shape=RoundedCornerShape(13.dp),color=MaterialTheme.colorScheme.surface.copy(alpha=.85f)){Icon(Icons.Rounded.Payments,null,Modifier.padding(9.dp),tint=MaterialTheme.colorScheme.primary)}
+    Surface(shape = MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surface.copy(alpha=.85f)){Icon(Icons.Rounded.Payments,null,Modifier.padding(9.dp),tint=MaterialTheme.colorScheme.primary)}
     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
      Text("حالة السداد",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
      Text(status,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall,color=statusColor)
@@ -559,7 +559,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
   }
  }
 }
-@Composable private fun PCard(label:String,value:String,modifier:Modifier=Modifier.fillMaxWidth()){Card(modifier,shape=RoundedCornerShape(15.dp)){Column(Modifier.padding(12.dp)){Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)}}}
+@Composable private fun PCard(label:String,value:String,modifier:Modifier=Modifier.fillMaxWidth()){Card(modifier,shape = MaterialTheme.shapes.medium){Column(Modifier.padding(12.dp)){Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)}}}
 @Composable private fun PValue(label:String,value:String,modifier:Modifier){Column(modifier.padding(6.dp)){Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold)}}
 @Composable private fun PEmpty(){Card{Column(Modifier.fillMaxWidth().padding(22.dp),horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Rounded.Storefront,null);Text("لا يوجد بائعون حتى الآن",fontWeight=FontWeight.Bold);Text("أضف اسم البائع ثم المنتجات التي اشتريتها منه.",style=MaterialTheme.typography.bodySmall)}}}
 @Composable private fun PSellerDialog(close:()->Unit,save:(String,String?,String?,String?,String?)->Unit){
