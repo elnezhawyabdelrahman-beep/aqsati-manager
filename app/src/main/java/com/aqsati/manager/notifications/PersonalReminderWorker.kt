@@ -85,8 +85,9 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
                 putExtra("inbox_notification_id", inboxId)
                 putExtra("inbox_scope", "personal")
             }
+            val notificationId = (purchaseId * 62L + installmentId * 2L + if (late) 1L else 0L).toInt()
             val pendingIntent = PendingIntent.getActivity(
-                ctx, (purchaseId * 31 + installmentId).toInt(), intent,
+                ctx, notificationId, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
             )
             val notification = NotificationCompat.Builder(ctx, CHANNEL)
@@ -99,7 +100,7 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
                 .setAutoCancel(true)
                 .build()
             if (NotificationManagerCompat.from(ctx).areNotificationsEnabled()) {
-                NotificationManagerCompat.from(ctx).notify((purchaseId * 31 + installmentId).toInt(), notification)
+                NotificationManagerCompat.from(ctx).notify(notificationId, notification)
             }
             Result.success()
         } catch (_: Exception) {

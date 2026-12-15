@@ -108,8 +108,9 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
             putExtra("inbox_notification_id", inboxId)
             putExtra("inbox_scope", "general")
         }
+        val notificationId = (installmentId * 3L + if (overdue) 2L else if (dueTomorrow) 0L else 1L).toInt()
         val pendingIntent = PendingIntent.getActivity(
-            context, installmentId.toInt(), intent,
+            context, notificationId, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -122,7 +123,7 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
             .setAutoCancel(true)
             .build()
         if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-            NotificationManagerCompat.from(context).notify((installmentId * 3L + if (overdue) 2L else if (dueTomorrow) 0L else 1L).toInt(), notification)
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
         }
     }
 
