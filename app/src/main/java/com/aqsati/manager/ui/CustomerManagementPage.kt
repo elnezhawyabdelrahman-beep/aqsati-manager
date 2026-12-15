@@ -468,13 +468,15 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
             contract: ContractEntity,
             rows: List<com.aqsati.manager.data.InstallmentEntity>
         ) {
-            val paid = (contract.downPaymentPiasters + rows.sumOf { it.paidPiasters }).coerceAtMost(contract.totalInstallmentPiasters)
+            val allProductRows = allInstallments.filter { it.contractId == contract.id && it.status != "CANCELLED" }
+            val paid = (contract.downPaymentPiasters + allProductRows.sumOf { it.paidPiasters }).coerceAtMost(contract.totalInstallmentPiasters)
             target.add("")
             target.add("المنتج: ${contract.productName}")
             target.add("سعر البيع النقدي للمنتج: ${pdfMoneyText(contract.cashPricePiasters)}")
             target.add("إجمالي سعر المنتج بالتقسيط: ${pdfMoneyText(contract.totalInstallmentPiasters)}")
             target.add("المقدم: ${pdfMoneyText(contract.downPaymentPiasters)}")
-            target.add("عدد الأقساط: ${rows.size}")
+            target.add("عدد الأقساط الكلي للمنتج: ${allProductRows.size}")
+            target.add("عدد الأقساط الظاهرة في هذا الكشف: ${rows.size}")
             target.add("إجمالي المدفوع للمنتج: ${pdfMoneyText(paid)}")
             target.add("إجمالي المتبقي للمنتج: ${pdfMoneyText((contract.totalInstallmentPiasters - paid).coerceAtLeast(0L))}")
             target.add("تفاصيل أقساط المنتج:")
