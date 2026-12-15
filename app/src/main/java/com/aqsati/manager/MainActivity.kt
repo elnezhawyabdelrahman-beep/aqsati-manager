@@ -369,6 +369,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     var selectedSearchCustomerId by remember { mutableStateOf<Long?>(null) }
     var selectedSearchContractId by remember { mutableStateOf(initialContractId) }
     var selectedSearchPaymentId by remember { mutableStateOf<Long?>(null) }
+    var selectedSearchInstallmentId by remember { mutableStateOf<Long?>(null) }
     var language by remember { mutableStateOf(settingsPrefs.getString("language", "ar") ?: "ar") }
     var notificationsEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("installment_reminders", true)) }
     var gracePeriodDays by remember { mutableIntStateOf(settingsPrefs.getInt("commercial_grace_days", 2).coerceIn(0, 7)) }
@@ -543,18 +544,17 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                         modifier = Modifier.fillMaxSize()
                     )
                     Page.MORE -> MoreSectionsPage(modifier = Modifier.fillMaxSize(), onSelect = { navigate(it) })
-                    Page.CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), openCustomerId = selectedSearchCustomerId, openContractId = selectedSearchContractId, openPaymentId = selectedSearchPaymentId)
+                    Page.CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), openCustomerId = selectedSearchCustomerId, openContractId = selectedSearchContractId, openPaymentId = selectedSearchPaymentId, openInstallmentId = selectedSearchInstallmentId)
                     Page.REGULAR_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "regular")
                     Page.OVERDUE_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "overdue")
                     Page.CONTRACTS -> ContractsPage(vm)
                     Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm, gracePeriodDays)
                     Page.NOTIFICATIONS -> CommercialNotificationsPage(
                         notifications = generalInbox,
-                        onOpenContract = { contractId ->
-                            generalInbox.firstOrNull { it.contractId == contractId }?.let { NotificationInbox.markRead(context, "general", it.id) }
-                            generalInbox = NotificationInbox.all(context, "general")
+                        onOpenInstallment = { contractId, installmentId ->
                             selectedSearchCustomerId = contracts.firstOrNull { it.id == contractId }?.customerId
                             selectedSearchContractId = contractId
+                            selectedSearchInstallmentId = installmentId
                             navigate(Page.CUSTOMERS)
                         },
                         onChanged = { generalInbox = NotificationInbox.all(context, "general") }
@@ -808,32 +808,151 @@ private fun postAqsatiActivityNotification(context: android.content.Context, tit
 }
 
 @Composable
-private fun CommercialNotificationsPage(notifications:List<InboxNotification>,onOpenContract:(Long)->Unit,onChanged:()->Unit){
- val context=LocalContext.current
- val timeFormat=remember{SimpleDateFormat("h:mm a",Locale("ar","EG"))}
- Column(Modifier.fillMaxSize().padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-  Row(verticalAlignment=Alignment.CenterVertically){
-   Column(Modifier.weight(1f)){AqsatiText("إشعارات التطبيق",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.ExtraBold);AqsatiText("كل إشعارات النشاط العام مع وقت وصول كل إشعار.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-   TextButton(onClick={NotificationInbox.deleteAll(context,"general");onChanged()},enabled=notifications.isNotEmpty()){AqsatiText("حذف الكل")}
-  }
-  if(notifications.isEmpty())EmptyState("لا توجد إشعارات","ستظهر هنا التذكيرات والتنبيهات وأحداث التطبيق الجديدة.")
-  notifications.sortedByDescending{it.receivedAt}.forEach{item->
-   Card(modifier=Modifier.fillMaxWidth().clickable{
-    NotificationInbox.markRead(context,"general",item.id);onChanged();item.contractId?.let(onOpenContract)
-   },colors=CardDefaults.cardColors(containerColor=if(!item.isRead)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.55f)else MaterialTheme.colorScheme.surface),shape = MaterialTheme.shapes.medium){
-    Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-     Row(verticalAlignment=Alignment.CenterVertically){
-      if(!item.isRead)Surface(shape=CircleShape,color=Color(0xFF2EAD63),modifier=Modifier.size(8.dp)){}
-      AqsatiText(item.title,Modifier.weight(1f).padding(start=7.dp),fontWeight=FontWeight.Bold)
-      AqsatiText(timeFormat.format(Date(item.receivedAt)),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-      IconButton(onClick={NotificationInbox.delete(context,"general",item.id);onChanged()}){Icon(Icons.Rounded.DeleteOutline,contentDescription="حذف الإشعار",tint=MaterialTheme.colorScheme.error)}
-     }
-     AqsatiText(item.message,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-     if(!item.isRead)AqsatiText("غير مقروء",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
+private fun CommercialNotificationsPage(
+    notifications: List<InboxNotification>,
+    onOpenInstallment: (Long, Long?) -> Unit,
+    onChanged: () -> Unit
+) {
+    val context = LocalContext.current
+    val dateTimeFormat = remember { SimpleDateFormat("yyyy/MM/dd • h:mm a", Locale("ar", "EG")) }
+    var selecting by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf(setOf<String>()) }
+    var confirmDeleteAll by remember { mutableStateOf(false) }
+    var confirmDeleteSelected by remember { mutableStateOf(false) }
+    val allIds = notifications.map { it.id }.toSet()
+    Column(
+        Modifier.fillMaxSize().padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AqsatiText("إشعارات النشاط التجاري", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                AqsatiText("التذكيرات والتنبيهات الخاصة بعملاء النشاط التجاري فقط.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = { selecting = !selecting; selectedIds = emptySet() }) {
+                AqsatiText(if (selecting) "إلغاء التحديد" else "تحديد")
+            }
+        }
+        if (notifications.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(
+                    onClick = { NotificationInbox.markAllRead(context, "general"); onChanged() },
+                    modifier = Modifier.weight(1f),
+                    enabled = notifications.any { !it.isRead }
+                ) { AqsatiText("تحديد الكل كمقروء") }
+                OutlinedButton(
+                    onClick = { confirmDeleteAll = true },
+                    modifier = Modifier.weight(1f)
+                ) { AqsatiText("حذف الكل") }
+            }
+            if (selecting) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = { selectedIds = if (selectedIds.containsAll(allIds)) emptySet() else allIds },
+                        modifier = Modifier.weight(1f)
+                    ) { AqsatiText("تحديد الكل") }
+                    Button(
+                        onClick = { confirmDeleteSelected = true },
+                        enabled = selectedIds.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    ) { AqsatiText("حذف المحدد (${selectedIds.size})") }
+                }
+            }
+        }
+        if (notifications.isEmpty()) {
+            EmptyState("لا توجد إشعارات", "ستظهر هنا تذكيرات الأقساط والتنبيهات الجديدة.")
+        } else {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                notifications.sortedByDescending { it.receivedAt }.forEach { item ->
+                    val kind = when {
+                        item.id.contains("overdue", ignoreCase = true) -> "تأخير قسط"
+                        item.id.startsWith("commercial_before_") || item.id.startsWith("commercial_due_") -> "تذكير قسط"
+                        else -> "إشعار عام"
+                    }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (!item.isRead) MaterialTheme.colorScheme.primaryContainer.copy(alpha = .55f)
+                            else MaterialTheme.colorScheme.surface
+                        ),
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().clickable {
+                                NotificationInbox.markRead(context, "general", item.id)
+                                onChanged()
+                            }.padding(13.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (selecting) {
+                                    Checkbox(
+                                        checked = item.id in selectedIds,
+                                        onCheckedChange = { checked ->
+                                            selectedIds = if (checked) selectedIds + item.id else selectedIds - item.id
+                                        }
+                                    )
+                                } else if (!item.isRead) {
+                                    Surface(shape = CircleShape, color = Color(0xFF2EAD63), modifier = Modifier.size(8.dp)) {}
+                                }
+                                Column(Modifier.weight(1f).padding(start = 7.dp)) {
+                                    AqsatiText(item.title, fontWeight = FontWeight.Bold)
+                                    AqsatiText(kind, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                }
+                                AqsatiText(
+                                    dateTimeFormat.format(Date(item.receivedAt)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                IconButton(onClick = { NotificationInbox.delete(context, "general", item.id); onChanged(); selectedIds = selectedIds - item.id }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف الإشعار", tint = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                            AqsatiText(item.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                AqsatiText(if (item.isRead) "مقروء" else "غير مقروء", style = MaterialTheme.typography.labelSmall,
+                                    color = if (item.isRead) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF2EAD63), fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f))
+                                if (item.contractId != null) {
+                                    TextButton(onClick = {
+                                        NotificationInbox.markRead(context, "general", item.id)
+                                        onChanged()
+                                        onOpenInstallment(item.contractId, item.installmentId)
+                                    }) { AqsatiText("عرض تفاصيل القسط") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
-   }
-  }
- }
+    if (confirmDeleteAll) AlertDialog(
+        onDismissRequest = { confirmDeleteAll = false },
+        title = { AqsatiText("حذف كل الإشعارات؟") },
+        text = { AqsatiText("سيتم حذف جميع إشعارات النشاط التجاري فقط. لن تتأثر إشعارات أقساطي الشخصية.") },
+        confirmButton = {
+            TextButton(onClick = { NotificationInbox.deleteAll(context, "general"); selectedIds = emptySet(); selecting = false; confirmDeleteAll = false; onChanged() }) {
+                AqsatiText("تأكيد الحذف", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = { confirmDeleteAll = false }) { AqsatiText("إلغاء") } }
+    )
+    if (confirmDeleteSelected) AlertDialog(
+        onDismissRequest = { confirmDeleteSelected = false },
+        title = { AqsatiText("حذف الإشعارات المحددة؟") },
+        text = { AqsatiText("سيتم حذف ${selectedIds.size} إشعار من إشعارات النشاط التجاري فقط.") },
+        confirmButton = {
+            TextButton(onClick = { NotificationInbox.deleteMany(context, "general", selectedIds); selectedIds = emptySet(); selecting = false; confirmDeleteSelected = false; onChanged() }) {
+                AqsatiText("تأكيد الحذف", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = { confirmDeleteSelected = false }) { AqsatiText("إلغاء") } }
+    )
 }
 
 @Composable
