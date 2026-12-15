@@ -352,12 +352,14 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
     }
     fun recordPayment(installmentId: Long, amountPiasters: Long, note: String = "") {
         viewModelScope.launch {
-            val undoBefore = captureUndoSnapshot() dao.recordPayment(installmentId, amountPiasters, note.trim().ifBlank { null }); logActivity("payments", "تسجيل دفعة قسط", "تم تسجيل دفعة بقيمة " + (amountPiasters / 100.0) + " ج.م."); saveUndoSnapshot("آخر إجراء", undoBefore) }
+            val undoBefore = captureUndoSnapshot()
+            dao.recordPayment(installmentId, amountPiasters, note.trim().ifBlank { null }); logActivity("payments", "تسجيل دفعة قسط", "تم تسجيل دفعة بقيمة " + (amountPiasters / 100.0) + " ج.م."); saveUndoSnapshot("آخر إجراء", undoBefore) }
     }
 
     fun rescheduleInstallment(installmentId: Long, newDueAt: Long) {
         viewModelScope.launch {
-            val undoBefore = captureUndoSnapshot() dao.updateInstallmentDueDate(installmentId, newDueAt); logActivity("installments", "تعديل موعد قسط", "تم تحديث موعد استحقاق أحد الأقساط."); saveUndoSnapshot("آخر إجراء", undoBefore) }
+            val undoBefore = captureUndoSnapshot()
+            dao.updateInstallmentDueDate(installmentId, newDueAt); logActivity("installments", "تعديل موعد قسط", "تم تحديث موعد استحقاق أحد الأقساط."); saveUndoSnapshot("آخر إجراء", undoBefore) }
     }
 
     fun setOpeningBalance(targetPiasters: Long, onResult: (Result<Unit>) -> Unit = {}) {
