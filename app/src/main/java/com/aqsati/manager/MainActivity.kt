@@ -572,14 +572,15 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
 
 @Composable
 private fun ActivityLogPage(events: List<com.aqsati.manager.data.ActivityLogEntity>, onUndo: () -> Unit = {}) {
-    val latestUndoId = events.maxByOrNull { it.id }?.takeIf { it.category == "undo_snapshot" || it.category == "undo_snapshot_personal" }?.id
+    val visibleEvents = events.filter { it.category != "trash_commercial" && it.category != "trash_personal" }
+    val latestUndoId = visibleEvents.maxByOrNull { it.id }?.takeIf { it.category == "undo_snapshot" || it.category == "undo_snapshot_personal" }?.id
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         AqsatiText("سجل نشاط التطبيق", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         AqsatiText("كل الإضافات والتعديلات والتحصيلات والحركات المسجلة تظهر هنا مرتبة من الأحدث.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
-        if (events.isEmpty()) EmptyState("السجل فارغ حاليًا", "ستظهر هنا الأحداث الجديدة التي تتم داخل التطبيق.")
+        if (visibleEvents.isEmpty()) EmptyState("السجل فارغ حاليًا", "ستظهر هنا الأحداث الجديدة التي تتم داخل التطبيق.")
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            items(events, key = { it.id }) { event ->
+            items(visibleEvents, key = { it.id }) { event ->
                 Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                     Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) { Icon(when(event.category) { "customers" -> Icons.Rounded.Person; "contracts" -> Icons.Rounded.Description; "payments" -> Icons.Rounded.Payments; "expenses" -> Icons.Rounded.ReceiptLong; "cash" -> Icons.Rounded.AccountBalance; "personal" -> Icons.Rounded.ShoppingBag; else -> Icons.Rounded.History }, null, Modifier.padding(10.dp), tint = MaterialTheme.colorScheme.primary) }

@@ -56,6 +56,7 @@ fun TrashPage(logs:List<ActivityLogEntity>,dao:AqsatiDao,personalDao:PersonalIns
        Spacer(Modifier.width(9.dp))
        Column(Modifier.weight(1f)){
         Text(item.log.title,fontWeight=FontWeight.Bold)
+        Text("النوع: "+when(item.type){"customer"->"عميل";"contract"->"منتج / عملية";"installment"->"قسط";"payment"->"دفعة";"expense"->"مصروف";"cash"->"حركة صندوق";"seller"->"بائع شخصي";"purchase"->"منتج شخصي";else->"عنصر"},style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
         Text(SimpleDateFormat("yyyy/MM/dd • hh:mm a",Locale.getDefault()).format(Date(item.log.createdAt)),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
        }
        Surface(color=MaterialTheme.colorScheme.secondaryContainer,shape=RoundedCornerShape(20.dp)){Text(if(item.personal)"شخصي" else "تجاري",Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall)}
@@ -80,7 +81,7 @@ fun TrashPage(logs:List<ActivityLogEntity>,dao:AqsatiDao,personalDao:PersonalIns
  }
  pending?.let{item->
   AlertDialog(onDismissRequest={pending=null},title={Text("حذف نهائي؟")},text={Text("سيتم حذف «"+item.log.title+"» من السلة نهائيًا ولن يمكن استعادته.")},
-   confirmButton={TextButton(onClick={scope.launch{dao.deleteActivityLog(item.log.id);pending=null;message="تم الحذف النهائي."}}){Text("حذف نهائي",color=MaterialTheme.colorScheme.error)}},
+   confirmButton={TextButton(onClick={scope.launch{dao.deleteActivityLog(item.log.id);dao.addActivityLog(ActivityLogEntity(category="trash_permanent_delete",title="حذف نهائي: "+item.log.title,details="تم حذف العنصر من سلة المحذوفات نهائيًا."));pending=null;message="تم الحذف النهائي."}}){Text("حذف نهائي",color=MaterialTheme.colorScheme.error)}},
    dismissButton={TextButton(onClick={pending=null}){Text("إلغاء")}})
  }
 }
