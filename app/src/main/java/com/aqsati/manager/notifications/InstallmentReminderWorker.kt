@@ -3,7 +3,9 @@ package com.aqsati.manager.notifications
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -12,63 +14,109 @@ import androidx.core.content.ContextCompat
 import androidx.room.Room
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.aqsati.manager.MainActivity
 import com.aqsati.manager.R
 import com.aqsati.manager.data.AqsatiDatabase
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 class InstallmentReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val prefs = applicationContext.getSharedPreferences("aqsati_settings", Context.MODE_PRIVATE)
+        val context = applicationContext
+        val prefs = context.getSharedPreferences("aqsati_settings", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("installment_reminders", true)) return Result.success()
         if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return Result.success()
 
-        val database = Room.databaseBuilder(applicationContext, AqsatiDatabase::class.java, "aqsati.db")
-            .addMigrations(AqsatiDatabase.MIGRATION_1_2,AqsatiDatabase.MIGRATION_2_3,AqsatiDatabase.MIGRATION_3_4,AqsatiDatabase.MIGRATION_4_5).build()
+        val database = Room.databaseBuilder(context, AqsatiDatabase::class.java, "aqsati.db")
+            .addMigrations(
+                AqsatiDatabase.MIGRATION_1_2, AqsatiDatabase.MIGRATION_2_3,
+                AqsatiDatabase.MIGRATION_3_4, AqsatiDatabase.MIGRATION_4_5,
+                AqsatiDatabase.MIGRATION_5_6
+            ).build()
         return try {
             val now = System.currentTimeMillis()
-            val upcoming = database.aqsatiDao().getUpcomingInstallments(now, now + TimeUnit.DAYS.toMillis(1))
-            val overdue = database.aqsatiDao().getOverdueInstallments(now)
-            val total = upcoming.size + overdue.size
-            if (total > 0) {
-                createChannel()
-                val message = buildString {
-                    if (overdue.isNotEmpty()) append("أقساط متأخرة: ${overdue.size}")
-                    if (upcoming.isNotEmpty()) {
-                        if (isNotEmpty()) append(" • ")
-                        append("أقساط تستحق خلال 24 ساعة: ${upcoming.size}")
-                    }
+            val graceDays = prefs.getInt("commercial_grace_days", 2).coerceIn(0, 7)
+            val graceMillis = TimeUnit.DAYS.toMillis(graceDays.toLong())
+            val dao = database.aqsatiDao()
+            val upcoming = dao.getUpcomingInstallments(now, now + TimeUnit.DAYS.toMillis(1))
+            val overdue = dao.getOverdueInstallments(now).filter { it.dueAt + graceMillis < now }
+            createChannel()
+
+            upcoming.forEach { row ->
+                val key = "commercial_due_notified_${row.id}"
+                if (!prefs.getBoolean(key, false)) {
+                    postInstallmentNotification(row.id, row.contractId, false, dao, context)
+                    prefs.edit().putBoolean(key, true).apply()
                 }
-                val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-                    .setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle("تذكير أقساطي")
-                    .setContentText(message)
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(message))
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setAutoCancel(true)
-                    .build()
-                NotificationManagerCompat.from(applicationContext).notify(NOTIFICATION_ID, notification)
+            }
+            overdue.forEach { row ->
+                val key = "commercial_overdue_notified_${row.id}"
+                if (!prefs.getBoolean(key, false)) {
+                    postInstallmentNotification(row.id, row.contractId, true, dao, context)
+                    prefs.edit().putBoolean(key, true).apply()
+                }
             }
             Result.success()
-        } catch (error: Exception) {
+        } catch (_: Exception) {
             Result.retry()
         } finally {
             database.close()
         }
     }
 
-    private fun createChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "تنبيهات الأقساط", NotificationManager.IMPORTANCE_HIGH)
-            )
+    private suspend fun postInstallmentNotification(
+        installmentId: Long, contractId: Long, overdue: Boolean,
+        dao: com.aqsati.manager.data.AqsatiDao, context: Context
+    ) {
+        val contract = dao.getContract(contractId) ?: return
+        val customer = dao.observeCustomerOnce(contract.customerId)
+        val rows = dao.getContractInstallmentsOnce(contractId).sortedBy { it.dueAt }
+        val row = rows.firstOrNull { it.id == installmentId } ?: return
+        if (row.paidPiasters >= row.amountPiasters) return
+        val index = rows.indexOfFirst { it.id == row.id } + 1
+        val name = customer?.fullName?.takeIf { it.isNotBlank() } ?: "عميل غير معروف"
+        val dueDate = SimpleDateFormat("d MMMM yyyy", Locale("ar", "EG")).format(Date(row.dueAt))
+        val remaining = (row.amountPiasters - row.paidPiasters).coerceAtLeast(0L)
+        val title = if (overdue) "تنبيه: قسط متأخر" else "تذكير بقسط قادم"
+        val body = if (overdue) {
+            "العميل: $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • المطلوب: ${moneyText(remaining)} جنيه • الاستحقاق: $dueDate"
+        } else {
+            "غدًا موعد قسط العميل $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • المطلوب: ${moneyText(remaining)} جنيه • الموعد: $dueDate"
+        }
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            putExtra("open_contract_id", contractId)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context, installmentId.toInt(), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_aqsati_logo)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pendingIntent)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            NotificationManagerCompat.from(context).notify(installmentId.toInt(), notification)
         }
     }
 
-    companion object {
-        const val CHANNEL_ID = "aqsati_installments"
-        const val NOTIFICATION_ID = 7301
+    private fun moneyText(piasters: Long): String = String.format(Locale("ar", "EG"), "%.2f", piasters / 100.0)
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "تنبيهات الأقساط", NotificationManager.IMPORTANCE_HIGH))
+        }
     }
+
+    companion object { const val CHANNEL_ID = "aqsati_installments" }
 }

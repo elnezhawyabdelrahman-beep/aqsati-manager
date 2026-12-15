@@ -52,11 +52,11 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  val notification=NotificationCompat.Builder(context,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("تم تسجيل سداد جزئي").setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setAutoCancel(true).build()
  if(NotificationManagerCompat.from(context).areNotificationsEnabled())NotificationManagerCompat.from(context).notify((purchaseId*37+installmentId).toInt(),notification)
 }
-@Composable fun PersonalInstallmentsPage(dao:PersonalInstallmentsDao,modifier:Modifier=Modifier,notificationAllowed:Boolean=false,onRequestNotificationPermission:()->Unit={},onActivityLog:(String,String)->Unit={_,_->}){
+@Composable fun PersonalInstallmentsPage(dao:PersonalInstallmentsDao,modifier:Modifier=Modifier,notificationAllowed:Boolean=false,onRequestNotificationPermission:()->Unit={},onActivityLog:(String,String)->Unit={_,_->},initialPurchaseId:Long?=null){
  val context=LocalContext.current;val scope=rememberCoroutineScope()
  val sellers by dao.observeSellers().collectAsState(initial=emptyList());val purchases by dao.observePurchases().collectAsState(initial=emptyList())
  val installments by dao.observeInstallments().collectAsState(initial=emptyList());val payments by dao.observePayments().collectAsState(initial=emptyList())
- var sid by remember{mutableStateOf<Long?>(null)};var pid by remember{mutableStateOf<Long?>(null)};var addSeller by remember{mutableStateOf(false)}
+ var sid by remember{mutableStateOf<Long?>(null)};var pid by remember{mutableStateOf<Long?>(initialPurchaseId)};var addSeller by remember{mutableStateOf(false)}
  var addProduct by remember{mutableStateOf(false)};var sellerInfo by remember{mutableStateOf(false)};var monthInfo by remember{mutableStateOf(false)}
  var payId by remember{mutableStateOf<Long?>(null)};var deletingPurchase by remember{mutableStateOf<PersonalPurchaseEntity?>(null)};var deletingSeller by remember{mutableStateOf<PersonalSellerEntity?>(null)};var editingPurchaseDetails by remember{mutableStateOf<PersonalPurchaseEntity?>(null)};var editingSeller by remember{mutableStateOf<PersonalSellerEntity?>(null)};var editingPersonalInstallment by remember{mutableStateOf<PersonalInstallmentEntity?>(null)};var deletingPersonalInstallment by remember{mutableStateOf<PersonalInstallmentEntity?>(null)};var editingPersonalPayment by remember{mutableStateOf<PersonalPaymentEntity?>(null)};var deletingPersonalPayment by remember{mutableStateOf<PersonalPaymentEntity?>(null)};var search by remember{mutableStateOf("")};var msg by remember{mutableStateOf("")}
  var selectingSellers by remember{mutableStateOf(false)};var selectedSellerIds by remember{mutableStateOf(setOf<Long>())};var confirmBulkSellerDelete by remember{mutableStateOf(false)}
@@ -83,6 +83,10 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  var showPersonalSettings by remember{mutableStateOf(false)};var showPersonalNotifications by remember{mutableStateOf(false)}
  var pendingPersonalRestore by remember{mutableStateOf<String?>(null)}
  var seenPersonalIds by remember{mutableStateOf(personalPrefs.getStringSet("seen_installment_ids", emptySet())?.toSet().orEmpty())}
+ LaunchedEffect(initialPurchaseId,purchases) {
+  val initial = initialPurchaseId?.let { id -> purchases.firstOrNull { it.id == id } }
+  if (initial != null) { sid = initial.sellerId; pid = initial.id }
+ }
  LaunchedEffect(sid,pid) {
   selectingSellers=false;selectedSellerIds=emptySet()
   selectingPurchases=false;selectedPurchaseIds=emptySet()

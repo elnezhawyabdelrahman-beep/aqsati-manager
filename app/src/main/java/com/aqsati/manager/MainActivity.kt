@@ -108,7 +108,10 @@ class MainActivity : ComponentActivity() {
             var darkMode by remember { mutableStateOf(reminderPrefs.getBoolean("dark_mode", false)) }
             var accentColor by remember { mutableIntStateOf(reminderPrefs.getInt("accent_color", 0xFF2457A6.toInt())) }
             AqsatiTheme(darkMode, accentColor) {
-                AqsatiApp(vm, database, darkMode, accentColor, onAccentColor = { color ->
+                AqsatiApp(vm, database, darkMode, accentColor,
+                    initialContractId = intent.getLongExtra("open_contract_id", -1L).takeIf { it > 0L },
+                    initialPersonalPurchaseId = intent.getLongExtra("open_personal_purchase_id", -1L).takeIf { it > 0L },
+                    onAccentColor = { color ->
                     accentColor = color
                     reminderPrefs.edit().putInt("accent_color", color).apply()
                 }) { enabled ->
@@ -159,7 +162,9 @@ private enum class Page(val title: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: Boolean, accentColor: Int, onAccentColor: (Int) -> Unit, onDarkMode: (Boolean) -> Unit) {
+private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: Boolean, accentColor: Int,
+    initialContractId: Long? = null, initialPersonalPurchaseId: Long? = null,
+    onAccentColor: (Int) -> Unit, onDarkMode: (Boolean) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var notificationPermissionGranted by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
@@ -188,13 +193,13 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val settingsPrefs = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
-    var page by remember { mutableStateOf(Page.HOME) }
+    var page by remember { mutableStateOf(if (initialContractId != null) Page.CUSTOMERS else if (initialPersonalPurchaseId != null) Page.PERSONAL_INSTALLMENTS else Page.HOME) }
     val pageHistory = remember { mutableStateListOf<Page>() }
     var drawerOpen by remember { mutableStateOf(false) }
     var showGlobalSearch by remember { mutableStateOf(false) }
     var globalSearchQuery by remember { mutableStateOf("") }
     var selectedSearchCustomerId by remember { mutableStateOf<Long?>(null) }
-    var selectedSearchContractId by remember { mutableStateOf<Long?>(null) }
+    var selectedSearchContractId by remember { mutableStateOf(initialContractId) }
     var selectedSearchPaymentId by remember { mutableStateOf<Long?>(null) }
     var language by remember { mutableStateOf(settingsPrefs.getString("language", "ar") ?: "ar") }
     var notificationsEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("installment_reminders", true)) }
@@ -383,7 +388,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                         navigate(Page.CUSTOMERS)
                     }
                     Page.ACTIVITY_LOG -> ActivityLogPage(activityLogs)
-                    Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), Modifier.fillMaxSize(), notificationPermissionGranted, ::requestNotificationPermission, onActivityLog = vm::recordExternalActivity)
+                    Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), Modifier.fillMaxSize(), notificationPermissionGranted, ::requestNotificationPermission, onActivityLog = vm::recordExternalActivity, initialPurchaseId = initialPersonalPurchaseId)
                     Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance,
                         customers, contracts, installments, payments, expenseItems, cashEntries, vm)
                     Page.EXPENSES -> ExpensesPage(vm,
