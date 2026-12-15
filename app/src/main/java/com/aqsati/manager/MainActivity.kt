@@ -1856,7 +1856,7 @@ private fun CashPage(
         }) (vm.purchaseCostPiasters(c) ?: 0L) else 0L) +
         expenses.filter { it.contractId == c.id && it.paidFromCash }.sumOf { it.amountPiasters } +
         cashEntries.filter { it.contractId == c.id && it.direction == "OUT" }.sumOf { it.amountPiasters }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
             Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1900,7 +1900,7 @@ private fun CashPage(
                 }
             }
         }
-        item { AqsatiText("صندوق العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Spacer(Modifier.height(8.dp)); AqsatiText("صندوق العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) } }
         items(customers, key = { "cash-c-" + it.id }) { customer ->
             val rows = contracts.filter { it.customerId == customer.id }
             val incoming = rows.sumOf { contractIn(it) } + cashEntries.filter { it.customerId == customer.id && it.contractId == null && it.direction == "IN" }.sumOf { it.amountPiasters }
