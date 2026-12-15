@@ -144,4 +144,5 @@ object TrashManager {
  private inline fun JSONArray.many(test:(JSONObject)->Boolean):(List<JSONObject>)=(0 until length()).map{getJSONObject(it)}.filter(test)
  private inline fun JSONArray.one(test:(JSONObject)->Boolean):JSONObject?=(0 until length()).map{getJSONObject(it)}.firstOrNull(test)
  private inline fun add(target:JSONArray,source:JSONArray,test:(JSONObject)->Boolean){val ids=(0 until target.length()).map{target.getJSONObject(it).optLong("id")}.toSet();source.many(test).forEach{if(it.optLong("id") !in ids)target.put(JSONObject(it.toString()))}}
+ private fun JSONObject.lng(key:String):Long?=if(isNull(key))null else optLong(key)
 }
