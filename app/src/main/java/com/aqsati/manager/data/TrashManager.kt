@@ -46,7 +46,11 @@ object TrashManager {
    }
    "payment"->{
     val pay=op.one{it.getLong("id")==id}!!;val row=oi.one{it.getLong("id")==pay.getLong("installmentId")}!!
-    addAncestors(row.getLong("contractId"));add(ni,oi){it.getLong("id")==row.getLong("id")};add(np,op){it.getLong("id")==id}
+    val contractExisted=nk.one{it.getLong("id")==row.getLong("contractId")}!=null
+    val installmentExisted=ni.one{it.getLong("id")==row.getLong("id")}!=null
+    addAncestors(row.getLong("contractId"));add(ni,oi){it.getLong("id")==row.getLong("id")}
+    if(contractExisted&&!installmentExisted){val c=nk.one{it.getLong("id")==row.getLong("contractId")}!!;c.put("totalInstallmentPiasters",c.getLong("totalInstallmentPiasters")+row.getLong("amountPiasters"));c.put("installmentCount",c.getInt("installmentCount")+1)}
+    add(np,op){it.getLong("id")==id}
     val target=ni.one{it.getLong("id")==row.getLong("id")}!!;val paid=np.many{it.getLong("installmentId")==row.getLong("id")}.sumOf{it.getLong("amountPiasters")}
     target.put("paidPiasters",paid);target.put("status",status(paid,target.getLong("amountPiasters")))
    }
@@ -74,7 +78,7 @@ object TrashManager {
    "seller"->{add(ns,os){it.getLong("id")==id};val ids=op.many{it.getLong("sellerId")==id}.map{it.getLong("id")}.toSet();add(np,op){it.getLong("sellerId")==id};val iids=oi.many{it.getLong("purchaseId") in ids}.map{it.getLong("id")}.toSet();add(ni,oi){it.getLong("purchaseId") in ids};add(ny,oy){it.getLong("installmentId") in iids}}
    "purchase"->{val p=op.one{it.getLong("id")==id}!!;parent(p);val ids=oi.many{it.getLong("purchaseId")==id}.map{it.getLong("id")}.toSet();add(ni,oi){it.getLong("purchaseId")==id};add(ny,oy){it.getLong("installmentId") in ids}}
    "installment"->{val row=oi.one{it.getLong("id")==id}!!;val p=op.one{it.getLong("id")==row.getLong("purchaseId")}!!;val parentExisted=np.one{it.getLong("id")==p.getLong("id")}!=null;parent(p);val exists=ni.one{it.getLong("id")==id}!=null;add(ni,oi){it.getLong("id")==id};add(ny,oy){it.getLong("installmentId")==id};if(parentExisted&&!exists){val x=np.one{it.getLong("id")==p.getLong("id")}!!;x.put("totalPiasters",x.getLong("totalPiasters")+row.getLong("amountPiasters"));x.put("installmentCount",x.getInt("installmentCount")+1)}}
-   "payment"->{val pay=oy.one{it.getLong("id")==id}!!;val row=oi.one{it.getLong("id")==pay.getLong("installmentId")}!!;val p=op.one{it.getLong("id")==row.getLong("purchaseId")}!!;parent(p);add(ni,oi){it.getLong("id")==row.getLong("id")};add(ny,oy){it.getLong("id")==id};val x=ni.one{it.getLong("id")==row.getLong("id")}!!;val paid=ny.many{it.getLong("installmentId")==row.getLong("id")}.sumOf{it.getLong("amountPiasters")};x.put("paidPiasters",paid);x.put("status",status(paid,x.getLong("amountPiasters")))}
+   "payment"->{val pay=oy.one{it.getLong("id")==id}!!;val row=oi.one{it.getLong("id")==pay.getLong("installmentId")}!!;val p=op.one{it.getLong("id")==row.getLong("purchaseId")}!!;val purchaseExisted=np.one{it.getLong("id")==p.getLong("id")}!=null;val installmentExisted=ni.one{it.getLong("id")==row.getLong("id")}!=null;parent(p);add(ni,oi){it.getLong("id")==row.getLong("id")};if(purchaseExisted&&!installmentExisted){val x=np.one{it.getLong("id")==p.getLong("id")}!!;x.put("totalPiasters",x.getLong("totalPiasters")+row.getLong("amountPiasters"));x.put("installmentCount",x.getInt("installmentCount")+1)};add(ny,oy){it.getLong("id")==id};val x=ni.one{it.getLong("id")==row.getLong("id")}!!;val paid=ny.many{it.getLong("installmentId")==row.getLong("id")}.sumOf{it.getLong("amountPiasters")};x.put("paidPiasters",paid);x.put("status",status(paid,x.getLong("amountPiasters")))}
    else->error("نوع العنصر الشخصي غير مدعوم للاستعادة.")
   }
   if(r.type=="installment"||r.type=="payment"){
