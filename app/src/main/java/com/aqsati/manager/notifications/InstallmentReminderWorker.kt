@@ -91,6 +91,7 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             putExtra("open_contract_id", contractId)
         }
+        NotificationInbox.add(context, "general", "commercial_${if (overdue) "overdue" else "due"}_$installmentId", title, body, contractId = contractId)
         val pendingIntent = PendingIntent.getActivity(
             context, installmentId.toInt(), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0

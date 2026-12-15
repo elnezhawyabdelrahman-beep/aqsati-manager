@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.aqsati.manager.data.*
 import com.aqsati.manager.notifications.PersonalReminderScheduler
+import com.aqsati.manager.notifications.NotificationInbox
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -82,7 +83,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  var defaultCountText by remember{mutableStateOf(personalPrefs.getInt("default_installment_count",12).toString())}
  var showPersonalSettings by remember{mutableStateOf(false)};var showPersonalNotifications by remember{mutableStateOf(false)}
  var pendingPersonalRestore by remember{mutableStateOf<String?>(null)}
- var seenPersonalIds by remember{mutableStateOf(personalPrefs.getStringSet("seen_installment_ids", emptySet())?.toSet().orEmpty())}
+ var personalInbox by remember{mutableStateOf(NotificationInbox.all(context,"personal"))}
  LaunchedEffect(initialPurchaseId,purchases) {
   val initial = initialPurchaseId?.let { id -> purchases.firstOrNull { it.id == id } }
   if (initial != null) { sid = initial.sellerId; pid = initial.id }
@@ -98,12 +99,9 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  val now=System.currentTimeMillis()
  val pendingPersonal=installments.filter{it.paidPiasters<it.amountPiasters}.sortedBy{it.dueAt}
  val actionablePersonal=pendingPersonal.filter{it.dueAt<=now}
- val personalUnread=actionablePersonal.count{it.id.toString() !in seenPersonalIds}
- fun openPersonalNotificationCenter(){
-  val seen=(seenPersonalIds+actionablePersonal.map{it.id.toString()}).toSet()
-  seenPersonalIds=seen;personalPrefs.edit().putStringSet("seen_installment_ids",seen).apply()
-  showPersonalNotifications=true
- }
+ val personalUnread=personalInbox.count{!it.isRead}
+ fun refreshPersonalInbox(){personalInbox=NotificationInbox.all(context,"personal")}
+ fun openPersonalNotificationCenter(){refreshPersonalInbox();showPersonalNotifications=true}
  val personalExportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
   if(uri!=null)scope.launch{runCatching{
    val json=withContext(Dispatchers.IO){PersonalBackupManager(dao).exportJson()}
@@ -138,7 +136,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  Column(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
   if(pid==null && sid==null) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
    Column(Modifier.weight(1f)) { Text("أقساطي الشخصية",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.ExtraBold); Text("مساحة مستقلة لمشترياتك الشخصية",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-   BadgedBox(badge={if(personalUnread>0) Badge { Text(personalUnread.toString()) }}) { IconButton(onClick={openPersonalNotificationCenter()}) { Icon(Icons.Rounded.Notifications,null) } }
+   BadgedBox(badge={if(personalUnread>0) Badge(containerColor=Color(0xFFE53935))}) { IconButton(onClick={openPersonalNotificationCenter()}) { Icon(Icons.Rounded.Notifications,null) } }
    IconButton(onClick={showPersonalSettings=true}) { Icon(Icons.Rounded.Settings,null) }
   }
   when{
@@ -148,7 +146,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      Column(Modifier.weight(1f)){Text(product.productName,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text(seller?.name.orEmpty(),style=MaterialTheme.typography.bodySmall)}
      IconButton(onClick={editingPurchaseDetails=product}){Icon(Icons.Rounded.Edit,null)}
      IconButton(onClick={deletingPurchase=product}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}
-     BadgedBox(badge={if(personalUnread>0)Badge{Text(personalUnread.toString())}}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
+     BadgedBox(badge={if(personalUnread>0)Badge(containerColor=Color(0xFFE53935))}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
      IconButton(onClick={showPersonalSettings=true}){Icon(Icons.Rounded.Settings,null)}
     }
     val paid=(product.downPaymentPiasters+payments.filter{p->productRows.any{it.id==p.installmentId}}.sumOf{it.amountPiasters}).coerceAtMost(product.totalPiasters)
@@ -471,22 +469,32 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  if(showPersonalNotifications) AlertDialog(
   onDismissRequest={showPersonalNotifications=false},
   title={Text("إشعارات أقساطي الشخصية")},
-  text={Column(Modifier.heightIn(max=440.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-   if(pendingPersonal.isEmpty()) Text("لا توجد أقساط مستحقة أو قادمة.")
-   pendingPersonal.forEach{row->
-    val purchase=purchases.firstOrNull{it.id==row.purchaseId};val sellerRow=sellers.firstOrNull{it.id==purchase?.sellerId}
-    val late=row.dueAt<now
-    Card(colors=CardDefaults.cardColors(containerColor=if(late)MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant)){
-     Column(Modifier.padding(11.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
-      Text(if(late)"قسط شخصي متأخر" else "تذكير قسط شخصي",fontWeight=FontWeight.Bold)
-      Text("${sellerRow?.name.orEmpty()} • ${purchase?.productName.orEmpty()}")
-      Text("الموعد: ${pDate(row.dueAt)} • المتبقي: ${pMoney((row.amountPiasters-row.paidPiasters).coerceAtLeast(0))}",style=MaterialTheme.typography.bodySmall)
+  text={Column(Modifier.heightIn(max=470.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){TextButton(onClick={NotificationInbox.deleteAll(context,"personal");refreshPersonalInbox()},enabled=personalInbox.isNotEmpty()){Text("حذف الكل")}}
+   if(personalInbox.isEmpty())Text("لا توجد إشعارات شخصية حتى الآن.")
+   personalInbox.sortedByDescending{it.receivedAt}.forEach{item->
+    val time=SimpleDateFormat("h:mm a",Locale("ar","EG")).format(Date(item.receivedAt))
+    Card(modifier=Modifier.fillMaxWidth().clickable{
+     NotificationInbox.markRead(context,"personal",item.id);refreshPersonalInbox()
+     val target=item.personalPurchaseId?.let{id->purchases.firstOrNull{it.id==id}}
+     if(target!=null){sid=target.sellerId;pid=target.id;showPersonalNotifications=false}
+    },colors=CardDefaults.cardColors(containerColor=if(!item.isRead)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.55f)else MaterialTheme.colorScheme.surfaceVariant)){
+     Column(Modifier.padding(11.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+      Row(verticalAlignment=Alignment.CenterVertically){
+       if(!item.isRead)Surface(shape=RoundedCornerShape(50),color=Color(0xFFE53935),modifier=Modifier.size(8.dp)){}
+       Text(item.title,Modifier.weight(1f).padding(start=7.dp),fontWeight=FontWeight.Bold)
+       Text(time,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+       IconButton(onClick={NotificationInbox.delete(context,"personal",item.id);refreshPersonalInbox()}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}
+      }
+      Text(item.message,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+      if(!item.isRead)Text("غير مقروء",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
      }
     }
    }
   }},
   confirmButton={TextButton(onClick={showPersonalNotifications=false}){Text("إغلاق")}}
  )
+
  if(msg.isNotBlank())AlertDialog(onDismissRequest={msg=""},title={Text("أقساطي الشخصية")},text={Text(msg)},confirmButton={TextButton(onClick={msg=""}){Text("حسنًا")}})
 }
 @Composable private fun SettingSwitch(label:String,checked:Boolean,onChange:(Boolean)->Unit){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f),fontWeight=FontWeight.Medium);Switch(checked=checked,onCheckedChange=onChange)}}

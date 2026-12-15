@@ -16,6 +16,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.aqsati.manager.MainActivity
 import com.aqsati.manager.R
+import com.aqsati.manager.notifications.NotificationInbox
 import com.aqsati.manager.data.AqsatiDatabase
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -76,6 +77,7 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                 putExtra("open_personal_purchase_id", purchaseId)
             }
+            NotificationInbox.add(ctx, "personal", "personal_${if (late) "overdue" else "due"}_$installmentId", title, body, personalPurchaseId = purchaseId)
             val pendingIntent = PendingIntent.getActivity(
                 ctx, (purchaseId * 31 + installmentId).toInt(), intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0

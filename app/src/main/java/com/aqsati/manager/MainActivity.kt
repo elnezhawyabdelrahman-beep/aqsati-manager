@@ -14,6 +14,8 @@ import androidx.core.app.NotificationManagerCompat
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.aqsati.manager.notifications.ReminderScheduler
+import com.aqsati.manager.notifications.NotificationInbox
+import com.aqsati.manager.notifications.InboxNotification
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfDocument
 import android.text.Layout
@@ -187,6 +189,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
             if (event == Lifecycle.Event.ON_RESUME) {
                 notificationPermissionGranted = NotificationManagerCompat.from(context).areNotificationsEnabled()
                 notificationPermissionStatus = if (notificationPermissionGranted) "الإشعارات مسموح بها على الجهاز." else "الإشعارات غير مسموح بها على الجهاز."
+                generalInbox = NotificationInbox.all(context, "general")
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -208,7 +211,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     val notificationCategories = listOf("customers", "contracts", "payments", "installments", "expenses", "cash", "personal")
     val notificationCategoryPrefs = remember { mutableStateMapOf<String, Boolean>().apply { notificationCategories.forEach { put(it, settingsPrefs.getBoolean("notify_$it", true)) } } }
     val activityLogs by vm.activityLogs.collectAsState()
-    var seenCommercialIds by remember { mutableStateOf(settingsPrefs.getStringSet("seen_commercial_installments", emptySet())?.toSet().orEmpty()) }
+    var generalInbox by remember { mutableStateOf(NotificationInbox.all(context, "general")) }
     val customers by vm.customers.collectAsState()
     val contracts by vm.contracts.collectAsState()
     val installments by vm.installments.collectAsState()
@@ -237,13 +240,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     val todayStart = remember { Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
     val tomorrowStart = remember(todayStart) { Calendar.getInstance().apply { timeInMillis = todayStart; add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis }
     val dueTodayCount = installments.count { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt >= todayStart && it.dueAt < tomorrowStart }
-    val notificationNow = System.currentTimeMillis()
-    val commercialActionableIds = installments.filter { row ->
-        row.status != "CANCELLED" && row.paidPiasters < row.amountPiasters &&
-            (row.dueAt in notificationNow..(notificationNow + java.util.concurrent.TimeUnit.DAYS.toMillis(1)) ||
-                row.dueAt + graceMillis < notificationNow)
-    }.map { it.id.toString() }.toSet()
-    val commercialUnreadCount = commercialActionableIds.count { it !in seenCommercialIds }
+    val commercialUnreadCount = generalInbox.count { !it.isRead }
     val isCompact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
     val dashboardNow = System.currentTimeMillis()
     val regularCustomerIds = remember(customers, contracts, installments, payments, gracePeriodDays) {
@@ -342,12 +339,8 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                                 IconButton(onClick = { globalSearchQuery = ""; showGlobalSearch = true }) {
                                     Icon(Icons.Rounded.Search, contentDescription = localizedAqsatiLabel("بحث شامل"))
                                 }
-                                BadgedBox(badge = { if (commercialUnreadCount > 0) Badge { Text(commercialUnreadCount.toString()) } }) {
-                                    IconButton(onClick = {
-                                        seenCommercialIds = (seenCommercialIds + commercialActionableIds).toSet()
-                                        settingsPrefs.edit().putStringSet("seen_commercial_installments", seenCommercialIds).apply()
-                                        navigate(Page.NOTIFICATIONS)
-                                    }) {
+                                BadgedBox(badge = { if (commercialUnreadCount > 0) Badge(containerColor = Color(0xFFE53935)) }) {
+                                    IconButton(onClick = { generalInbox = NotificationInbox.all(context, "general"); navigate(Page.NOTIFICATIONS) }) {
                                         Icon(Icons.Rounded.NotificationsNone, contentDescription = localizedAqsatiLabel("إشعارات النشاط التجاري"))
                                     }
                                 }
@@ -382,11 +375,17 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                     Page.OVERDUE_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "overdue")
                     Page.CONTRACTS -> ContractsPage(vm)
                     Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm)
-                    Page.NOTIFICATIONS -> CommercialNotificationsPage(installments, contracts, customers, gracePeriodDays) { contractId ->
-                        selectedSearchCustomerId = contracts.firstOrNull { it.id == contractId }?.customerId
-                        selectedSearchContractId = contractId
-                        navigate(Page.CUSTOMERS)
-                    }
+                    Page.NOTIFICATIONS -> CommercialNotificationsPage(
+                        notifications = generalInbox,
+                        onOpenContract = { contractId ->
+                            generalInbox.firstOrNull { it.contractId == contractId }?.let { NotificationInbox.markRead(context, "general", it.id) }
+                            generalInbox = NotificationInbox.all(context, "general")
+                            selectedSearchCustomerId = contracts.firstOrNull { it.id == contractId }?.customerId
+                            selectedSearchContractId = contractId
+                            navigate(Page.CUSTOMERS)
+                        },
+                        onChanged = { generalInbox = NotificationInbox.all(context, "general") }
+                    )
                     Page.ACTIVITY_LOG -> ActivityLogPage(activityLogs)
                     Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), Modifier.fillMaxSize(), notificationPermissionGranted, ::requestNotificationPermission, onActivityLog = vm::recordExternalActivity, initialPurchaseId = initialPersonalPurchaseId)
                     Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance,
@@ -591,48 +590,39 @@ private fun postAqsatiActivityNotification(context: android.content.Context, tit
     val manager = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(channelId, "نشاط تطبيق أقساطي", NotificationManager.IMPORTANCE_DEFAULT))
     val body = details.ifBlank { "تم تنفيذ إجراء جديد داخل تطبيق أقساطي." }
+    NotificationInbox.add(context, "general", "activity_${System.currentTimeMillis()}", title, body)
     val notification = NotificationCompat.Builder(context, channelId).setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setAutoCancel(true).build()
     NotificationManagerCompat.from(context).notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
 }
 
 @Composable
-private fun CommercialNotificationsPage(
-    installments: List<InstallmentEntity>, contracts: List<ContractEntity>, customers: List<CustomerEntity>,
-    gracePeriodDays: Int, onOpenContract: (Long) -> Unit
-) {
-    val now = System.currentTimeMillis()
-    val graceMillis = java.util.concurrent.TimeUnit.DAYS.toMillis(gracePeriodDays.toLong())
-    val rows = installments.filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters }
-        .sortedBy { it.dueAt }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AqsatiText("إشعارات النشاط التجاري", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-        AqsatiText("هذه التنبيهات تخص العملاء والعمليات التجارية فقط، ولا تشمل أقساطك الشخصية.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (rows.isEmpty()) EmptyState("لا توجد إشعارات حالية", "ستظهر هنا الأقساط المستحقة والمتأخرة في نشاطك التجاري.")
-        rows.forEach { row ->
-            val contract = contracts.firstOrNull { it.id == row.contractId }
-            val customer = customers.firstOrNull { it.id == contract?.customerId }
-            val late = row.dueAt + graceMillis < now
-            Card(modifier = Modifier.fillMaxWidth().clickable { contract?.let { onOpenContract(it.id) } },
-                colors = CardDefaults.cardColors(containerColor = if (late) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AqsatiText(if (late) "قسط تجاري متأخر" else "قسط تجاري قادم",
-                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        AqsatiText(if (late) "متأخر" else "قادم",
-                            color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                    }
-                    AqsatiText(customer?.fullName.orEmpty(), fontWeight = FontWeight.SemiBold)
-                    AqsatiText(contract?.productName.orEmpty(), style = MaterialTheme.typography.bodySmall)
-                    AqsatiText("الموعد: ${date(row.dueAt)} • المتبقي: ${money(row.amountPiasters - row.paidPiasters)}",
-                        style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
+private fun CommercialNotificationsPage(notifications:List<InboxNotification>,onOpenContract:(Long)->Unit,onChanged:()->Unit){
+ val context=LocalContext.current
+ val timeFormat=remember{SimpleDateFormat("h:mm a",Locale("ar","EG"))}
+ Column(Modifier.fillMaxSize().padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+  Row(verticalAlignment=Alignment.CenterVertically){
+   Column(Modifier.weight(1f)){AqsatiText("إشعارات التطبيق",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.ExtraBold);AqsatiText("كل إشعارات النشاط العام مع وقت وصول كل إشعار.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+   TextButton(onClick={NotificationInbox.deleteAll(context,"general");onChanged()},enabled=notifications.isNotEmpty()){AqsatiText("حذف الكل")}
+  }
+  if(notifications.isEmpty())EmptyState("لا توجد إشعارات","ستظهر هنا التذكيرات والتنبيهات وأحداث التطبيق الجديدة.")
+  notifications.sortedByDescending{it.receivedAt}.forEach{item->
+   Card(modifier=Modifier.fillMaxWidth().clickable{
+    NotificationInbox.markRead(context,"general",item.id);onChanged();item.contractId?.let(onOpenContract)
+   },colors=CardDefaults.cardColors(containerColor=if(!item.isRead)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.55f)else MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(18.dp)){
+    Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+     Row(verticalAlignment=Alignment.CenterVertically){
+      if(!item.isRead)Surface(shape=CircleShape,color=Color(0xFFE53935),modifier=Modifier.size(8.dp)){}
+      AqsatiText(item.title,Modifier.weight(1f).padding(start=7.dp),fontWeight=FontWeight.Bold)
+      AqsatiText(timeFormat.format(Date(item.receivedAt)),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+      IconButton(onClick={NotificationInbox.delete(context,"general",item.id);onChanged()}){Icon(Icons.Rounded.DeleteOutline,contentDescription="حذف الإشعار",tint=MaterialTheme.colorScheme.error)}
+     }
+     AqsatiText(item.message,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+     if(!item.isRead)AqsatiText("غير مقروء",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
     }
+   }
+  }
+ }
 }
 
 @Composable
