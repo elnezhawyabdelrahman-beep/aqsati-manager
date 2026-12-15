@@ -381,7 +381,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                     Page.REGULAR_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "regular")
                     Page.OVERDUE_CUSTOMERS -> CustomerManagementPage(vm, modifier = Modifier.fillMaxSize(), customerFilter = "overdue")
                     Page.CONTRACTS -> ContractsPage(vm)
-                    Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm)
+                    Page.INSTALLMENTS -> InstallmentsPage(installments, contracts, customers, vm, gracePeriodDays)
                     Page.NOTIFICATIONS -> CommercialNotificationsPage(
                         notifications = generalInbox,
                         onOpenContract = { contractId ->
@@ -1360,9 +1360,11 @@ private fun InstallmentsPage(
     installments: List<InstallmentEntity>,
     contracts: List<com.aqsati.manager.data.ContractEntity>,
     customers: List<CustomerEntity>,
-    vm: AqsatiViewModel
+    vm: AqsatiViewModel,
+    gracePeriodDays: Int
 ) {
     val activeRows = installments.filter { it.status != "CANCELLED" }
+    val graceMillis = java.util.concurrent.TimeUnit.DAYS.toMillis(gracePeriodDays.coerceIn(0, 7).toLong())
     val payments by vm.payments.collectAsState()
     var contractId by remember { mutableStateOf<Long?>(null) }
     var detailRow by remember { mutableStateOf<InstallmentEntity?>(null) }
@@ -1389,7 +1391,7 @@ private fun InstallmentsPage(
                 val left = (total - paid).coerceAtLeast(0L)
                 val completed = list.count { it.paidPiasters >= it.amountPiasters }
                 val progressPercent = if (total <= 0L) 0 else ((paid.toDouble() / total.toDouble()) * 100.0).toInt().coerceIn(0, 100)
-                val overdue = list.count { it.paidPiasters < it.amountPiasters && it.dueAt < now }
+                val overdue = list.count { it.paidPiasters < it.amountPiasters && it.dueAt + graceMillis <= now }
                 val customerName = customers.firstOrNull { it.id == item.customerId }?.fullName ?: "عميل غير معروف"
                 Surface(Modifier.fillMaxWidth().clickable { contractId = item.id },
                     shape = MaterialTheme.shapes.large, color = if (overdue > 0) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.34f) else if (left == 0L) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.34f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.20f), tonalElevation = 2.dp) {
@@ -1455,7 +1457,7 @@ private fun InstallmentsPage(
                 itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
                     val due = (row.amountPiasters - row.paidPiasters).coerceAtLeast(0L)
                     val isPaid = due == 0L
-                    val overdue = !isPaid && row.dueAt < now
+                    val overdue = !isPaid && row.dueAt + graceMillis <= now
                     val partial = !isPaid && row.paidPiasters > 0L
                     val statusColor = when {
                         isPaid -> Color(0xFF247A45)
