@@ -2765,13 +2765,13 @@ private fun ReceiptsPage(
                             add("العميل: ${customer?.fullName ?: "غير معروف"}")
                             add("المنتج: ${contract.productName}")
                             add("رقم القسط: ${installmentIndex + 1} من ${rows.size}")
-                            add("إجمالي المبلغ المستحق بالتقسيط: ${money(contractTotal)} جنيه")
-                            add("المقدم المدفوع: ${money(contract.downPaymentPiasters)} جنيه")
-                            add("قيمة هذا القسط: ${money(installment.amountPiasters)} جنيه")
-                            add("المدفوع من هذا القسط: ${money(installment.paidPiasters)} جنيه")
-                            add("المتبقي من هذا القسط: ${money(installmentRemaining)} جنيه")
-                            add("إجمالي المدفوع من الأقساط: ${money(contractPaid)} جنيه")
-                            add("إجمالي المتبقي من الأقساط: ${money((contractTotal - contractPaid).coerceAtLeast(0L))} جنيه")
+                            add("إجمالي المبلغ المستحق بالتقسيط: ${rawMoney(contractTotal)} جنيه")
+                            add("المقدم المدفوع: ${rawMoney(contract.downPaymentPiasters)} جنيه")
+                            add("قيمة هذا القسط: ${rawMoney(installment.amountPiasters)} جنيه")
+                            add("المدفوع من هذا القسط: ${rawMoney(installment.paidPiasters)} جنيه")
+                            add("المتبقي من هذا القسط: ${rawMoney(installmentRemaining)} جنيه")
+                            add("إجمالي المدفوع من الأقساط: ${rawMoney(contractPaid)} جنيه")
+                            add("إجمالي المتبقي من الأقساط: ${rawMoney((contractTotal - contractPaid).coerceAtLeast(0L))} جنيه")
                             add("الأقساط المدفوعة بالكامل: $paidCount من أصل ${rows.size}")
                             add("تاريخ الاستحقاق: ${date(installment.dueAt)}")
                             add("الحالة: ${if (installmentRemaining == 0L) "مدفوع" else if (installment.paidPiasters > 0L) "مدفوع جزئيًا" else "غير مدفوع"}")
@@ -2893,7 +2893,6 @@ private fun ReceiptsPage(
                                 val number = allRows.sortedBy { it.dueAt }.indexOfFirst { it.id == installment.id } + 1
                                 add("القسط $number: المدفوع ${rawMoney(payment.amountPiasters)} جنيه — المتبقي من القسط ${rawMoney((installment.amountPiasters - installment.paidPiasters).coerceAtLeast(0L))} جنيه")
                             }
-                            add("ملاحظات: ${group.mapNotNull { it.note }.distinct().joinToString(" • ")}")
                         }
                         shareAqsatiPdf(context, "aqsati-receipt-$receiptNo.pdf", lines)
                     }, modifier = Modifier.fillMaxWidth()) {
