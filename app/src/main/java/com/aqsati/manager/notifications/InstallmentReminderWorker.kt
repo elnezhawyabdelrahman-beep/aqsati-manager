@@ -50,18 +50,24 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
             }
             val todayStart = today.timeInMillis
             val tomorrowStart = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
-            val afterTomorrowStart = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 2) }.timeInMillis
-            val upcoming = dao.getUpcomingInstallments(todayStart, afterTomorrowStart)
+            val reminderDays = prefs.getInt("commercial_reminder_days_before", 2).coerceIn(0, 30)
+            val reminderDate = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, reminderDays) }
+            val reminderDateStart = reminderDate.timeInMillis
+            val reminderDateEnd = (reminderDate.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
+            val upcoming = dao.getUpcomingInstallments(todayStart, reminderDateEnd)
             val overdue = dao.getOverdueInstallments(now).filter { it.dueAt + graceMillis <= now }
             val overdueIds = overdue.map { it.id }.toSet()
             createChannel()
 
-            upcoming.filterNot { it.id in overdueIds }.forEach { row ->
-                val isTomorrow = row.dueAt >= tomorrowStart
-                val stage = if (isTomorrow) "before" else "due"
+            upcoming.filterNot { it.id in overdueIds }.filter { row ->
+                val rowDay = Calendar.getInstance().apply { timeInMillis = row.dueAt; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+                rowDay == todayStart || (reminderDays > 0 && rowDay == reminderDateStart)
+            }.forEach { row ->
+                val isBefore = row.dueAt >= tomorrowStart
+                val stage = if (isBefore) "before" else "due"
                 val key = "commercial_${stage}_notified_${row.id}"
                 if (!prefs.getBoolean(key, false)) {
-                    postInstallmentNotification(row.id, row.contractId, false, dao, context, isTomorrow)
+                    postInstallmentNotification(row.id, row.contractId, false, dao, context, isBefore, reminderDays)
                     prefs.edit().putBoolean(key, true).apply()
                 }
             }
@@ -82,7 +88,7 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
 
     private suspend fun postInstallmentNotification(
         installmentId: Long, contractId: Long, overdue: Boolean,
-        dao: com.aqsati.manager.data.AqsatiDao, context: Context, dueTomorrow: Boolean = false
+        dao: com.aqsati.manager.data.AqsatiDao, context: Context, dueTomorrow: Boolean = false, reminderDays: Int = 2
     ) {
         val contract = dao.getContract(contractId) ?: return
         val customer = dao.observeCustomerOnce(contract.customerId)
@@ -96,12 +102,12 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
         val title = when { overdue -> "تنبيه: قسط متأخر"; dueTomorrow -> "تذكير قبل موعد القسط"; else -> "موعد القسط اليوم" }
         val body = when {
             overdue -> "العميل: $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • المطلوب: ${moneyText(remaining)} جنيه • الاستحقاق: $dueDate"
-            dueTomorrow -> "غدًا موعد قسط العميل $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • المطلوب: ${moneyText(remaining)} جنيه • الموعد: $dueDate"
+            dueTomorrow -> "موعد القسط بعد $reminderDays يوم • العميل: $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • المطلوب: ${moneyText(remaining)} جنيه • الموعد: $dueDate"
             else -> "اليوم موعد قسط العميل $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • المطلوب: ${moneyText(remaining)} جنيه • الموعد: $dueDate"
         }
         val stage = if (overdue) "overdue" else if (dueTomorrow) "before" else "due"
         val inboxId = "commercial_${stage}_$installmentId"
-        NotificationInbox.add(context, "general", inboxId, title, body, contractId = contractId)
+        if (!NotificationInbox.add(context, "general", inboxId, title, body, contractId = contractId)) return
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             putExtra("open_contract_id", contractId)
