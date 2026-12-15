@@ -51,13 +51,13 @@ private fun pParse(v:String):Long?=v.trim().replace(",","").toDoubleOrNull()?.ta
 private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).format(Date(v))
 private fun pTime(hour:Int,minute:Int)=String.format(Locale("ar","EG"),"%02d:%02d",hour,minute)
 private fun showPersonalPartialPaymentNotification(context:android.content.Context,seller:String,product:String,index:Int,paid:Long,remaining:Long,purchaseId:Long,installmentId:Long){
+ val body="تم دفع ${pMoney(paid)} من القسط رقم $index لمنتج $product لدى $seller. المتبقي ${pMoney(remaining)}."
+ val receivedAt=System.currentTimeMillis()
+ NotificationInbox.add(context,"personal","personal_partial_${installmentId}_${receivedAt}","تم تسجيل سداد جزئي",body,personalPurchaseId=purchaseId,installmentId=installmentId,receivedAt=receivedAt)
  if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return
  val channel="aqsati_personal_partial_payments"
  val manager=context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as NotificationManager
  if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(NotificationChannel(channel,"إشعارات السداد الجزئي الشخصي",NotificationManager.IMPORTANCE_DEFAULT))
- val body="تم دفع ${pMoney(paid)} من القسط رقم $index لمنتج $product لدى $seller. المتبقي ${pMoney(remaining)}."
- val receivedAt=System.currentTimeMillis()
- NotificationInbox.add(context,"personal","personal_partial_${installmentId}_${receivedAt}","تم تسجيل سداد جزئي",body,personalPurchaseId=purchaseId,installmentId=installmentId,receivedAt=receivedAt)
  val notification=NotificationCompat.Builder(context,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("تم تسجيل سداد جزئي").setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setAutoCancel(true).build()
  if(NotificationManagerCompat.from(context).areNotificationsEnabled())NotificationManagerCompat.from(context).notify((purchaseId*37+installmentId).toInt(),notification)
 }
