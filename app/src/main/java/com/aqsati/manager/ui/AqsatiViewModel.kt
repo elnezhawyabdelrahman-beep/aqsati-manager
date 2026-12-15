@@ -25,6 +25,24 @@ import java.math.RoundingMode
 class AqsatiViewModel(private val dao: AqsatiDao, private val ownerVault: OwnerVault) : ViewModel() {
     val activityLogs = dao.observeActivityLogs().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private suspend fun logActivity(category: String, title: String, details: String = "") { dao.addActivityLog(ActivityLogEntity(category = category, title = title, details = details)); dao.trimActivityLogs() }
+    private suspend fun captureUndoSnapshot(): String = BackupManager(dao).exportJson()
+    private suspend fun saveUndoSnapshot(title: String, snapshot: String) {
+        dao.addActivityLog(ActivityLogEntity(category = "undo_snapshot", title = "تراجع متاح: $title", details = snapshot))
+        dao.trimUndoSnapshots()
+        dao.trimActivityLogs()
+    }
+    fun undoLastChange(onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching {
+                val snapshot = dao.latestUndoSnapshot() ?: error("لا يوجد تعديل حديث يمكن التراجع عنه.")
+                val latest = dao.latestActivityLogOnce()
+                check(latest?.id == snapshot.id) { "تم تنفيذ إجراء آخر بعد هذا التعديل؛ لا يمكن التراجع عنه بأمان." }
+                BackupManager(dao).restoreJson(snapshot.details)
+                dao.deleteActivityLog(snapshot.id)
+                logActivity("undo", "التراجع عن آخر تعديل", "تمت استعادة بيانات النشاط التجاري إلى حالتها السابقة.")
+            }.onSuccess { onResult(Result.success(Unit)) }.onFailure { onResult(Result.failure(it)) }
+        }
+    }
     fun recordExternalActivity(category: String, title: String, details: String = "") { viewModelScope.launch { logActivity(category, title, details) } }
     val customers = dao.observeCustomers().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val customerCount = dao.observeCustomerCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)

@@ -393,7 +393,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                         },
                         onChanged = { generalInbox = NotificationInbox.all(context, "general") }
                     )
-                    Page.ACTIVITY_LOG -> ActivityLogPage(activityLogs)
+                    Page.ACTIVITY_LOG -> ActivityLogPage(activityLogs, onUndo = { vm.undoLastChange() })
                     Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), Modifier.fillMaxSize(), notificationPermissionGranted, ::requestNotificationPermission, onActivityLog = vm::recordExternalActivity, initialPurchaseId = initialPersonalPurchaseId)
                     Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance,
                         customers, contracts, installments, payments, expenseItems, cashEntries, vm)
@@ -568,7 +568,8 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
 }
 
 @Composable
-private fun ActivityLogPage(events: List<com.aqsati.manager.data.ActivityLogEntity>) {
+private fun ActivityLogPage(events: List<com.aqsati.manager.data.ActivityLogEntity>, onUndo: () -> Unit = {}) {
+    val latestUndoId = events.maxByOrNull { it.id }?.takeIf { it.category == "undo_snapshot" }?.id
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         AqsatiText("سجل نشاط التطبيق", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         AqsatiText("كل الإضافات والتعديلات والتحصيلات والحركات المسجلة تظهر هنا مرتبة من الأحدث.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -581,8 +582,13 @@ private fun ActivityLogPage(events: List<com.aqsati.manager.data.ActivityLogEnti
                         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) { Icon(when(event.category) { "customers" -> Icons.Rounded.Person; "contracts" -> Icons.Rounded.Description; "payments" -> Icons.Rounded.Payments; "expenses" -> Icons.Rounded.ReceiptLong; "cash" -> Icons.Rounded.AccountBalance; "personal" -> Icons.Rounded.ShoppingBag; else -> Icons.Rounded.History }, null, Modifier.padding(10.dp), tint = MaterialTheme.colorScheme.primary) }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             AqsatiText(event.title, fontWeight = FontWeight.Bold)
-                            if (event.details.isNotBlank()) AqsatiText(event.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (event.category == "undo_snapshot") {
+                                AqsatiText("تم حفظ نسخة من البيانات قبل هذا الإجراء. يمكنك التراجع عنه ما دام لم يحدث تعديل آخر بعده.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else if (event.details.isNotBlank()) AqsatiText(event.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             AqsatiText("${date(event.createdAt)} • ${SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(event.createdAt))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                            if (event.id == latestUndoId) {
+                                OutlinedButton(onClick = onUndo, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Undo, null); Spacer(Modifier.width(6.dp)); AqsatiText("التراجع عن آخر تعديل") }
+                            }
                         }
                     }
                 }
