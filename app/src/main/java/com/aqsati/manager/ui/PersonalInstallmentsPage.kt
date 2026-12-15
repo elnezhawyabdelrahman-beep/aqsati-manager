@@ -437,8 +437,17 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      Text("فترة السماح قبل اعتبار القسط متأخرًا",fontWeight=FontWeight.SemiBold)
      Text("$personalGraceDays يوم",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
      Slider(value=personalGraceDays.toFloat(),onValueChange={value->
-      personalGraceDays=value.toInt().coerceIn(0,7)
-      personalPrefs.edit().putInt("personal_grace_days",personalGraceDays).apply()
+      val updated=value.toInt().coerceIn(0,7)
+      if(updated!=personalGraceDays){
+       personalGraceDays=updated
+       personalPrefs.edit().putInt("personal_grace_days",updated).apply()
+       purchases.forEach{purchase->
+        installments.filter{it.purchaseId==purchase.id&&it.paidPiasters<it.amountPiasters}
+         .minByOrNull{it.dueAt}?.let{row->
+          PersonalReminderScheduler.schedule(context,purchase.id,row.id,row.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)
+         }
+       }
+      }
      },valueRange=0f..7f,steps=6)
      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
       Text("بدون سماح",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
