@@ -397,7 +397,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                     )
                     Page.ACTIVITY_LOG -> ActivityLogPage(activityLogs, onUndo = { vm.undoLastChange() })
                     Page.TRASH -> TrashPage(activityLogs, database.aqsatiDao(), database.personalInstallmentsDao())
-                    Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), Modifier.fillMaxSize(), notificationPermissionGranted, ::requestNotificationPermission, onActivityLog = { category, details -> vm.recordExternalActivity(category, details) }, onUndoSnapshot = vm::savePersonalUndoSnapshot, initialPurchaseId = initialPersonalPurchaseId)
+                    Page.PERSONAL_INSTALLMENTS -> PersonalInstallmentsPage(database.personalInstallmentsDao(), database.aqsatiDao(), Modifier.fillMaxSize(), notificationPermissionGranted, ::requestNotificationPermission, onActivityLog = { category, details -> vm.recordExternalActivity(category, details) }, onUndoSnapshot = vm::savePersonalUndoSnapshot, initialPurchaseId = initialPersonalPurchaseId)
                     Page.CASH -> CashPage(cashIn, cashOut, cashBalance, openingBalance, vm::setOpeningBalance,
                         customers, contracts, installments, payments, expenseItems, cashEntries, vm)
                     Page.EXPENSES -> ExpensesPage(vm,

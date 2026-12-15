@@ -31,9 +31,9 @@ fun TrashPage(logs:List<ActivityLogEntity>,dao:AqsatiDao,personalDao:PersonalIns
  Column(modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
   Text("سلة المحذوفات",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.ExtraBold)
   Text("استعادة فردية مع الحفاظ على البيانات الحالية وتحديث الحسابات المرتبطة.",color=MaterialTheme.colorScheme.onSurfaceVariant)
-  SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()){
-   SegmentedButton(selected=!personal,onClick={personal=false},shape=SegmentedButtonDefaults.itemShape(0)){Text("النشاط التجاري")}
-   SegmentedButton(selected=personal,onClick={personal=true},shape=SegmentedButtonDefaults.itemShape(1)){Text("أقساطي الشخصية")}
+  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+   FilterChip(selected=!personal,onClick={personal=false},label={Text("النشاط التجاري")})
+   FilterChip(selected=personal,onClick={personal=true},label={Text("أقساطي الشخصية")})
   }
   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
    Text(if(personal)"المحذوفات الشخصية" else "المحذوفات التجارية",fontWeight=FontWeight.Bold)
