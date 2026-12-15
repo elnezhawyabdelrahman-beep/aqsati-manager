@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.edit
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -1159,13 +1160,13 @@ private fun AddCustomerProductScreen(
     var down by remember { mutableStateOf("0") }
     var months by remember { mutableStateOf("") }
     var firstDue by remember { mutableLongStateOf(System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000) }
+    val context = LocalContext.current
     val reminderPrefs = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
     var reminderLeadDays by remember { mutableIntStateOf(reminderPrefs.getInt("commercial_reminder_days_before", 2).coerceIn(0, 30)) }
     var reminderHour by remember { mutableIntStateOf(reminderPrefs.getInt("commercial_reminder_hour", 9).coerceIn(0, 23)) }
     var reminderMinute by remember { mutableIntStateOf(reminderPrefs.getInt("commercial_reminder_minute", 0).coerceIn(0, 59)) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    val context = LocalContext.current
 
     val cashValue = parseMoneyLocal(cash)
     val costValue = parseMoneyLocal(purchaseCost)
