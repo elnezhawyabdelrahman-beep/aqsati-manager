@@ -169,7 +169,7 @@ fun CustomerManagementPage(
                 placeholder = { AqsatiText("ابحث بالاسم أو الهاتف أو العنوان أو الرقم القومي") },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 trailingIcon = { if (search.isNotEmpty()) IconButton(onClick = { search = "" }) { Icon(Icons.Rounded.Close, "مسح البحث") } },
-                singleLine = true, shape = RoundedCornerShape(16.dp)
+                singleLine = true, shape = MaterialTheme.shapes.medium
             )
             if (selectingCustomers) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -315,7 +315,7 @@ private fun CustomerListCard(
     selecting: Boolean = false, checked: Boolean = false, onToggle: (Boolean) -> Unit = {}
 ) {
     Surface(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+        shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             if (selecting) Checkbox(checked = checked, onCheckedChange = onToggle)
             CustomerAvatar(customer.photoUri, customer.fullName)
@@ -452,7 +452,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                 IconButton(onClick = { deletingContract = contract }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف العملية", tint = MaterialTheme.colorScheme.error) }
                             }
                         }
-                        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f), shape = RoundedCornerShape(14.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f), shape = MaterialTheme.shapes.medium) {
                             Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 AqsatiText("ملخص المبالغ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
                                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -465,7 +465,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                 }
                             }
                         }
-                        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f), shape = RoundedCornerShape(14.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f), shape = MaterialTheme.shapes.medium) {
                             Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 val totalPaid = (contract.downPaymentPiasters + paidTotal).coerceAtMost(contract.totalInstallmentPiasters)
                                 val paymentRatio = if (contract.totalInstallmentPiasters <= 0L) 0f else totalPaid.toFloat() / contract.totalInstallmentPiasters.toFloat()
@@ -508,7 +508,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                     Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(5.dp)); AqsatiText("حفظ PDF")
                                 }
                             }
-                            Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), shape = RoundedCornerShape(14.dp)) {
+                            Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), shape = MaterialTheme.shapes.medium) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     AqsatiText("تفاصيل الاتفاق", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     SummaryMoneyRow("سعر الكاش", contract.cashPricePiasters)
@@ -871,7 +871,7 @@ private fun AddCustomerProductScreen(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     AqsatiText("بيانات المنتج", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     OutlinedTextField(product, { product = it; error = "" }, modifier = Modifier.fillMaxWidth(),
@@ -890,7 +890,7 @@ private fun AddCustomerProductScreen(
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     AqsatiText("تفاصيل التقسيط", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     OutlinedTextField(cash, { cash = it; error = "" }, modifier = Modifier.fillMaxWidth(),
@@ -912,14 +912,14 @@ private fun AddCustomerProductScreen(
                                 set(year, month, day, 9, 0, 0); set(Calendar.MILLISECOND, 0)
                             }.timeInMillis
                         }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                    }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
                         Icon(Icons.Rounded.CalendarMonth, null)
                         Spacer(Modifier.width(8.dp))
                         AqsatiText("موعد أول قسط: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(firstDue)))
                     }
                 }
             }
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AqsatiText("ملخص الحساب", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -967,7 +967,7 @@ private fun AddCustomerProductScreen(
                 },
                 enabled = valid && !saving,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).height(54.dp),
-                shape = RoundedCornerShape(16.dp)
+                shape = MaterialTheme.shapes.medium
             ) {
                 if (saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                 else {
@@ -1048,7 +1048,7 @@ private fun CustomerDetailPanel(
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
-                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), tonalElevation = 1.dp) {
+                Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium, tonalElevation = 1.dp) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         CustomerAvatar(customer.photoUri, customer.fullName, 82)
                         AqsatiText(customer.fullName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -1068,7 +1068,7 @@ private fun CustomerDetailPanel(
                 }
             }
             item {
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         AqsatiText("كشف حساب العميل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         AqsatiText("ملف مستقل يضم منتجات العميل وأقساطه ومدفوعاته، دون تكلفة الشراء أو بيانات الهوية أو الملاحظات الداخلية.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1079,7 +1079,7 @@ private fun CustomerDetailPanel(
                 }
             }
             item {
-                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) {
+                Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         AqsatiText("البيانات المسجلة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         CustomerInfoRow(Icons.Rounded.Phone, "رقم الهاتف", customer.phone)
@@ -1106,7 +1106,7 @@ private fun CustomerInfoRow(icon: androidx.compose.ui.graphics.vector.ImageVecto
 
 @Composable
 private fun CustomerStatCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+    Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             AqsatiText(label, style = MaterialTheme.typography.labelSmall)
             AqsatiText(value, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
