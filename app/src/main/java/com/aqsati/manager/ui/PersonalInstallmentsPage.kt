@@ -528,7 +528,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
    if(personalInbox.isEmpty())Text("لا توجد إشعارات شخصية حتى الآن.")
    personalInbox.sortedByDescending{it.receivedAt}.forEach{item->
     val time=SimpleDateFormat("yyyy/MM/dd • h:mm a",Locale("ar","EG")).format(Date(item.receivedAt))
-    val kind=if(item.id.contains("overdue",true))"تأخير قسط" else "تذكير قسط"
+    val kind=when{item.id.contains("overdue",true)->"تأخير قسط";item.id.contains("partial",true)->"سداد جزئي";else->"تذكير قسط"}
     Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=if(!item.isRead)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.55f)else MaterialTheme.colorScheme.surfaceVariant),shape=MaterialTheme.shapes.medium){
      Column(Modifier.fillMaxWidth().clickable{NotificationInbox.markRead(context,"personal",item.id);refreshPersonalInbox()}.padding(11.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
       Row(verticalAlignment=Alignment.CenterVertically){
