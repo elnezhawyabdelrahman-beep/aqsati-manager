@@ -2779,7 +2779,7 @@ private fun ReceiptsPage(
                             OutlinedButton(onClick = {
                                 exportPdf("aqsati-installment-${contract.id}-${installmentIndex + 1}.pdf", installmentPdfLines)
                             }, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Rounded.SaveAlt, null); Spacer(Modifier.width(5.dp))
+                                Icon(Icons.Rounded.FileDownload, null); Spacer(Modifier.width(5.dp))
                                 AqsatiText("حفظ PDF")
                             }
                         }
