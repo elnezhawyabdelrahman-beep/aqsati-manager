@@ -3121,6 +3121,10 @@ private fun SettingsPage(
     var page by remember { mutableStateOf("home") }
     var status by remember { mutableStateOf("") }
     var pendingRestore by remember { mutableStateOf<String?>(null) }
+    var pendingAutomaticRestore by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var automaticBackupFiles by remember { mutableStateOf<List<File>>(emptyList()) }
+    val privacyPrefs = remember { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
+    var hideFinancialValues by remember { mutableStateOf(privacyPrefs.getBoolean("hide_financial_values", false)) }
     var askNotificationPermission by remember { mutableStateOf(false) }
     var notificationPermissionDeclined by remember { mutableStateOf(false) }
     val english = language == "en"
@@ -3155,6 +3159,14 @@ private fun SettingsPage(
     }
     val colors = listOf(0xFF2457A6.toInt(), 0xFF2563EB.toInt(), 0xFF7C3AED.toInt(), 0xFFBE185D.toInt(),
         0xFFB45309.toInt(), 0xFF0F766E.toInt(), 0xFF475569.toInt(), 0xFF4D7C0F.toInt())
+    LaunchedEffect(page) {
+        if (page == "backup") {
+            automaticBackupFiles = File(context.noBackupFilesDir, "aqsati_auto_backups")
+                .listFiles().orEmpty()
+                .filter { it.extension == "json" && (it.name.startsWith("commercial-") || it.name.startsWith("personal-")) }
+                .sortedByDescending { it.lastModified() }
+        }
+    }
     BackHandler(enabled = page != "home") { page = "home" }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -3284,8 +3296,32 @@ private fun SettingsPage(
                 }
             }
         } else if (page == "backup") {
-            AqsatiText(label("يُنشئ التطبيق نسخة احتياطية تلقائية يومياً داخل مساحة التطبيق الخاصة، مع الاحتفاظ بآخر 7 نسخ لكل قسم. بيانات النشاط التجاري و«أقساطي الشخصية» تُحفظ في ملفين منفصلين ولا تختلط.", "The app creates a daily automatic backup in its private storage and keeps the latest 7 backups for each module. Commercial and Personal Installments data are stored separately."),
+            AqsatiText(label("النسخ التلقائية منفصلة: النشاط التجاري وأقساطي الشخصية. اختر أي نسخة لاستعادتها؛ ستُستبدل بيانات القسم المطابق فقط.", "Automatic backups are separate: business and personal. Choose a backup to restore; only the matching module will be replaced."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (automaticBackupFiles.isEmpty()) {
+                EmptyState(label("لا توجد نسخ تلقائية بعد", "No automatic backups yet"), label("ستظهر النسخة الأولى بعد تشغيل مهمة النسخ الاحتياطي.", "The first backup will appear after the backup worker runs."))
+            } else {
+                AqsatiText(label("النسخ التلقائية المتاحة", "Available automatic backups"), fontWeight = FontWeight.Bold)
+                automaticBackupFiles.forEach { backupFile ->
+                    val isPersonal = backupFile.name.startsWith("personal-")
+                    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Rounded.Backup, null, tint = MaterialTheme.colorScheme.primary)
+                            Column(Modifier.weight(1f)) {
+                                AqsatiText(if (isPersonal) label("أقساطي الشخصية", "Personal installments") else label("النشاط التجاري", "Business data"), fontWeight = FontWeight.SemiBold)
+                                AqsatiText(java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(backupFile.lastModified())), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    val loaded = runCatching { withContext(Dispatchers.IO) { backupFile.readText(Charsets.UTF_8) } }
+                                    loaded.onSuccess { json -> pendingAutomaticRestore = isPersonal to json }
+                                        .onFailure { status = label("تعذرت قراءة النسخة التلقائية.", "Could not read the automatic backup.") }
+                                }
+                            }) { AqsatiText(label("استعادة", "Restore")) }
+                        }
+                    }
+                }
+            }
             AqsatiText(label("يمكنك أيضاً إنشاء نسخة يدوية خارجية من بيانات النشاط التجاري واستعادتها من هنا.", "You can also create and restore a separate manual export of commercial data here."),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             OutlinedButton(onClick = { exportLauncher.launch("aqsati-backup.json") }, modifier = Modifier.fillMaxWidth()) {
@@ -3297,11 +3333,50 @@ private fun SettingsPage(
             if (status.isNotBlank()) AqsatiText(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         } else if (page == "privacy") {
             InfoCard(label("حماية البيانات", "Data protection"),
-                label("بيانات تكلفة الشراء الحساسة محفوظة بصورة مشفرة على الجهاز.", "Sensitive purchase-cost data is stored encrypted on the device."),
+                label("بيانات تكلفة الشراء الحساسة محفوظة بصورة مشفرة على الجهاز. قفل التطبيق يطلب رمز الحماية عند فتح التطبيق وبعد مغادرته.", "Sensitive purchase-cost data is encrypted on device. App lock requests your PIN on launch and after leaving the app."),
                 label("تفضيلات اللغة والمظهر والتنبيهات محفوظة محلياً.", "Language, appearance and notification preferences are stored locally."))
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        AqsatiText(label("إخفاء الأرقام المالية", "Hide financial amounts"), fontWeight = FontWeight.Bold)
+                        AqsatiText(label("يخفي المبالغ المعروضة داخل التطبيق دون تغيير البيانات أو الحسابات أو ملفات PDF المصدّرة.", "Masks amounts shown in the app without changing stored data, calculations or exported PDFs."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = hideFinancialValues, onCheckedChange = {
+                        hideFinancialValues = it
+                        FinancialPrivacy.hidden = it
+                        privacyPrefs.edit().putBoolean("hide_financial_values", it).apply()
+                        vm.recordExternalActivity("settings", if (it) "تفعيل إخفاء الأرقام المالية" else "إيقاف إخفاء الأرقام المالية")
+                    })
+                }
+            }
+            AqsatiText(label("رمز الحماية يُنشأ عند أول تشغيل. لتغييره، استخدم إعدادات حماية الجهاز أو امسح بيانات التطبيق بعد التأكد من وجود نسخة احتياطية.", "The app PIN is created on first launch. To change it, use device protection settings or clear app data after making a backup."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (askNotificationPermission) AlertDialog(onDismissRequest = { askNotificationPermission = false; notificationPermissionDeclined = true }, title = { AqsatiText(label("السماح بإشعارات أقساطي؟", "Allow Aqsati notifications?")) }, text = { AqsatiText(label("هل تسمح للتطبيق بإرسال إشعارات عند إضافة أو تعديل أو تحصيل أي بيانات؟ عند الموافقة سيطلب أندرويد الإذن، ثم يفتح إعدادات إشعارات التطبيق.", "Allow the app to send notifications for changes and payments? Android will request permission, then open this app's notification settings.")) }, confirmButton = { Button(onClick = { askNotificationPermission = false; notificationPermissionDeclined = false; onRequestNotificationPermission() }) { AqsatiText(label("السماح", "Allow")) } }, dismissButton = { TextButton(onClick = { askNotificationPermission = false; notificationPermissionDeclined = true }) { AqsatiText(label("عدم السماح", "Don't allow")) } })
+    pendingAutomaticRestore?.let { (isPersonal, json) ->
+        AlertDialog(
+            onDismissRequest = { pendingAutomaticRestore = null },
+            title = { AqsatiText(label("تأكيد استعادة النسخة التلقائية", "Confirm automatic restore")) },
+            text = { AqsatiText(if (isPersonal) label("سيتم استبدال بيانات «أقساطي الشخصية» فقط. لن تتأثر بيانات النشاط التجاري.", "Only Personal Installments data will be replaced. Business data will not be affected.") else label("سيتم استبدال بيانات النشاط التجاري فقط. لن تتأثر بيانات «أقساطي الشخصية».", "Only business data will be replaced. Personal Installments data will not be affected.")) },
+            confirmButton = {
+                Button(onClick = {
+                    pendingAutomaticRestore = null
+                    scope.launch {
+                        status = label("جارٍ استعادة النسخة التلقائية...", "Restoring automatic backup...")
+                        val result = runCatching {
+                            if (isPersonal) vm.restorePersonalBackupJson(json) else vm.restoreBackupJson(json)
+                        }
+                        status = if (result.isSuccess) label("تمت استعادة النسخة التلقائية بنجاح.", "Automatic backup restored successfully.")
+                            else label("فشلت الاستعادة: ", "Restore failed: ") + (result.exceptionOrNull()?.message ?: "")
+                        automaticBackupFiles = File(context.noBackupFilesDir, "aqsati_auto_backups").listFiles().orEmpty()
+                            .filter { it.extension == "json" && (it.name.startsWith("commercial-") || it.name.startsWith("personal-")) }
+                            .sortedByDescending { it.lastModified() }
+                    }
+                }) { AqsatiText(label("استعادة الآن", "Restore now")) }
+            },
+            dismissButton = { TextButton(onClick = { pendingAutomaticRestore = null }) { AqsatiText(label("إلغاء", "Cancel")) } }
+        )
+    }
     pendingRestore?.let { json ->
         AlertDialog(onDismissRequest = { pendingRestore = null },
             title = { AqsatiText(label("تأكيد استعادة البيانات", "Confirm data restore")) },
