@@ -498,7 +498,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                         onOpenCustomer = { customerId -> selectedSearchCustomerId = customerId; selectedSearchContractId = null; navigate(Page.CUSTOMERS) },
                         onOpenContract = { contract -> selectedSearchCustomerId = contract.customerId; selectedSearchContractId = contract.id; navigate(Page.CUSTOMERS) })
                     Page.RECEIPTS -> ReceiptsPage(contracts, customers, installments, payments)
-                    Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, darkMode, accentColor, notificationPermissionGranted, notificationPermissionStatus, notificationCategoryPrefs, gracePeriodDays, onGracePeriodDays = { days -> gracePeriodDays = days.coerceIn(0, 7); settingsPrefs.edit().putInt("commercial_grace_days", gracePeriodDays).apply() }, onNotificationCategory = { key, enabled -> notificationCategoryPrefs[key] = enabled; settingsPrefs.edit().putBoolean("notify_$key", enabled).apply() }, onRequestNotificationPermission = ::requestNotificationPermission, onAccentColor, onLanguage = { language = it; settingsPrefs.edit().putString("language", it).apply() }, onNotifications = { enabled -> notificationsEnabled = enabled; settingsPrefs.edit().putBoolean("installment_reminders", enabled).apply(); ReminderScheduler.schedule(context.applicationContext, enabled) }, onDarkMode = onDarkMode)
+                    Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, language, notificationsEnabled, darkMode, accentColor, notificationPermissionGranted, notificationPermissionStatus, notificationCategoryPrefs, gracePeriodDays, onGracePeriodDays = { days -> val next = days.coerceIn(0, 7); if (next != gracePeriodDays) vm.recordExternalActivity("settings", "تعديل فترة السماح", "تم ضبط فترة السماح إلى $next يوم."); gracePeriodDays = next; settingsPrefs.edit().putInt("commercial_grace_days", gracePeriodDays).apply() }, onNotificationCategory = { key, enabled -> notificationCategoryPrefs[key] = enabled; settingsPrefs.edit().putBoolean("notify_$key", enabled).apply(); vm.recordExternalActivity("settings", "تغيير نوع إشعار", "$key: ${if (enabled) "مفعّل" else "متوقف"}.") }, onRequestNotificationPermission = ::requestNotificationPermission, onAccentColor = { color -> onAccentColor(color); vm.recordExternalActivity("settings", "تغيير لون التطبيق", "تم تغيير لون الواجهة.") }, onLanguage = { language = it; settingsPrefs.edit().putString("language", it).apply(); vm.recordExternalActivity("settings", "تغيير لغة التطبيق", "تم اختيار اللغة: $it.") }, onNotifications = { enabled -> notificationsEnabled = enabled; settingsPrefs.edit().putBoolean("installment_reminders", enabled).apply(); ReminderScheduler.schedule(context.applicationContext, enabled); vm.recordExternalActivity("settings", "تغيير التذكيرات", if (enabled) "تم تفعيل تذكيرات الأقساط." else "تم إيقاف تذكيرات الأقساط.") }, onDarkMode = { enabled -> onDarkMode(enabled); vm.recordExternalActivity("settings", "تغيير المظهر", if (enabled) "تم تفعيل الوضع الليلي." else "تم تفعيل الوضع الفاتح.") })
                     else -> EmptySectionPage(title = page.title, modifier = Modifier.fillMaxSize())
                 }
                 }
@@ -1184,7 +1184,7 @@ private fun CustomersPage(customers: List<CustomerEntity>, onOpen: (CustomerEnti
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         AqsatiText(customer.fullName, fontWeight = FontWeight.Bold)
-                        AqsatiText(customer.phone ?: "لا يوجد رقم هاتف", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        AqsatiText(if (FinancialPrivacy.hidden) "••••••" else customer.phone ?: "لا يوجد رقم هاتف", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(Icons.Rounded.ChevronLeft, null)
                 }
@@ -1201,9 +1201,9 @@ private fun CustomerDetails(customer: CustomerEntity, vm: AqsatiViewModel, onAdd
             Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AqsatiText(customer.fullName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    AqsatiText("الهاتف: ${customer.phone ?: "غير مسجل"}")
-                    AqsatiText("العنوان: ${customer.address ?: "غير مسجل"}")
-                    AqsatiText("الرقم القومي: ${customer.nationalId ?: "غير مسجل"}")
+                    AqsatiText("الهاتف: ${if (FinancialPrivacy.hidden) "••••••" else customer.phone ?: "غير مسجل"}")
+                    AqsatiText("العنوان: ${if (FinancialPrivacy.hidden) "••••••" else customer.address ?: "غير مسجل"}")
+                    AqsatiText("الرقم القومي: ${if (FinancialPrivacy.hidden) "••••••" else customer.nationalId ?: "غير مسجل"}")
                     if (!customer.notes.isNullOrBlank()) AqsatiText("ملاحظات: ${customer.notes}")
                 }
             }
