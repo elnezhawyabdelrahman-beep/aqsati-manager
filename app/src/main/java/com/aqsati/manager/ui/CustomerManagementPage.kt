@@ -1055,7 +1055,7 @@ private fun CustomerDetailPanel(
                         AqsatiText("عميل منذ " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(customer.createdAt)),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!customer.phone.isNullOrBlank()) {
+                            if (!customer.phone.isNullOrBlank() && !FinancialPrivacy.hidden) {
                                 OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + customer.phone))) }) {
                                     Icon(Icons.Rounded.Call, null); Spacer(Modifier.width(5.dp)); AqsatiText("اتصال")
                                 }
