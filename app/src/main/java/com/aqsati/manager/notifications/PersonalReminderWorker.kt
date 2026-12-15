@@ -54,7 +54,7 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
             val now = System.currentTimeMillis()
             val graceDays = generalPrefs.getInt("commercial_grace_days", 2).coerceIn(0, 7)
             val graceMillis = TimeUnit.DAYS.toMillis(graceDays.toLong())
-            if (late && row.dueAt + graceMillis >= now) return Result.success()
+            if (late && now < row.dueAt + graceMillis) return Result.retry()
             if (!late && row.dueAt < now - TimeUnit.DAYS.toMillis(1)) return Result.success()
 
             val seller = db.personalInstallmentsDao().sellerForPurchase(purchase.sellerId)

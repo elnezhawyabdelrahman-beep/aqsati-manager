@@ -248,24 +248,24 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     val commercialUnreadCount = generalInbox.count { !it.isRead }
     val isCompact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
     val dashboardNow = System.currentTimeMillis()
-    val regularCustomerIds = remember(customers, contracts, installments, payments, gracePeriodDays) {
+    val regularCustomerIds = remember(customers, contracts, installments, payments, gracePeriodDays, dashboardNow) {
         customers.filter { customer ->
             val customerContractIds = contracts.filter { it.customerId == customer.id }.map { it.id }.toSet()
             val rows = installments.filter { it.contractId in customerContractIds && it.status != "CANCELLED" }
             val lateOccurrences = rows.count { row ->
                 val lastPaymentAt = payments.filter { it.installmentId == row.id }.maxOfOrNull { it.paidAt }
                 if (row.paidPiasters >= row.amountPiasters) {
-                    lastPaymentAt != null && lastPaymentAt > row.dueAt + graceMillis
+                    lastPaymentAt != null && lastPaymentAt >= row.dueAt + graceMillis
                 } else {
-                    dashboardNow > row.dueAt + graceMillis
+                    dashboardNow >= row.dueAt + graceMillis
                 }
             }
             rows.isNotEmpty() && lateOccurrences < 2
         }.map { it.id }.toSet()
     }
-    val overdueCustomerIds = remember(contracts, installments, gracePeriodDays) {
+    val overdueCustomerIds = remember(contracts, installments, gracePeriodDays, dashboardNow) {
         val overdueContractIds = installments.filter {
-            it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt + graceMillis < dashboardNow
+            it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt + graceMillis <= dashboardNow
         }.map { it.contractId }.toSet()
         contracts.filter { it.id in overdueContractIds }.map { it.customerId }.toSet()
     }

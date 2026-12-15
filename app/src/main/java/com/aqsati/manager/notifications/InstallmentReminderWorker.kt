@@ -43,7 +43,7 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
             val graceMillis = TimeUnit.DAYS.toMillis(graceDays.toLong())
             val dao = database.aqsatiDao()
             val upcoming = dao.getUpcomingInstallments(now, now + TimeUnit.DAYS.toMillis(1))
-            val overdue = dao.getOverdueInstallments(now).filter { it.dueAt + graceMillis < now }
+            val overdue = dao.getOverdueInstallments(now).filter { it.dueAt + graceMillis <= now }
             createChannel()
 
             upcoming.forEach { row ->

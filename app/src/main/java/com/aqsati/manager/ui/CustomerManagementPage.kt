@@ -65,11 +65,11 @@ fun CustomerManagementPage(
     val now = System.currentTimeMillis()
     val gracePeriodDays = remember(context) { sortPreferences.getInt("commercial_grace_days", 2).coerceIn(0, 7) }
     val graceMillis = gracePeriodDays * 86_400_000L
-    val filteredCustomerIds = remember(customers, contracts, installments, payments, customerFilter, gracePeriodDays) {
+    val filteredCustomerIds = remember(customers, contracts, installments, payments, customerFilter, gracePeriodDays, now) {
         when (customerFilter) {
             "overdue" -> {
                 val overdueContractIds = installments.filter {
-                    it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt + graceMillis < now
+                    it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters && it.dueAt + graceMillis <= now
                 }.map { it.contractId }.toSet()
                 contracts.filter { it.id in overdueContractIds }.map { it.customerId }.toSet()
             }
@@ -78,8 +78,8 @@ fun CustomerManagementPage(
                 val rows = installments.filter { it.contractId in ids && it.status != "CANCELLED" }
                 val lateOccurrences = rows.count { row ->
                     val lastPaidAt = payments.filter { it.installmentId == row.id }.maxOfOrNull { it.paidAt }
-                    if (row.paidPiasters >= row.amountPiasters) lastPaidAt != null && lastPaidAt > row.dueAt + graceMillis
-                    else now > row.dueAt + graceMillis
+                    if (row.paidPiasters >= row.amountPiasters) lastPaidAt != null && lastPaidAt >= row.dueAt + graceMillis
+                    else now >= row.dueAt + graceMillis
                 }
                 rows.isNotEmpty() && lateOccurrences < 2
             }.map { it.id }.toSet()
@@ -425,7 +425,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                 val paidCount = schedule.count { it.paidPiasters >= it.amountPiasters }
                 val paidTotal = schedule.sumOf { it.paidPiasters }
                 val remaining = (contract.totalInstallmentPiasters - contract.downPaymentPiasters - paidTotal).coerceAtLeast(0)
-                val overdueCount = schedule.count { it.paidPiasters < it.amountPiasters && it.dueAt + graceMillis < System.currentTimeMillis() }
+                val overdueCount = schedule.count { it.paidPiasters < it.amountPiasters && it.dueAt + graceMillis <= System.currentTimeMillis() }
                 val contractCardColor = when {
                     contract.status == "CANCELLED" -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
                     remaining == 0L -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.34f)
