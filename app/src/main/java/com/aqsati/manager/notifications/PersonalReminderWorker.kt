@@ -73,9 +73,9 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
                 else -> "موعد القسط بعد ${purchase.reminderDaysBefore} أيام"
             }
             val body = if (late) {
-                "البائع: $who • المنتج: ${purchase.productName} • القسط $index من ${all.size} • قيمة القسط: ${String.format(Locale("ar", "EG"), "%.2f", row.amountPiasters / 100.0)} جنيه • المدفوع: ${String.format(Locale("ar", "EG"), "%.2f", row.paidPiasters / 100.0)} • المتبقي: $amount جنيه • الحالة: متأخر • الاستحقاق: $dueDate"
+                "البائع: $who • المنتج: ${purchase.productName} • المتأخر: $amount جنيه • كان موعده: $dueDate"
             } else {
-                "$dueReminderText $index من منتج ${purchase.productName} لدى $who • قيمة القسط: ${String.format(Locale("ar", "EG"), "%.2f", row.amountPiasters / 100.0)} جنيه • المدفوع: ${String.format(Locale("ar", "EG"), "%.2f", row.paidPiasters / 100.0)} جنيه • المتبقي: $amount جنيه • الموعد: $dueDate"
+                "البائع: $who • المنتج: ${purchase.productName} • المطلوب: $amount جنيه • موعد السداد: $dueDate"
             }
             val inboxId = "personal_${if (late) "overdue" else "due"}_$installmentId"
             if (!NotificationInbox.add(ctx, "personal", inboxId, title, body, personalPurchaseId = purchaseId, installmentId = installmentId)) return Result.success()
