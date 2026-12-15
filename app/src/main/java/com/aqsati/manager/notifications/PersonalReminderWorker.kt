@@ -73,14 +73,14 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
             } else {
                 "غدًا موعد القسط $index من منتج ${purchase.productName} لدى $who • المطلوب: $amount جنيه • الموعد: $dueDate"
             }
+            val inboxId = "personal_${if (late) "overdue" else "due"}_$installmentId"
+            NotificationInbox.add(ctx, "personal", inboxId, title, body, personalPurchaseId = purchaseId)
             val intent = Intent(ctx, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                 putExtra("open_personal_purchase_id", purchaseId)
                 putExtra("inbox_notification_id", inboxId)
                 putExtra("inbox_scope", "personal")
             }
-            val inboxId = "personal_${if (late) "overdue" else "due"}_$installmentId"
-            NotificationInbox.add(ctx, "personal", inboxId, title, body, personalPurchaseId = purchaseId)
             val pendingIntent = PendingIntent.getActivity(
                 ctx, (purchaseId * 31 + installmentId).toInt(), intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
