@@ -799,10 +799,7 @@ private fun HomeDashboardPage(
                     DashboardMetric("عمليات نشطة", activeContracts.toString(), Icons.Rounded.Description, Modifier.weight(1f))
                     DashboardMetric("مستحق اليوم", dueTodayCount.toString(), Icons.Rounded.Today, Modifier.weight(1f))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DashboardMetric("عمليات مكتملة", completedContracts.toString(), Icons.Rounded.TaskAlt, Modifier.weight(1f))
-                    DashboardMetric("العملاء المنتظمون", regularCustomers.toString(), Icons.Rounded.Verified, Modifier.weight(1f))
-                }
+                DashboardMetric("عمليات مكتملة", completedContracts.toString(), Icons.Rounded.TaskAlt, Modifier.fillMaxWidth())
             }
         }
         item {
