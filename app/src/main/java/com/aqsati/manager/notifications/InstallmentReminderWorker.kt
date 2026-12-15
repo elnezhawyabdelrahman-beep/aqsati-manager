@@ -101,7 +101,7 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
         val remaining = (row.amountPiasters - row.paidPiasters).coerceAtLeast(0L)
         val title = when { overdue -> "تنبيه: قسط متأخر"; dueTomorrow -> "تذكير قبل موعد القسط"; else -> "موعد القسط اليوم" }
         val body = when {
-            overdue -> "العميل: $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • المطلوب: ${moneyText(remaining)} جنيه • الاستحقاق: $dueDate"
+            overdue -> "العميل: $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • قيمة القسط: ${moneyText(row.amountPiasters)} جنيه • المدفوع: ${moneyText(row.paidPiasters)} • المتبقي: ${moneyText(remaining)} جنيه • الحالة: متأخر • الاستحقاق: $dueDate"
             dueTomorrow -> "موعد القسط بعد $reminderDays يوم • العميل: $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • المطلوب: ${moneyText(remaining)} جنيه • الموعد: $dueDate"
             else -> "اليوم موعد قسط العميل $name • المنتج: ${contract.productName} • القسط $index من ${rows.size} • المطلوب: ${moneyText(remaining)} جنيه • الموعد: $dueDate"
         }
