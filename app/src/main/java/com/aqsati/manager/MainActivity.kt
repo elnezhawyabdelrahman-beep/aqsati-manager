@@ -23,8 +23,6 @@ import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import java.io.ByteArrayOutputStream
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
@@ -44,7 +42,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import java.io.ByteArrayInputStream
-import java.util.zip.ZipInputStream
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -2907,69 +2904,6 @@ private fun ReceiptsPage(
         }
         if (pdfStatus.isNotBlank()) item { AqsatiText(pdfStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
     }
-}
-
-private fun validateAqsatiXlsx(bytes: ByteArray): Boolean {
-    val parts = mutableMapOf<String, String>()
-    ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
-        while (true) {
-            val entry = zip.nextEntry ?: break
-            if (!entry.isDirectory) parts[entry.name] = zip.readBytes().toString(Charsets.UTF_8)
-            zip.closeEntry()
-        }
-    }
-    val required = listOf("[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/worksheets/sheet1.xml")
-    if (!parts.keys.containsAll(required)) return false
-    return parts["xl/workbook.xml"].orEmpty().contains("<workbook") &&
-        parts["xl/worksheets/sheet1.xml"].orEmpty().contains("<worksheet") &&
-        parts["xl/worksheets/sheet1.xml"].orEmpty().contains("<sheetData")
-}
-
-private fun createAqsatiXlsx(rows: List<List<String>>): ByteArray {
-    fun xml(value: String): String = value.replace("&", "&amp;").replace("<", "&lt;")
-        .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
-    fun columnName(index: Int): String {
-        var number = index + 1
-        var name = ""
-        while (number > 0) {
-            val remainder = (number - 1) % 26
-            name = ('A' + remainder) + name
-            number = (number - 1) / 26
-        }
-        return name
-    }
-    val sheet = buildString {
-        append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
-        append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""")
-        rows.forEachIndexed { rowIndex, row ->
-            val rowNumber = rowIndex + 1
-            append("""<row r="$rowNumber">""")
-            row.forEachIndexed { columnIndex, value ->
-                val reference = columnName(columnIndex) + rowNumber
-                if (rowIndex > 0 && columnIndex == 4 && value.toDoubleOrNull() != null) {
-                    append("""<c r="$reference"><v>$value</v></c>""")
-                } else {
-                    append("""<c r="$reference" t="inlineStr"><is><t xml:space="preserve">${xml(value)}</t></is></c>""")
-                }
-            }
-            append("</row>")
-        }
-        append("</sheetData></worksheet>")
-    }
-    val output = ByteArrayOutputStream()
-    ZipOutputStream(output).use { zip ->
-        fun entry(name: String, content: String) {
-            zip.putNextEntry(ZipEntry(name))
-            zip.write(content.toByteArray(Charsets.UTF_8))
-            zip.closeEntry()
-        }
-        entry("[Content_Types].xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>""")
-        entry("_rels/.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>""")
-        entry("xl/workbook.xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="تقرير أقساطي" sheetId="1" r:id="rId1"/></sheets></workbook>""")
-        entry("xl/_rels/workbook.xml.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""")
-        entry("xl/worksheets/sheet1.xml", sheet)
-    }
-    return output.toByteArray()
 }
 
 fun createArabicPdf(lines: List<String>, language: String = "ar"): ByteArray {
