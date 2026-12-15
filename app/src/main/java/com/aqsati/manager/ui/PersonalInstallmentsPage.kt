@@ -149,7 +149,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  Column(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
   if(pid==null && sid==null) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
    Column(Modifier.weight(1f)) { Text("أقساطي الشخصية",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.ExtraBold); Text("مساحة مستقلة لمشترياتك الشخصية",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-   BadgedBox(badge={if(personalUnread>0) Badge(containerColor=Color(0xFFE53935))}) { IconButton(onClick={openPersonalNotificationCenter()}) { Icon(Icons.Rounded.Notifications,null) } }
+   BadgedBox(badge={if(personalUnread>0) Badge(containerColor=Color(0xFF2EAD63))}) { IconButton(onClick={openPersonalNotificationCenter()}) { Icon(Icons.Rounded.Notifications,null) } }
    IconButton(onClick={showPersonalSettings=true}) { Icon(Icons.Rounded.Settings,null) }
   }
   when{
@@ -165,7 +165,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     val paid=(product.downPaymentPiasters+payments.filter{p->productRows.any{it.id==p.installmentId}}.sumOf{it.amountPiasters}).coerceAtMost(product.totalPiasters)
     val remaining=(product.totalPiasters-paid).coerceAtLeast(0)
     val overdueCount=productRows.count{it.dueAt+personalGraceMillis<System.currentTimeMillis()&&it.paidPiasters<it.amountPiasters}
-    LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)){
+    LazyColumn(verticalArrangement=Arrangement.spacedBy(15.dp)){
      item{PersonalPaymentProgress(paid,product.totalPiasters,overdueCount,productRows.count{it.paidPiasters>=it.amountPiasters},productRows.size)}
      item{
       Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
@@ -227,7 +227,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     Row(verticalAlignment=Alignment.CenterVertically){
      IconButton(onClick={sid=null}){Icon(Icons.Rounded.ArrowBack,null)}
      Column(Modifier.weight(1f)){Text(seller.name,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("مشترياتك من هذا البائع",style=MaterialTheme.typography.bodySmall)}
-     BadgedBox(badge={if(personalUnread>0)Badge{Text(personalUnread.toString())}}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
+     BadgedBox(badge={if(personalUnread>0)Badge(containerColor=Color(0xFF2EAD63)){Text(personalUnread.toString())}}){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)}}
      IconButton(onClick={showPersonalSettings=true}){Icon(Icons.Rounded.Settings,null)}
      IconButton(onClick={sellerInfo=true}){Icon(Icons.Rounded.Info,null)}
      IconButton(onClick={editingSeller=seller}){Icon(Icons.Rounded.Edit,null)}
