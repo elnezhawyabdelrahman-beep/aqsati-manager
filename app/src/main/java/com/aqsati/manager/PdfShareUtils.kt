@@ -52,6 +52,8 @@ private fun translatePdfLineToEnglish(line: String): String {
         "تحصيل " to "Collection ",
         "قيمة القسط المستحقة:" to "Installment amount due:",
         "تاريخ الدفع الفعلي:" to "Actual payment date:",
+        "تاريخ استحقاق القسط:" to "Installment due date:",
+        "المبلغ المحصل في هذه العملية:" to "Amount collected in this transaction:",
         "تفاصيل الدفعات وتواريخ السداد:" to "Payment details and payment dates:",
         "المقدم المحصل بتاريخ الاتفاق:" to "Down payment collected on agreement date:",
         "تحصيلات هذا المنتج:" to "Collections for this product:",
