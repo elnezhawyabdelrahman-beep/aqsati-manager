@@ -1,4 +1,6 @@
 package com.aqsati.manager.ui
+
+import com.aqsati.manager.FinancialPrivacy
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.Manifest
@@ -43,7 +45,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-private fun pMoney(v:Long)=String.format(Locale("ar","EG"),"%,.2f ج.م",v/100.0)
+private fun pMoney(v:Long)=FinancialPrivacy.display(v)
 private fun pParse(v:String):Long?=v.trim().replace(",","").toDoubleOrNull()?.takeIf{it>=0}?.let{(it*100).toLong()}
 private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).format(Date(v))
 private fun pTime(hour:Int,minute:Int)=String.format(Locale("ar","EG"),"%02d:%02d",hour,minute)
@@ -280,7 +282,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
       Card(Modifier.fillMaxWidth().clickable{sid=s.id},shape=RoundedCornerShape(17.dp)){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
        Row(verticalAlignment=Alignment.CenterVertically){
        if(selectingSellers)Checkbox(checked=s.id in selectedSellerIds,onCheckedChange={checked->selectedSellerIds=if(checked)selectedSellerIds+s.id else selectedSellerIds-s.id})
-       Icon(Icons.Rounded.Storefront,null,tint=MaterialTheme.colorScheme.primary);Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)){Text(s.name,fontWeight=FontWeight.Bold);if(showSellerPhoneOnCard)Text(s.phone?:"رقم الهاتف غير مسجل",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+       Icon(Icons.Rounded.Storefront,null,tint=MaterialTheme.colorScheme.primary);Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)){Text(s.name,fontWeight=FontWeight.Bold);if(showSellerPhoneOnCard)Text(if(FinancialPrivacy.hidden)"••••••" else s.phone?:"رقم الهاتف غير مسجل",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
        if(!selectingSellers)TextButton(onClick={sid=s.id;sellerInfo=true}){Text("عرض التفاصيل")}
       }
        HorizontalDivider();Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){PValue("المنتجات",ps.size.toString(),Modifier.weight(1f));PValue("المتبقي",pMoney(left),Modifier.weight(1f));PValue("قسط الشهر",pMoney(due),Modifier.weight(1f))}
@@ -292,7 +294,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  }
  if(addSeller)PSellerDialog({addSeller=false},::saveSeller)
  if(addProduct)PProductDialog({addProduct=false},defaultInstallmentCount,defaultReminderDays,defaultReminderHour,defaultReminderMinute,::saveProduct)
- if(sellerInfo&&seller!=null)AlertDialog(onDismissRequest={sellerInfo=false},title={Text("تفاصيل البائع")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){Text("الاسم: ${seller.name}");Text("الهاتف: ${seller.phone?:"غير مسجل"}");Text("العنوان: ${seller.address?:"غير مسجل"}");Text("ملاحظات: ${seller.notes?:"لا توجد"}")}},confirmButton={TextButton(onClick={sellerInfo=false}){Text("إغلاق")}})
+ if(sellerInfo&&seller!=null)AlertDialog(onDismissRequest={sellerInfo=false},title={Text("تفاصيل البائع")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){Text("الاسم: ${seller.name}");Text("الهاتف: ${if(FinancialPrivacy.hidden)"••••••" else seller.phone?:"غير مسجل"}");Text("العنوان: ${if(FinancialPrivacy.hidden)"••••••" else seller.address?:"غير مسجل"}");Text("ملاحظات: ${seller.notes?:"لا توجد"}")}},confirmButton={TextButton(onClick={sellerInfo=false}){Text("إغلاق")}})
  if(monthInfo)AlertDialog(onDismissRequest={monthInfo=false},title={Text("أقساط جميع البائعين هذا الشهر")},text={Column(Modifier.heightIn(max=430.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){sellers.forEach{s->val ids=purchases.filter{it.sellerId==s.id}.map{it.id}.toSet();val rows=monthRows.filter{it.purchaseId in ids && it.paidPiasters<it.amountPiasters};if(rows.isNotEmpty()){Text(s.name,fontWeight=FontWeight.Bold);rows.groupBy{it.purchaseId}.forEach{(id,rs)->Text("• ${purchases.firstOrNull{it.id==id}?.productName}: ${pMoney(rs.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)})}")};Text("إجمالي البائع: ${pMoney(rows.sumOf{(it.amountPiasters-it.paidPiasters).coerceAtLeast(0)})}",color=MaterialTheme.colorScheme.primary);HorizontalDivider()}}}},confirmButton={TextButton(onClick={monthInfo=false}){Text("إغلاق")}})
  if(payId!=null){val row=installments.firstOrNull{it.id==payId};if(row!=null)PPaymentDialog(row.amountPiasters-row.paidPiasters,{payId=null}){amount,note->
   val id=payId?:return@PPaymentDialog
