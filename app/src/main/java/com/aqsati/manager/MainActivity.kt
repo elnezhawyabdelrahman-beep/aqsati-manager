@@ -946,7 +946,7 @@ private fun DashboardAction(
         Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            AqsatiText(label, fontWeight = FontWeight.SemiBold)
+            AqsatiText(label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             Spacer(Modifier.weight(1f))
             Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -3082,7 +3082,7 @@ fun createArabicPdf(lines: List<String>, language: String = "ar"): ByteArray {
             textSize = 10f
         }
         canvas.drawText("Aqsati • ${index + 1}/${chunks.size}", 38f, 820f, footerPaint)
-        page.canvas.let { document.finishPage(page) }
+        document.finishPage(page)
     }
     val output = ByteArrayOutputStream()
     document.writeTo(output)
