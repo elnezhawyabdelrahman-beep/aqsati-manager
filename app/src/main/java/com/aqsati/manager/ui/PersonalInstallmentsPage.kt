@@ -73,6 +73,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  var partialNotifications by remember{mutableStateOf(personalPrefs.getBoolean("partial_notifications_enabled",true))}
  var overdueNotifications by remember{mutableStateOf(personalPrefs.getBoolean("overdue_notifications_enabled",true))}
  var personalGraceDays by remember{mutableIntStateOf(personalPrefs.getInt("personal_grace_days",2).coerceIn(0,7))}
+ val personalGraceMillis=java.util.concurrent.TimeUnit.DAYS.toMillis(personalGraceDays.toLong())
  var hidePaidInstallments by remember{mutableStateOf(personalPrefs.getBoolean("hide_paid_installments",false))}
  var sellerSort by remember{mutableStateOf(personalPrefs.getString("seller_sort","oldest")?:"oldest")}
  var defaultInstallmentCount by remember{mutableStateOf(personalPrefs.getInt("default_installment_count",12))}
@@ -161,7 +162,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     }
     val paid=(product.downPaymentPiasters+payments.filter{p->productRows.any{it.id==p.installmentId}}.sumOf{it.amountPiasters}).coerceAtMost(product.totalPiasters)
     val remaining=(product.totalPiasters-paid).coerceAtLeast(0)
-    val overdueCount=productRows.count{it.dueAt<System.currentTimeMillis()&&it.paidPiasters<it.amountPiasters}
+    val overdueCount=productRows.count{it.dueAt+personalGraceMillis<System.currentTimeMillis()&&it.paidPiasters<it.amountPiasters}
     LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)){
      item{PersonalPaymentProgress(paid,product.totalPiasters,overdueCount,productRows.count{it.paidPiasters>=it.amountPiasters},productRows.size)}
      item{
@@ -186,7 +187,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PCard("إجمالي المدفوع",pMoney(paid),Modifier.weight(1f));PCard("المتبقي",pMoney(remaining),Modifier.weight(1f))}}
      item{Text("جدول الأقساط",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)}
      items(visibleProductRows,key={it.id}){row->
-      val left=row.amountPiasters-row.paidPiasters;val late=row.dueAt<System.currentTimeMillis()&&left>0
+      val left=row.amountPiasters-row.paidPiasters;val late=row.dueAt+personalGraceMillis<System.currentTimeMillis()&&left>0
       val bg=when{left==0L->Color(0xFFE3F5E8);late->Color(0xFFFFE5E5);row.paidPiasters>0->Color(0xFFFFF2CC);else->MaterialTheme.colorScheme.surfaceVariant}
       Card(colors=CardDefaults.cardColors(containerColor=bg),shape=RoundedCornerShape(18.dp),border=androidx.compose.foundation.BorderStroke(1.dp,when{left==0L->Color(0xFF9DD9AC);late->Color(0xFFF2A0A0);row.paidPiasters>0->Color(0xFFE8C45D);else->MaterialTheme.colorScheme.outlineVariant})){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
        Row(verticalAlignment=Alignment.CenterVertically){
@@ -249,7 +250,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
        Text(p.productName,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
        if(!selectingPurchases){TextButton(onClick={pid=p.id}){Text("تفاصيل المنتج")};IconButton(onClick={editingPurchaseDetails=p}){Icon(Icons.Rounded.Edit,null)};IconButton(onClick={deletingPurchase=p}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}}
       }
-      PersonalPaymentProgress(pPaid.coerceAtMost(p.totalPiasters),p.totalPiasters,rows.count{it.dueAt<System.currentTimeMillis()&&it.paidPiasters<it.amountPiasters},rows.count{it.paidPiasters>=it.amountPiasters},rows.size)
+      PersonalPaymentProgress(pPaid.coerceAtMost(p.totalPiasters),p.totalPiasters,rows.count{it.dueAt+personalGraceMillis<System.currentTimeMillis()&&it.paidPiasters<it.amountPiasters},rows.count{it.paidPiasters>=it.amountPiasters},rows.size)
       Row(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){
        Surface(color=if(left==0L)Color(0xFFE3F5E8) else MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(30.dp)){Text(if(left==0L)"مكتمل" else "قيد السداد",modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)}
        if(showRemainingOnCard)PValue("المتبقي",pMoney(left),Modifier.weight(1f))
