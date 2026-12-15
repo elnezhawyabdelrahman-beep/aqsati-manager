@@ -421,7 +421,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                 gesturesEnabled = true,
                 drawerContent = {
                     ModalDrawerSheet(
-                        modifier = Modifier.fillMaxHeight().width(292.dp),
+                        modifier = Modifier.fillMaxHeight().fillMaxWidth(0.86f).widthIn(max = 292.dp),
                         drawerContainerColor = MaterialTheme.colorScheme.surface
                     ) {
                         SidebarContent(
@@ -687,6 +687,22 @@ private fun HomeDashboardPage(
             }
         }
         item {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AqsatiText("إجراءات سريعة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    AqsatiText("اختصارات مستقلة للمهام اليومية، بعيدًا عن مؤشرات وتقارير النشاط.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DashboardAction("العملاء", Icons.Rounded.PeopleAlt, onCustomers, Modifier.weight(1f))
+                        DashboardAction("عمليات التقسيط", Icons.Rounded.Description, onContracts, Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DashboardAction("متابعة الأقساط", Icons.Rounded.CalendarMonth, onInstallments, Modifier.weight(1f))
+                        DashboardAction("الصندوق", Icons.Rounded.AccountBalanceWallet, onCash, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        item {
             AqsatiText("متابعة العملاء", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -751,19 +767,6 @@ private fun HomeDashboardPage(
                             fontWeight = FontWeight.Medium)
                     }
                 }
-            }
-        }
-        item {
-            AqsatiText("الوصول السريع", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DashboardAction("العملاء", Icons.Rounded.PeopleAlt, onCustomers, Modifier.weight(1f))
-                DashboardAction("عمليات التقسيط", Icons.Rounded.Description, onContracts, Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DashboardAction("متابعة الأقساط", Icons.Rounded.CalendarMonth, onInstallments, Modifier.weight(1f))
-                DashboardAction("الصندوق", Icons.Rounded.AccountBalanceWallet, onCash, Modifier.weight(1f))
             }
         }
         item {
