@@ -468,6 +468,12 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
 
     suspend fun restoreBackupJson(json: String) {
         BackupManager(dao).restoreJson(json)
+        logActivity("backup", "استعادة نسخة النشاط التجاري", "تم استعادة نسخة احتياطية للنشاط التجاري.")
+    }
+
+    suspend fun restorePersonalBackupJson(json: String) {
+        PersonalBackupManager(personalDao).restoreJson(json)
+        logActivity("backup_personal", "استعادة نسخة أقساطي الشخصية", "تم استعادة النسخة الشخصية بشكل مستقل عن بيانات النشاط التجاري.")
     }
 
     fun updateExpense(item: ExpenseEntity, onResult: (Result<Unit>) -> Unit = {}) {
