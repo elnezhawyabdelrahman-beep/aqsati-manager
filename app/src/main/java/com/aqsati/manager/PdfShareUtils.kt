@@ -7,6 +7,8 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 private fun translatePdfLineToEnglish(line: String): String {
+    val marker = Regex("^\\[\\[STATUS_(PAID|PARTIAL|UNPAID)]]\\s*").find(line)?.value.orEmpty()
+    val visibleLine = line.removePrefix(marker)
     val replacements = listOf(
         "أقساطي — كشف جميع منتجات العميل" to "Aqsati — Customer Products Statement",
         "أقساطي — إيصال القسط المحدد" to "Aqsati — Selected Installment Receipt",
@@ -49,6 +51,8 @@ private fun translatePdfLineToEnglish(line: String): String {
         "سجل الدفعات" to "Payment history",
         "لا توجد دفعات مسجلة لهذا القسط." to "No payments are recorded for this installment.",
         "لا توجد إيصالات تحصيل مسجلة لهذا المنتج." to "No collection receipts are recorded for this product.",
+        "حالة القسط:" to "Installment status:",
+        "مدفوع" to "Paid",
         "مدفوع بالكامل" to "Paid in full",
         "مدفوع جزئيًا" to "Partially paid",
         "غير مدفوع" to "Unpaid",
@@ -60,7 +64,7 @@ private fun translatePdfLineToEnglish(line: String): String {
         "هذا الإيصال يخص عملية الدفع المحددة فقط، ولا يحتوي على بيانات الهوية أو تكلفة الشراء أو الملاحظات الداخلية." to "This receipt covers only the selected payment and excludes identity data, purchase cost, and internal notes.",
         "هذا الإيصال لا يحتوي على بيانات الهوية أو تكلفة الشراء أو الملاحظات الداخلية." to "This receipt excludes identity data, purchase cost, and internal notes."
     )
-    return replacements.fold(line) { current, pair -> current.replace(pair.first, pair.second) }
+    return marker + replacements.fold(visibleLine) { current, pair -> current.replace(pair.first, pair.second) }
 }
 
 fun createAqsatiPdf(context: Context, lines: List<String>): ByteArray {
