@@ -95,14 +95,28 @@ fun createAqsatiPdf(context: Context, lines: List<String>): ByteArray {
 
 fun shareAqsatiPdf(context: Context, fileName: String, lines: List<String>) {
     val directory = File(context.cacheDir, "shared-pdfs").apply { mkdirs() }
-    val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+    val base = fileName.substringBeforeLast(".pdf", fileName)
+    val suffix = base.substringAfterLast("-").takeIf { it.all(Char::isDigit) }?.let { " - $it" }.orEmpty()
+    val arabicBase = when {
+        base.startsWith("aqsati-installment-") -> "إيصال القسط"
+        base.startsWith("aqsati-payment-") -> "إيصال الدفعة"
+        base.contains("overdue") -> "كشف الأقساط المتأخرة"
+        base.contains("upcoming") -> "كشف الأقساط القادمة"
+        base.contains("collections") -> "كشف التحصيلات"
+        base.contains("summary") -> "كشف حساب مختصر"
+        base.contains("product-receipts") -> "إيصالات المنتج"
+        base.contains("contract") -> "إيصال المنتج"
+        base.contains("customer") -> "كشف حساب العميل"
+        else -> "مستند أقساطي"
+    }
+    val safeName = (arabicBase + suffix + ".pdf").replace("/", "_").replace("\\", "_")
     val file = File(directory, safeName)
     file.writeBytes(createAqsatiPdf(context, lines))
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val shareIntent = Intent(Intent.ACTION_SEND).apply {
         type = "application/pdf"
         putExtra(Intent.EXTRA_STREAM, uri)
-        clipData = ClipData.newUri(context.contentResolver, file.name, uri)
+        clipData = ClipData.newUri(context.contentResolver, file.nameWithoutExtension, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(shareIntent, if ((context.getSharedPreferences("aqsati_settings", Context.MODE_PRIVATE).getString("language", "ar") ?: "ar") == "en") "Share PDF" else "مشاركة ملف PDF"))
