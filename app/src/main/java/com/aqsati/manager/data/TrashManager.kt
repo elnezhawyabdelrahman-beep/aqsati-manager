@@ -8,9 +8,11 @@ object TrashManager {
  data class Record(val log:ActivityLogEntity,val type:String,val entityId:Long,val personal:Boolean)
  suspend fun archiveCommercial(dao:AqsatiDao,type:String,id:Long,title:String,snapshot:String){
   dao.addActivityLog(ActivityLogEntity(category=COMMERCIAL,title=title,details=JSONObject().put("type",type).put("id",id).put("snapshot",snapshot).toString()))
+  dao.addActivityLog(ActivityLogEntity(category="trash_delete",title="نقل إلى سلة المحذوفات: "+title,details="تم حذف العنصر مع الاحتفاظ بنسخة لاستعادته بشكل فردي."))
  }
  suspend fun archivePersonal(dao:AqsatiDao,type:String,id:Long,title:String,snapshot:String){
   dao.addActivityLog(ActivityLogEntity(category=PERSONAL,title=title,details=JSONObject().put("type",type).put("id",id).put("snapshot",snapshot).toString()))
+  dao.addActivityLog(ActivityLogEntity(category="trash_delete",title="نقل إلى سلة المحذوفات: "+title,details="تم حذف العنصر الشخصي مع الاحتفاظ بنسخة لاستعادته بشكل فردي."))
  }
  fun details(r:Record):List<String> = runCatching {
   val root=JSONObject(JSONObject(r.log.details).getString("snapshot"));val id=r.entityId
