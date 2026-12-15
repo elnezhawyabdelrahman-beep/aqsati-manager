@@ -3158,24 +3158,40 @@ fun createArabicPdf(lines: List<String>, language: String = "ar"): ByteArray {
     }
     val alignment = if (language == "en") Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
     val direction = if (language == "en") TextDirectionHeuristics.LTR else TextDirectionHeuristics.RTL
-    val prepared = lines.ifEmpty { listOf("أقساطي") }.map { line ->
-        if (line.isBlank()) null else StaticLayout.Builder.obtain(line, 0, line.length, textPaint, contentWidth)
-            .setAlignment(alignment).setTextDirection(direction).setLineSpacing(9f, 1.12f).build()
-    }
-    val pages = mutableListOf<List<StaticLayout?>>()
-    var current = mutableListOf<StaticLayout?>()
-    var usedHeight = 0f
-    prepared.forEach { layout ->
-        val height = when {
-            layout == null -> 24f
-            else -> layout.height.toFloat() + 18f
+    val prepared = lines.ifEmpty { listOf("أقساطي") }.map { sourceLine ->
+        if (sourceLine.isBlank()) {
+            null to null
+        } else {
+            val statusColor = when {
+                sourceLine.startsWith("[[STATUS_PAID]]") -> android.graphics.Color.rgb(24, 122, 59)
+                sourceLine.startsWith("[[STATUS_PARTIAL]]") -> android.graphics.Color.rgb(154, 106, 0)
+                sourceLine.startsWith("[[STATUS_UNPAID]]") -> android.graphics.Color.rgb(180, 35, 35)
+                else -> null
+            }
+            val line = if (statusColor != null) sourceLine.substringAfter("]]").trimStart() else sourceLine
+            val linePaint = TextPaint(textPaint).apply {
+                if (statusColor != null) {
+                    color = statusColor
+                    typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+                }
+            }
+            val layout = StaticLayout.Builder.obtain(line, 0, line.length, linePaint, contentWidth)
+                .setAlignment(alignment).setTextDirection(direction).setLineSpacing(9f, 1.12f).build()
+            layout to statusColor
         }
+    }
+    val pages = mutableListOf<List<Pair<StaticLayout?, Int?>>>()
+    var current = mutableListOf<Pair<StaticLayout?, Int?>>()
+    var usedHeight = 0f
+    prepared.forEach { entry ->
+        val layout = entry.first
+        val height = if (layout == null) 24f else layout.height.toFloat() + 18f
         if (current.isNotEmpty() && usedHeight + height > contentBottom - contentTop) {
             pages.add(current)
             current = mutableListOf()
             usedHeight = 0f
         }
-        current.add(layout)
+        current.add(entry)
         usedHeight += height
     }
     if (current.isNotEmpty()) pages.add(current)
@@ -3190,7 +3206,8 @@ fun createArabicPdf(lines: List<String>, language: String = "ar"): ByteArray {
         canvas.drawRoundRect(28f, 98f, 567f, 785f, 16f, 16f, cardPaint)
         canvas.drawRoundRect(28f, 98f, 567f, 785f, 16f, 16f, borderPaint)
         var y = contentTop
-        pageLines.forEach { layout ->
+        pageLines.forEach { entry ->
+            val layout = entry.first
             if (layout == null) {
                 y += 24f
             } else {
