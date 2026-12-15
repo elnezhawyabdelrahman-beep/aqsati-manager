@@ -40,6 +40,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -89,6 +90,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -141,17 +143,18 @@ private fun AppLockGate(vault: OwnerVault, content: @Composable () -> Unit) {
     val lockPrefs = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
     val lockEnabled = remember { lockPrefs.getBoolean("app_lock_enabled", vault.hasPassword()) }
     var unlocked by remember { mutableStateOf(false) }
-    var pin by remember { mutableStateOf("") }
-    var confirmPin by remember { mutableStateOf("") }
+    var credential by remember { mutableStateOf("") }
+    var confirmCredential by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var credentialType by remember { mutableStateOf(lockPrefs.getString("app_lock_type", "pin") ?: "pin") }
     val setupRequired = !vault.hasPassword()
 
-    DisposableEffect(lifecycleOwner, vault) {
+    DisposableEffect(lifecycleOwner, vault, lockEnabled) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP && lockEnabled && vault.hasPassword()) {
                 unlocked = false
-                pin = ""
-                confirmPin = ""
+                credential = ""
+                confirmCredential = ""
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -172,57 +175,107 @@ private fun AppLockGate(vault: OwnerVault, content: @Composable () -> Unit) {
                 }
             }
             Spacer(Modifier.height(18.dp))
-            AqsatiText(if (setupRequired) "إنشاء رمز حماية أقساطي" else "التطبيق محمي", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            AqsatiText(if (setupRequired) "إعداد حماية أقساطي" else "التطبيق محمي", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             AqsatiText(
-                if (setupRequired) "أنشئ رمزاً من 4 أرقام أو أكثر. سيُطلب عند فتح التطبيق والعودة إليه بعد مغادرته."
-                else "أدخل رمز الحماية لفتح بيانات التطبيق.",
+                if (setupRequired) "اختر طريقة الحماية وأنشئ بياناتها. رمز PIN يقبل 4 أرقام أو أكثر."
+                else "أدخل وسيلة الحماية لفتح بيانات التطبيق.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium
             )
-            Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                value = pin,
-                onValueChange = { pin = it.filter(Char::isDigit).take(12); error = "" },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                label = { AqsatiText("رمز الحماية") }
-            )
             if (setupRequired) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = credentialType == "pin", onClick = { credentialType = "pin"; credential = ""; confirmCredential = "" }, label = { AqsatiText("PIN") })
+                    FilterChip(selected = credentialType == "pattern", onClick = { credentialType = "pattern"; credential = ""; confirmCredential = "" }, label = { AqsatiText("نمط") })
+                    FilterChip(selected = credentialType == "password", onClick = { credentialType = "password"; credential = ""; confirmCredential = "" }, label = { AqsatiText("كلمة مرور") })
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (credentialType == "pattern") {
+                AqsatiText("ارسم نمطًا باستخدام 4 نقاط على الأقل", style = MaterialTheme.typography.bodySmall)
+                PatternLockInput(onPatternChange = { credential = it })
+                if (setupRequired) {
+                    AqsatiText("أعد رسم النمط للتأكيد", style = MaterialTheme.typography.bodySmall)
+                    PatternLockInput(onPatternChange = { confirmCredential = it })
+                }
+            } else {
                 OutlinedTextField(
-                    value = confirmPin,
-                    onValueChange = { confirmPin = it.filter(Char::isDigit).take(12); error = "" },
+                    value = credential,
+                    onValueChange = { credential = if (credentialType == "pin") it.filter(Char::isDigit).take(12) else it.take(64); error = "" },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    label = { AqsatiText("تأكيد رمز الحماية") }
+                    label = { AqsatiText(if (credentialType == "pin") "رمز PIN" else "كلمة المرور") }
                 )
+                if (setupRequired) {
+                    OutlinedTextField(
+                        value = confirmCredential,
+                        onValueChange = { confirmCredential = if (credentialType == "pin") it.filter(Char::isDigit).take(12) else it.take(64); error = "" },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        label = { AqsatiText("تأكيد وسيلة الحماية") }
+                    )
+                }
             }
             if (error.isNotBlank()) AqsatiText(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(12.dp))
             Button(
                 onClick = {
+                    val validLength = if (credentialType == "pattern") credential.distinct().length >= 4 else credential.length >= 4
                     if (setupRequired) {
-                        if (pin.length < 4) error = "الرمز يجب ألا يقل عن 4 أرقام."
-                        else if (pin != confirmPin) error = "الرمزان غير متطابقين."
+                        if (!validLength) error = if (credentialType == "pattern") "النمط يجب أن يمر على 4 نقاط مختلفة على الأقل." else "وسيلة الحماية يجب ألا تقل عن 4 خانات."
+                        else if (credential != confirmCredential) error = "بيانات التأكيد غير متطابقة."
                         else {
-                            vault.setPassword(pin.toCharArray())
-                            pin = ""; confirmPin = ""; unlocked = true; error = ""
+                            vault.setPassword(credential.toCharArray())
+                            lockPrefs.edit().putString("app_lock_type", credentialType).putBoolean("app_lock_enabled", true).apply()
+                            credential = ""; confirmCredential = ""; unlocked = true; error = ""
                         }
                     } else {
-                        val valid = vault.verifyPassword(pin.toCharArray())
-                        pin = ""
+                        val valid = vault.verifyPassword(credential.toCharArray())
+                        credential = ""
                         if (valid) { unlocked = true; error = "" }
-                        else error = "رمز الحماية غير صحيح."
+                        else error = "بيانات الحماية غير صحيحة."
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = pin.isNotBlank() && (!setupRequired || confirmPin.isNotBlank())
-            ) { AqsatiText(if (setupRequired) "حفظ الرمز وفتح التطبيق" else "فتح التطبيق") }
+                enabled = credential.isNotBlank() && (!setupRequired || confirmCredential.isNotBlank())
+            ) { AqsatiText(if (setupRequired) "حفظ الحماية وفتح التطبيق" else "فتح التطبيق") }
         }
     }
 }
 
+@Composable
+private fun PatternLockInput(onPatternChange: (String) -> Unit) {
+    val selected = remember { mutableStateListOf<Int>() }
+    Canvas(
+        Modifier.fillMaxWidth().height(220.dp).pointerInput(Unit) {
+            fun addPoint(position: Offset) {
+                val stepX = size.width / 4f
+                val stepY = size.height / 4f
+                val col = ((position.x / stepX) - 1f).roundToInt().coerceIn(0, 2)
+                val row = ((position.y / stepY) - 1f).roundToInt().coerceIn(0, 2)
+                val center = Offset(stepX * (col + 1), stepY * (row + 1))
+                if ((position - center).getDistance() <= minOf(stepX, stepY) * 0.48f) {
+                    val index = row * 3 + col + 1
+                    if (index !in selected) selected.add(index)
+                }
+            }
+            detectDragGestures(
+                onDragStart = { selected.clear(); addPoint(it) },
+                onDrag = { change, _ -> addPoint(change.position) },
+                onDragEnd = { onPatternChange(selected.joinToString("")) }
+            )
+        }
+    ) {
+        val stepX = size.width / 4f
+        val stepY = size.height / 4f
+        val centers = (0..8).map { index -> Offset(stepX * (index % 3 + 1), stepY * (index / 3 + 1)) }
+        selected.zipWithNext().forEach { (a, b) -> drawLine(MaterialTheme.colorScheme.primary, centers[a - 1], centers[b - 1], strokeWidth = 8f) }
+        centers.forEachIndexed { index, center ->
+            drawCircle(if (index + 1 in selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, radius = if (index + 1 in selected) 17f else 12f, center = center)
+        }
+    }
+}
 @Composable
 private fun AqsatiTheme(darkMode: Boolean, accentColor: Int, content: @Composable () -> Unit) {
     val accent = Color(accentColor)
