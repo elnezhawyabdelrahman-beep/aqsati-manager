@@ -27,6 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -55,6 +58,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
 }
 @Composable fun PersonalInstallmentsPage(dao:PersonalInstallmentsDao,modifier:Modifier=Modifier,notificationAllowed:Boolean=false,onRequestNotificationPermission:()->Unit={},onActivityLog:(String,String)->Unit={_,_->},initialPurchaseId:Long?=null){
  val context=LocalContext.current;val scope=rememberCoroutineScope()
+ val lifecycleOwner=LocalLifecycleOwner.current
  val sellers by dao.observeSellers().collectAsState(initial=emptyList());val purchases by dao.observePurchases().collectAsState(initial=emptyList())
  val installments by dao.observeInstallments().collectAsState(initial=emptyList());val payments by dao.observePayments().collectAsState(initial=emptyList())
  var sid by remember{mutableStateOf<Long?>(null)};var pid by remember{mutableStateOf<Long?>(initialPurchaseId)};var addSeller by remember{mutableStateOf(false)}
@@ -84,6 +88,11 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  var showPersonalSettings by remember{mutableStateOf(false)};var showPersonalNotifications by remember{mutableStateOf(false)}
  var pendingPersonalRestore by remember{mutableStateOf<String?>(null)}
  var personalInbox by remember{mutableStateOf(NotificationInbox.all(context,"personal"))}
+ DisposableEffect(lifecycleOwner) {
+  val observer=LifecycleEventObserver { _, event -> if(event==Lifecycle.Event.ON_RESUME) personalInbox=NotificationInbox.all(context,"personal") }
+  lifecycleOwner.lifecycle.addObserver(observer)
+  onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+ }
  LaunchedEffect(initialPurchaseId,purchases) {
   val initial = initialPurchaseId?.let { id -> purchases.firstOrNull { it.id == id } }
   if (initial != null) { sid = initial.sellerId; pid = initial.id }
