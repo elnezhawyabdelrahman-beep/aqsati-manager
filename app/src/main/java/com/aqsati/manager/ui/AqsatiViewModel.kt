@@ -7,6 +7,7 @@ import com.aqsati.manager.data.PersonalInstallmentsDao
 import com.aqsati.manager.data.PersonalBackupManager
 import com.aqsati.manager.data.ActivityLogEntity
 import com.aqsati.manager.data.BackupManager
+import com.aqsati.manager.data.TrashManager
 import com.aqsati.manager.data.CashEntryEntity
 import com.aqsati.manager.data.ContractEntity
 import com.aqsati.manager.data.CustomerEntity

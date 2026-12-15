@@ -72,6 +72,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
 import com.aqsati.manager.data.AqsatiDatabase
 import com.aqsati.manager.ui.PersonalInstallmentsPage
+import com.aqsati.manager.ui.TrashPage
 import com.aqsati.manager.data.CustomerEntity
 import com.aqsati.manager.data.InstallmentEntity
 import com.aqsati.manager.data.ContractEntity
