@@ -382,6 +382,27 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowForward, "رجوع") }
             AqsatiText(customer.fullName, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            TextButton(onClick = {
+                val report = buildList {
+                    add("أقساطي — كشف جميع منتجات العميل")
+                    add("العميل: ${customer.fullName}")
+                    add("تاريخ إصدار الكشف: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())}")
+                    contracts.forEachIndexed { productIndex, item ->
+                        val rows = allInstallments.filter { it.contractId == item.id }.sortedBy { it.dueAt }
+                        add("")
+                        add("المنتج ${productIndex + 1}: ${item.productName}")
+                        add("إجمالي الاتفاق: ${pdfMoneyText(item.totalInstallmentPiasters)} • المقدم: ${pdfMoneyText(item.downPaymentPiasters)}")
+                        add("المدفوع: ${pdfMoneyText(item.downPaymentPiasters + rows.sumOf { it.paidPiasters })} • المتبقي: ${pdfMoneyText((item.totalInstallmentPiasters - item.downPaymentPiasters - rows.sumOf { it.paidPiasters }).coerceAtLeast(0L))}")
+                        rows.forEachIndexed { rowIndex, row ->
+                            add("القسط ${rowIndex + 1}: الاستحقاق ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(row.dueAt))} • القيمة ${pdfMoneyText(row.amountPiasters)} • المدفوع ${pdfMoneyText(row.paidPiasters)} • المتبقي ${pdfMoneyText((row.amountPiasters - row.paidPiasters).coerceAtLeast(0L))}")
+                            payments.filter { it.installmentId == row.id }.sortedBy { it.paidAt }.forEach { payment ->
+                                add("إيصال ${payment.receiptNumber ?: "PAY-${payment.id}"} • ${pdfMoneyText(payment.amountPiasters)} • ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}")
+                            }
+                        }
+                    }
+                }
+                shareAqsatiPdf(context, "aqsati-customer-${customer.id}.pdf", report)
+            }) { AqsatiText("كشف العميل") }
             TextButton(onClick = onShowDetails) { AqsatiText("عرض التفاصيل") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -587,28 +608,21 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                             else -> "غير مدفوع"
                                         }
                                         val installmentPdfLines = buildList {
-                                            add("أقساطي — بيان القسط رقم ${index + 1}")
+                                            add("أقساطي — إيصال القسط المحدد")
                                             add("العميل: ${customer.fullName}")
                                             add("المنتج: ${contract.productName}")
-                                            add("رقم العملية: #${contract.id}")
-                                            add("سعر البيع النقدي: ${pdfMoneyText(contract.cashPricePiasters)}")
-                                            add("المقدم: ${pdfMoneyText(contract.downPaymentPiasters)}")
-                                            add("إجمالي الاتفاق: ${pdfMoneyText(contract.totalInstallmentPiasters)}")
-                                            add("إجمالي المدفوع حتى الآن: ${pdfMoneyText(contractPaidTotal)}")
-                                            add("إجمالي المتبقي: ${pdfMoneyText(contractRemaining)}")
-                                            add("الأقساط المدفوعة بالكامل: ${schedule.count { it.paidPiasters >= it.amountPiasters }} من أصل ${schedule.size}")
-                                            add("تفاصيل القسط رقم ${index + 1}")
+                                            add("رقم القسط: ${index + 1} من ${schedule.size}")
                                             add("تاريخ الاستحقاق: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(installment.dueAt))}")
-                                            add("قيمة القسط: ${pdfMoneyText(installment.amountPiasters)}")
-                                            add("المدفوع من القسط: ${pdfMoneyText(installment.paidPiasters)}")
-                                            add("المتبقي من القسط: ${pdfMoneyText((installment.amountPiasters - installment.paidPiasters).coerceAtLeast(0L))}")
+                                            add("قيمة هذا القسط: ${pdfMoneyText(installment.amountPiasters)}")
+                                            add("المدفوع من هذا القسط: ${pdfMoneyText(installment.paidPiasters)}")
+                                            add("المتبقي من هذا القسط: ${pdfMoneyText((installment.amountPiasters - installment.paidPiasters).coerceAtLeast(0L))}")
                                             add("حالة القسط: $installmentStatusText")
-                                            add("سجل دفعات هذا القسط:")
+                                            add("عمليات الدفع المرتبطة بهذا القسط فقط:")
                                             if (installmentPayments.isEmpty()) add("لا توجد دفعات مسجلة لهذا القسط.")
                                             installmentPayments.asReversed().forEachIndexed { paymentIndex, payment ->
                                                 add("دفعة ${paymentIndex + 1}: ${pdfMoneyText(payment.amountPiasters)} • ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}${payment.receiptNumber?.let { " • إيصال $it" } ?: ""}")
                                             }
-                                            add("تاريخ إصدار البيان: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())}")
+                                            add("تاريخ إصدار الإيصال: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())}")
                                         }
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             OutlinedButton(onClick = { shareAqsatiPdf(context, "aqsati-installment-${contract.id}-${index + 1}.pdf", installmentPdfLines) }, modifier = Modifier.weight(1f)) {
@@ -633,15 +647,19 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                                     if (!selectingPayments) {
                                                         IconButton(onClick = {
                                                             val receiptLines = listOf(
-                                                                "أقساطي — إيصال استلام دفعة",
+                                                                "أقساطي — إيصال عملية دفع واحدة",
                                                                 "العميل: ${customer.fullName}",
                                                                 "المنتج: ${contract.productName}",
-                                                                "رقم العملية: #${contract.id}",
-                                                                "القسط رقم: ${index + 1}",
-                                                                "المبلغ المستلم: ${pdfMoneyText(payment.amountPiasters)}",
+                                                                "رقم القسط: ${index + 1} من ${schedule.size}",
+                                                                "تاريخ الاستحقاق: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(installment.dueAt))}",
+                                                                "قيمة القسط: ${pdfMoneyText(installment.amountPiasters)}",
+                                                                "المبلغ المستلم في هذه العملية: ${pdfMoneyText(payment.amountPiasters)}",
+                                                                "إجمالي المدفوع من القسط: ${pdfMoneyText(installment.paidPiasters)}",
+                                                                "المتبقي من القسط: ${pdfMoneyText((installment.amountPiasters - installment.paidPiasters).coerceAtLeast(0L))}",
+                                                                "حالة القسط: ${when { installment.paidPiasters >= installment.amountPiasters -> "مدفوع بالكامل"; installment.paidPiasters > 0L -> "مدفوع جزئيًا"; else -> "غير مدفوع" }}",
                                                                 "تاريخ الاستلام: ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}",
                                                                 "رقم الإيصال: ${payment.receiptNumber ?: "PAY-${payment.id}"}",
-                                                                "هذا الإيصال لا يحتوي على بيانات الهوية أو تكلفة الشراء أو الملاحظات الداخلية."
+                                                                "هذا الإيصال يخص عملية الدفع المحددة فقط، ولا يحتوي على بيانات الهوية أو تكلفة الشراء أو الملاحظات الداخلية."
                                                             )
                                                             shareAqsatiPdf(context, "aqsati-payment-${payment.id}.pdf", receiptLines)
                                                         }) { Icon(Icons.Rounded.Share, contentDescription = "مشاركة إيصال الدفعة") }
