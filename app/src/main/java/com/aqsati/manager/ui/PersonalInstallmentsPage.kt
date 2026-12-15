@@ -525,8 +525,10 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     }
     Text("${(progress*100).toInt()}٪",fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium,color=statusColor)
    }
-   Text("تم دفع ${pMoney(safePaid)} من أصل ${pMoney(safeTotal)}",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.bodyMedium)
-   Text("$paidInstallmentCount من أصل $totalInstallmentCount أقساط مدفوعة بالكامل",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+    Text("تم دفع ${pMoney(safePaid)} من أصل ${pMoney(safeTotal)}",modifier=Modifier.weight(1.2f),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.bodySmall)
+    Text("$paidInstallmentCount من أصل $totalInstallmentCount قسط",modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   }
    LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth(),color=statusColor,trackColor=MaterialTheme.colorScheme.surface.copy(alpha=.75f))
    Row(verticalAlignment=Alignment.CenterVertically){
     Text("المتبقي ${pMoney(remaining)}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.weight(1f))

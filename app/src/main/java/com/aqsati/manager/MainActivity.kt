@@ -1388,6 +1388,7 @@ private fun InstallmentsPage(
                 val total = list.sumOf { it.amountPiasters }
                 val left = (total - paid).coerceAtLeast(0L)
                 val completed = list.count { it.paidPiasters >= it.amountPiasters }
+                val progressPercent = if (total <= 0L) 0 else ((paid.toDouble() / total.toDouble()) * 100.0).toInt().coerceIn(0, 100)
                 val overdue = list.count { it.paidPiasters < it.amountPiasters && it.dueAt < now }
                 val customerName = customers.firstOrNull { it.id == item.customerId }?.fullName ?: "عميل غير معروف"
                 Surface(Modifier.fillMaxWidth().clickable { contractId = item.id },
@@ -1398,6 +1399,7 @@ private fun InstallmentsPage(
                                 AqsatiText(item.productName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                                 AqsatiText(customerName, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                             }
+                            AqsatiText("$progressPercent٪", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
                             Icon(Icons.Rounded.ChevronLeft, contentDescription = localizedAqsatiLabel("عرض التفاصيل"), tint = MaterialTheme.colorScheme.primary)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
