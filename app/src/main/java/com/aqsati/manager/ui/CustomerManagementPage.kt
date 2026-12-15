@@ -794,17 +794,27 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                                 add("أقساطي — سجل جميع إيصالات المنتج")
                                 add("العميل: ${customer.fullName}")
                                 add("المنتج: ${contract.productName}")
+                                add("سعر البيع النقدي للمنتج: ${pdfMoneyText(contract.cashPricePiasters)}")
+                                add("إجمالي سعر المنتج بالتقسيط: ${pdfMoneyText(contract.totalInstallmentPiasters)}")
+                                add("المقدم: ${pdfMoneyText(contract.downPaymentPiasters)}")
+                                add("عدد الأقساط: ${schedule.size}")
                                 add("إجمالي التحصيلات: ${pdfMoneyText(payments.filter { payment -> schedule.any { it.id == payment.installmentId } }.sumOf { it.amountPiasters })}")
                                 payments.filter { payment -> schedule.any { it.id == payment.installmentId } }
                                     .sortedBy { it.paidAt }.forEachIndexed { receiptIndex, payment ->
                                         val linked = schedule.firstOrNull { it.id == payment.installmentId }
-                                        val installmentNumber = schedule.indexOfFirst { it.id == payment.installmentId } + 1
+                                        val installmentNumber = schedule.sortedBy { it.dueAt }.indexOfFirst { it.id == linked?.id } + 1
                                         add("")
                                         add("الإيصال ${receiptIndex + 1}: ${payment.receiptNumber ?: "PAY-${payment.id}"}")
-                                        add("القسط المرتبط: ${installmentNumber.coerceAtLeast(1)}")
-                                        add("المبلغ المحصل: ${pdfMoneyText(payment.amountPiasters)}")
-                                        add("تاريخ التحصيل: ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}")
-                                        if (linked != null) add("المتبقي الحالي من القسط: ${pdfMoneyText((linked.amountPiasters - linked.paidPiasters).coerceAtLeast(0L))}")
+                                        add("القسط المرتبط: ${installmentNumber.coerceAtLeast(1)} من ${schedule.size}")
+                                        if (linked != null) {
+                                            add("تاريخ استحقاق القسط: ${SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(linked.dueAt))}")
+                                            add("قيمة القسط المستحقة: ${pdfMoneyText(linked.amountPiasters)}")
+                                            add("إجمالي المدفوع من القسط: ${pdfMoneyText(linked.paidPiasters)}")
+                                            add("المتبقي من القسط: ${pdfMoneyText((linked.amountPiasters - linked.paidPiasters).coerceAtLeast(0L))}")
+                                            add(when { linked.paidPiasters >= linked.amountPiasters -> "[[STATUS_PAID]] حالة القسط: مدفوع"; linked.paidPiasters > 0L -> "[[STATUS_PARTIAL]] حالة القسط: مدفوع جزئيًا"; else -> "[[STATUS_UNPAID]] حالة القسط: غير مدفوع" })
+                                        }
+                                        add("المبلغ المحصل في هذه العملية: ${pdfMoneyText(payment.amountPiasters)}")
+                                        add("تاريخ التحصيل الفعلي: ${SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.getDefault()).format(Date(payment.paidAt))}")
                                     }
                                 if (payments.none { payment -> schedule.any { it.id == payment.installmentId } }) add("لا توجد إيصالات تحصيل مسجلة لهذا المنتج.")
                             }
