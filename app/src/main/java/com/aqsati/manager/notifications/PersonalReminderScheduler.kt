@@ -70,8 +70,9 @@ object PersonalReminderScheduler {
         val defaultOverdueAt = (due.clone() as Calendar).apply {
             add(Calendar.DAY_OF_YEAR, graceDays)
         }.timeInMillis
-        val overdueAt = context.getSharedPreferences("aqsati_personal_settings", Context.MODE_PRIVATE)
-            .getLong("personal_overdue_at_$installmentId", defaultOverdueAt)
+        val savedOverdueAt = context.getSharedPreferences("aqsati_personal_settings", Context.MODE_PRIVATE)
+            .getLong("personal_overdue_at_$installmentId", 0L)
+        val overdueAt = if (savedOverdueAt >= due.timeInMillis + TimeUnit.DAYS.toMillis(1)) savedOverdueAt else defaultOverdueAt
 
         if (reminderAt > System.currentTimeMillis() && reminderAt < due.timeInMillis) {
             enqueue(context, dueWorkName(purchaseId, installmentId), purchaseId, installmentId,
