@@ -153,11 +153,12 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  val sortedSellers=when(sellerSort){"newest"->sellers.sortedByDescending{it.createdAt};"alphabetical"->sellers.sortedBy{it.name.lowercase(Locale.getDefault())};else->sellers.sortedBy{it.createdAt}}
  fun saveSeller(n:String,ph:String?,ad:String?,notes:String?,photo:String?){scope.launch{val undoBefore=PersonalBackupManager(dao).exportJson();runCatching{dao.addSeller(PersonalSellerEntity(name=n.trim(),phone=ph,address=ad,notes=notes,photoUri=photo))}.onSuccess{onUndoSnapshot("إضافة بائع",undoBefore);onActivityLog("personal","إضافة بائع • $n • تمت إضافة بائع جديد إلى قسم أقساطي الشخصية.");addSeller=false;msg="تمت إضافة البائع."}.onFailure{msg="تعذرت الإضافة: ${it.message}"}}}
  fun saveProduct(n:String,tv:String,dv:String,nv:String,first:Long,days:String,hour:String,minute:String){
-  val t=pParse(tv);val d=pParse(dv);val count=nv.toIntOrNull();val lead=days.toIntOrNull()?:1;val h=hour.toIntOrNull()?:9;val m=minute.toIntOrNull()?:0
-  if(n.isBlank()||t==null||t<=0||d==null||d>t||count==null||count !in 1..120||first<=0||lead !in 0..30||h !in 0..23||m !in 0..59){msg="راجع اسم المنتج والسعر والمقدم وعدد الأقساط والتاريخ وموعد الإشعار.";return}
+  val t=pParse(tv);val d=pParse(dv);val count=nv.toIntOrNull();val reminderEnabled=days!="disabled";val lead=days.toIntOrNull()?:defaultReminderDays;val h=hour.toIntOrNull()?:9;val m=minute.toIntOrNull()?:0
+  if(n.isBlank()||t==null||t<=0||d==null||d>t||count==null||count !in 1..120||first<=0||(reminderEnabled&&(lead !in 0..30||h !in 0..23||m !in 0..59))){msg="راجع اسم المنتج والسعر والمقدم وعدد الأقساط والتاريخ وموعد الإشعار.";return}
   val rem=t-d;if(rem<count){msg="المتبقي لا يكفي لعدد الأقساط.";return}
   scope.launch{val undoBefore=PersonalBackupManager(dao).exportJson();runCatching{
    val id=dao.addPurchase(PersonalPurchaseEntity(sellerId=sid?:error("البائع غير محدد"),productName=n.trim(),totalPiasters=t,downPaymentPiasters=d,installmentCount=count,firstDueAt=first,reminderDaysBefore=lead,reminderHour=h,reminderMinute=m))
+   personalPrefs.edit().putBoolean("personal_reminder_enabled_purchase_$id",reminderEnabled).apply()
    val anchorDay=Calendar.getInstance().apply{timeInMillis=first}.get(Calendar.DAY_OF_MONTH)
    var extra=rem%count;val base=rem/count
    val rows=(0 until count).map{idx->
@@ -170,7 +171,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     PersonalInstallmentEntity(purchaseId=id,amountPiasters=base+(if(extra>0){extra--;1L}else 0L),dueAt=dueCalendar.timeInMillis)
    }
    dao.addInstallments(rows);rows.forEach{row->PersonalReminderScheduler.schedule(context,id,row.id,row.dueAt,lead,h,m)}
-  }.onSuccess{onUndoSnapshot("إضافة منتج شخصي",undoBefore);onActivityLog("personal","إضافة منتج شخصي • $n • تم إنشاء المنتج وأقساطه وجدولة تذكيرات كل قسط بصورة مستقلة.");addProduct=false;msg="تم حفظ المنتج وإنشاء الأقساط وجدولة الإشعارات."}.onFailure{msg="تعذرت إضافة المنتج: ${it.message}"}}
+  }.onSuccess{onUndoSnapshot("إضافة منتج شخصي",undoBefore);onActivityLog("personal","إضافة منتج شخصي • $n • تم إنشاء المنتج وأقساطه.");addProduct=false;msg=if(reminderEnabled)"تم حفظ المنتج وإنشاء الأقساط وجدولة التذكيرات." else "تم حفظ المنتج وإنشاء الأقساط بدون موعد تذكير."}.onFailure{msg="تعذرت إضافة المنتج: ${it.message}"}}
  }
  Column(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
   if(pid==null && sid==null) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
@@ -725,7 +726,9 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
   set(Calendar.MINUTE,defaultMinute.coerceIn(0,59))
   set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
  }.timeInMillis)}
- val validReminder=reminderAt<due&&(reminderAt>System.currentTimeMillis()||due<=System.currentTimeMillis())
+ var reminderEnabled by remember{mutableStateOf(true)}
+ val dueEnd=Calendar.getInstance().apply{timeInMillis=due;set(Calendar.HOUR_OF_DAY,23);set(Calendar.MINUTE,59);set(Calendar.SECOND,59);set(Calendar.MILLISECOND,999)}.timeInMillis
+ val validReminder=!reminderEnabled||(reminderAt<dueEnd&&reminderAt>System.currentTimeMillis())
  val t=pParse(total);val d=pParse(down);val n=count.toIntOrNull()
  AlertDialog(onDismissRequest=close,title={Text("إضافة منتج بالتقسيط")},text={
   Column(Modifier.heightIn(max=550.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -734,13 +737,17 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
    OutlinedTextField(down,{down=it},label={Text("المقدم")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
    OutlinedTextField(count,{count=it},label={Text("عدد الأقساط")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth())
    AqsatiDatePickerButton("تاريخ أول قسط",due,Modifier.fillMaxWidth()){due=it}
-   AqsatiDateTimePickerButton("موعد التذكير",reminderAt,Modifier.fillMaxWidth()){reminderAt=it}
-   if(!validReminder)Text("اختر موعد تذكير مستقبلياً وقبل موعد الاستحقاق.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+   Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=reminderEnabled,onCheckedChange={reminderEnabled=it});Text("تفعيل موعد التذكير (اختياري)",fontWeight=FontWeight.SemiBold)}
+   if(reminderEnabled){
+    AqsatiDateTimePickerButton("موعد التذكير",reminderAt,Modifier.fillMaxWidth()){reminderAt=it}
+    AqsatiReminderCountdown(reminderAt,"")
+    if(!validReminder)Text("اختر موعدًا مستقبليًا قبل نهاية يوم الاستحقاق.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+   }
    if(t!=null&&d!=null&&n!=null&&n>0&&d<=t)Text("المتبقي: ${pMoney(t-d)} • القسط التقريبي: ${pMoney((t-d)/n)}",color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.bodySmall)
   }
  },confirmButton={TextButton(enabled=name.isNotBlank()&&validReminder,onClick={
   val selected=Calendar.getInstance().apply{timeInMillis=reminderAt}
-  save(name,total,down,count,due,pDaysBetween(due,reminderAt).toString(),selected.get(Calendar.HOUR_OF_DAY).toString(),selected.get(Calendar.MINUTE).toString())
+  save(name,total,down,count,due,if(reminderEnabled)pDaysBetween(due,reminderAt).toString() else "disabled",selected.get(Calendar.HOUR_OF_DAY).toString(),selected.get(Calendar.MINUTE).toString())
  }){Text("حفظ وإنشاء الأقساط")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
 }
 @Composable private fun PPaymentDialog(remaining:Long,close:()->Unit,save:(Long,String?)->Unit){

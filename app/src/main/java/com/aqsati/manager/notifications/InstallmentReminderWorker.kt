@@ -76,6 +76,7 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
             createChannel()
 
             upcoming.filterNot { it.id in overdueIds }.forEach { row ->
+                if (!prefs.getBoolean("commercial_reminder_enabled_contract_${row.contractId}", true)) return@forEach
                 val leadDays = prefs.getInt("commercial_product_reminder_days_${row.contractId}", prefs.getInt("commercial_reminder_days_before", 2)).coerceIn(0, 30)
                 val hour = prefs.getInt("commercial_product_reminder_hour_${row.contractId}", prefs.getInt("commercial_reminder_hour", 9)).coerceIn(0, 23)
                 val minute = prefs.getInt("commercial_product_reminder_minute_${row.contractId}", prefs.getInt("commercial_reminder_minute", 0)).coerceIn(0, 59)
@@ -83,10 +84,13 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
                 val reminderDay = Calendar.getInstance().apply { timeInMillis = dueDay; add(Calendar.DAY_OF_YEAR, -leadDays) }.timeInMillis
                 val clock = Calendar.getInstance()
                 val afterChosenTime = clock.get(Calendar.HOUR_OF_DAY) > hour || (clock.get(Calendar.HOUR_OF_DAY) == hour && clock.get(Calendar.MINUTE) >= minute)
-                val customReminderAt = prefs.getLong("commercial_reminder_at_${row.id}", 0L)
+                val firstContractRow = dao.getContractInstallmentsOnce(row.contractId).minByOrNull { it.dueAt }
+                val customReminderAt = prefs.getLong("commercial_reminder_at_${row.id}",
+                    if (firstContractRow?.id == row.id) prefs.getLong("commercial_reminder_at_contract_${row.contractId}", 0L) else 0L)
+                val dueDayEnd = Calendar.getInstance().apply { timeInMillis = row.dueAt; set(Calendar.HOUR_OF_DAY,23); set(Calendar.MINUTE,59); set(Calendar.SECOND,59); set(Calendar.MILLISECOND,999) }.timeInMillis
                 val reminderIsDue = if (customReminderAt > 0L) {
                     customReminderAt >= todayStart && customReminderAt < tomorrowStart &&
-                        customReminderAt < row.dueAt && now >= customReminderAt
+                        customReminderAt < dueDayEnd && now >= customReminderAt
                 } else reminderDay == todayStart && afterChosenTime
                 if (reminderIsDue) {
                     val isBefore = dueDay > todayStart
@@ -168,6 +172,7 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
                 .putBoolean(sentKey, true)
                 .putLong("${sentKey}_at", System.currentTimeMillis())
                 .putBoolean("commercial_reminder_sent_$installmentId", !overdue)
+                .putBoolean("commercial_reminder_sent_contract_$contractId", !overdue)
                 .apply()
         }
     }

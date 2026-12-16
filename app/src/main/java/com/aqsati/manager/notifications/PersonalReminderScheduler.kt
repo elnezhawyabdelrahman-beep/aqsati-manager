@@ -60,11 +60,12 @@ object PersonalReminderScheduler {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
+        val personalPrefs = context.getSharedPreferences("aqsati_personal_settings", Context.MODE_PRIVATE)
         val defaultReminderAt = (due.clone() as Calendar).apply {
             add(Calendar.DAY_OF_YEAR, -daysBefore.coerceIn(0, 30))
         }.timeInMillis
-        val reminderAt = context.getSharedPreferences("aqsati_personal_settings", Context.MODE_PRIVATE)
-            .getLong("personal_reminder_at_$installmentId", defaultReminderAt)
+        val reminderAt = personalPrefs.getLong("personal_reminder_at_$installmentId", defaultReminderAt)
+        val reminderEnabled = personalPrefs.getBoolean("personal_reminder_enabled_purchase_$purchaseId", true)
         val graceDays = context.getSharedPreferences("aqsati_personal_settings", Context.MODE_PRIVATE)
             .getInt("personal_grace_days", 2).coerceIn(0, 7)
         val defaultOverdueAt = (due.clone() as Calendar).apply {
@@ -74,7 +75,7 @@ object PersonalReminderScheduler {
             .getLong("personal_overdue_at_$installmentId", 0L)
         val overdueAt = if (savedOverdueAt >= due.timeInMillis + TimeUnit.DAYS.toMillis(1)) savedOverdueAt else defaultOverdueAt
 
-        if (reminderAt > System.currentTimeMillis() && reminderAt < due.timeInMillis) {
+        if (reminderEnabled && reminderAt > System.currentTimeMillis() && reminderAt < due.timeInMillis) {
             enqueue(context, dueWorkName(purchaseId, installmentId), purchaseId, installmentId,
                 reminderAt - System.currentTimeMillis(), false, reminderAt)
         } else {
