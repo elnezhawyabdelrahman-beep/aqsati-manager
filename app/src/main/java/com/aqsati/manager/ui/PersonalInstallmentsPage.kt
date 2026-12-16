@@ -722,7 +722,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  }.timeInMillis)}
  var sellerMenu by remember{mutableStateOf(false)}
  val totalValue=pParse(total);val downValue=pParse(down);val countValue=count.toIntOrNull()
- val validReminder=reminderAt<due&&reminderAt>System.currentTimeMillis()
+ val validReminder=reminderAt<due&&(reminderAt>System.currentTimeMillis()||due<=System.currentTimeMillis())
  AlertDialog(onDismissRequest=close,title={Text("تعديل اتفاق الشراء بالكامل")},text={
   Column(Modifier.fillMaxWidth().heightIn(max=570.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)){
    Text("بيانات المنتج",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
