@@ -4018,6 +4018,7 @@ private fun AssistantDialog(
     cashBalance: Long,
     graceMillis: Long
 ) {
+    val context = LocalContext.current
     val now = System.currentTimeMillis()
     val unpaid = installments.filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters }
     val overdue = unpaid.filter { it.dueAt + graceMillis <= now }.sortedBy { it.dueAt }
