@@ -533,13 +533,25 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                                     Icon(Icons.Rounded.Search, contentDescription = localizedAqsatiLabel("بحث شامل"))
                                 }
                                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                    IconButton(onClick = { generalInbox = NotificationInbox.all(context, "general"); navigate(Page.NOTIFICATIONS) }) {
-                                        Icon(Icons.Rounded.NotificationsNone, contentDescription = localizedAqsatiLabel("إشعارات النشاط التجاري"))
+                                    val hasUnread = commercialUnreadCount > 0
+                                    Surface(
+                                        modifier = Modifier.size(42.dp).clickable {
+                                            NotificationInbox.markAllRead(context, "general")
+                                            generalInbox = NotificationInbox.all(context, "general")
+                                            navigate(Page.NOTIFICATIONS)
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (hasUnread) Color.Transparent else Color(0xFFE5E7EB),
+                                        border = if (hasUnread) androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF22B85A)) else null
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Rounded.NotificationsNone, contentDescription = localizedAqsatiLabel("إشعارات النشاط التجاري"))
+                                            if (hasUnread) Surface(
+                                                modifier = Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp).size(9.dp),
+                                                shape = CircleShape, color = Color(0xFF22B85A)
+                                            ) {}
+                                        }
                                     }
-                                    if (commercialUnreadCount > 0) Surface(
-                                        modifier = Modifier.align(Alignment.Center).offset(x = 9.dp, y = 8.dp).size(10.dp),
-                                        shape = CircleShape, color = Color(0xFF22B85A)
-                                    ) {}
                                 }
                                 IconButton(onClick = { navigate(Page.SETTINGS) }) {
                                     Icon(Icons.Rounded.Settings, contentDescription = localizedAqsatiLabel("إعدادات النشاط التجاري"))
