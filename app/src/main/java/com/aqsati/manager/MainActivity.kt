@@ -78,7 +78,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
 import com.aqsati.manager.data.AqsatiDatabase
 import com.aqsati.manager.data.PersonalInstallmentsDao
-import com.aqsati.manager.ui.VoiceAssistantDialog
 import com.aqsati.manager.ui.PersonalInstallmentsPage
 import com.aqsati.manager.ui.TrashPage
 import com.aqsati.manager.data.CustomerEntity
@@ -565,13 +564,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                 },
                 floatingActionButton = {
                     if (page != Page.PERSONAL_INSTALLMENTS) {
-                        FloatingActionButton(
-                            onClick = { showVoiceAssistant = true },
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ) {
-                            Icon(Icons.Rounded.Mic, contentDescription = "فتح المساعد الصوتي")
-                        }
+                        AssistantBubble(onClick = { showVoiceAssistant = true })
                     }
                 }
             ) { innerPadding ->
@@ -660,51 +653,31 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
 
     if (showVoiceAssistant) {
         val now = System.currentTimeMillis()
-        val assistantTodayStart = Calendar.getInstance().apply {
+        val dayStart = Calendar.getInstance().apply {
             timeInMillis = now
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }.timeInMillis
-        val assistantTomorrowStart = Calendar.getInstance().apply {
-            timeInMillis = assistantTodayStart
-            add(Calendar.DAY_OF_YEAR, 1)
-        }.timeInMillis
+        val dayEnd = Calendar.getInstance().apply { timeInMillis = dayStart; add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
         val unpaidRows = installments.filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters }
         val overdueRows = unpaidRows.filter { it.dueAt + graceMillis <= now }
-        val todayRows = unpaidRows.filter { it.dueAt >= assistantTodayStart && it.dueAt < assistantTomorrowStart }
-        val monthlyCollected = payments.filter { payment ->
-            val paymentDate = Calendar.getInstance().apply { timeInMillis = payment.paidAt }
-            val currentDate = Calendar.getInstance()
-            paymentDate.get(Calendar.YEAR) == currentDate.get(Calendar.YEAR) &&
-                paymentDate.get(Calendar.MONTH) == currentDate.get(Calendar.MONTH)
-        }.sumOf { it.amountPiasters }
-        VoiceAssistantDialog(
+        val todayRows = unpaidRows.filter { it.dueAt >= dayStart && it.dueAt < dayEnd }
+        AssistantDialog(
             onDismiss = { showVoiceAssistant = false },
-            onAsk = { raw ->
-                val q = raw.lowercase(Locale("ar", "EG"))
-                when {
-                    q.contains("متأخر") || q.contains("تأخير") ->
-                        "عندك ${overdueRows.size} قسط متأخر، وإجمالي المتبقي فيها ${money(overdueRows.sumOf { it.amountPiasters - it.paidPiasters })}."
-                    q.contains("النهارده") || q.contains("اليوم") ->
-                        "عندك ${todayRows.size} قسط مستحق النهارده، وإجمالي المطلوب ${money(todayRows.sumOf { it.amountPiasters - it.paidPiasters })}."
-                    q.contains("الشهر") && (q.contains("اتحصل") || q.contains("تحصيل") || q.contains("جمعنا")) ->
-                        "إجمالي التحصيلات خلال الشهر الحالي ${money(monthlyCollected)}."
-                    q.contains("اتحصل") || q.contains("التحصيل") || q.contains("جمعنا") ->
-                        "إجمالي التحصيلات المسجلة ${money(collected)}."
-                    q.contains("الصندوق") || q.contains("الخزنة") ->
-                        "رصيد الصندوق الحالي ${money(cashBalance)}."
-                    q.contains("عميل") || q.contains("العملاء") ->
-                        "عدد العملاء المسجلين ${customers.size} عميل، وعدد عمليات التقسيط ${contracts.size} عملية."
-                    q.contains("باقي") || q.contains("متبقي") || q.contains("مديون") ->
-                        "إجمالي المبالغ المتبقية على العملاء ${money(balances)}."
-                    q.contains("مبيعات") || q.contains("المبيعات") ->
-                        "إجمالي قيمة المبيعات بالتقسيط ${money(sales)}."
-                    q.contains("مصروف") || q.contains("المصروفات") ->
-                        "إجمالي المصروفات المسجلة ${money(expenses)}."
-                    else ->
-                        "أقدر أجاوبك حاليًا عن الأقساط المتأخرة، وأقساط النهارده، والتحصيلات، ورصيد الصندوق، والعملاء، والمبالغ المتبقية، والمبيعات والمصروفات. اسألني عن واحدة منهم."
-                }
-            }
+            onNavigate = { target -> navigate(target); showVoiceAssistant = false },
+            customerCount = customers.size,
+            contractCount = contracts.size,
+            overdueCount = overdueRows.size,
+            todayCount = todayRows.size,
+            remainingCount = unpaidRows.size,
+            activeCount = active,
+            completedCount = completed,
+            collectedAmount = collected,
+            salesAmount = sales,
+            expensesAmount = expenses,
+            expectedProfitAmount = expectedProfit,
+            realizedProfitAmount = realizedProfit,
+            cashBalance = cashBalance
         )
     }
 
@@ -3959,54 +3932,224 @@ private fun AssistantBubble(onClick: () -> Unit) {
         val phrase = "المساعد الذكي"
         while (true) {
             label = ""
-            phrase.forEach { char -> label += char; delay(85) }
+            phrase.forEach { char -> label += char; delay(145) }
             delay(3000)
-            while (label.isNotEmpty()) { label = label.dropLast(1); delay(55) }
+            while (label.isNotEmpty()) { label = label.dropLast(1); delay(115) }
             delay(1000)
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (label.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium, shadowElevation = 3.dp) {
-            AqsatiText(label, Modifier.padding(horizontal = 10.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        if (label.isNotEmpty()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(16.dp),
+                shadowElevation = 7.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+            ) {
+                AqsatiText(label, Modifier.padding(horizontal = 13.dp, vertical = 10.dp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            }
         }
-        FloatingActionButton(onClick = onClick, containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White, modifier = Modifier.size(54.dp)) {
-            AqsatiText("🤖", style = MaterialTheme.typography.titleLarge)
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(68.dp)) {
+            Surface(
+                modifier = Modifier.size(66.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                border = androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+            ) {}
+            FloatingActionButton(
+                onClick = onClick,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = Color.White,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 8.dp, pressedElevation = 12.dp),
+                modifier = Modifier.size(54.dp)
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = "فتح المساعد الذكي", modifier = Modifier.size(28.dp))
+            }
         }
     }
 }
 
+private data class AssistantAction(val title: String, val page: Page, val description: String)
+private data class AssistantFolder(
+    val title: String,
+    val subtitle: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val tint: Color,
+    val actions: List<AssistantAction>
+)
+
 @Composable
 private fun AssistantDialog(
-    onDismiss: () -> Unit, onNavigate: (Page) -> Unit,
-    customerCount: Int, overdueCount: Int, remainingCount: Int, cashBalance: Long
+    onDismiss: () -> Unit,
+    onNavigate: (Page) -> Unit,
+    customerCount: Int,
+    contractCount: Int,
+    overdueCount: Int,
+    todayCount: Int,
+    remainingCount: Int,
+    activeCount: Int,
+    completedCount: Int,
+    collectedAmount: Long,
+    salesAmount: Long,
+    expensesAmount: Long,
+    expectedProfitAmount: Long,
+    realizedProfitAmount: Long,
+    cashBalance: Long
 ) {
-    var command by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf("أقدر أفتح لك أقسام التطبيق وأعرض المؤشرات المحفوظة محلياً. جرّب: افتح العملاء، وريني الأقساط، كام عميل، أو رصيد الصندوق.") }
-    AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("المساعد الذكي") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            AqsatiText(answer)
-            OutlinedTextField(command, { command = it }, label = { AqsatiText("اكتب أمرك باللهجة المصرية أو الفصحى") })
-        }
-    }, confirmButton = {
-        Button(onClick = {
-            val q = command.trim().lowercase(Locale.ROOT)
-            when {
-                q.contains("عميل") && (q.contains("كام") || q.contains("عدد")) -> answer = "عدد العملاء المسجلين حالياً: $customerCount."
-                q.contains("متأخر") -> answer = "عدد العملاء الذين لديهم أقساط متأخرة: $overdueCount."
-                q.contains("رصيد") || q.contains("الصندوق") -> answer = "رصيد الصندوق المحسوب حالياً: ${money(cashBalance)}."
-                q.contains("متبقي") || q.contains("الأقساط") || q.contains("الاقساط") -> {
-                    answer = "عدد الأقساط غير المكتملة: $remainingCount. سأفتح لك جدول الأقساط."
-                    onNavigate(Page.INSTALLMENTS)
+    val folders = remember(customerCount, contractCount, overdueCount, todayCount, remainingCount, activeCount, completedCount, collectedAmount, salesAmount, expensesAmount, expectedProfitAmount, realizedProfitAmount, cashBalance) {
+        listOf(
+            AssistantFolder("نظرة عامة", "ملخص سريع لحالة النشاط التجاري", Icons.Rounded.Dashboard, Color(0xFF3978C8), listOf(
+                AssistantAction("لوحة التحكم الرئيسية", Page.HOME, "فتح ملخص النشاط"),
+                AssistantAction("التقارير والإحصائيات", Page.REPORTS, "عرض مؤشرات النشاط"),
+                AssistantAction("حالة عمليات التقسيط ($contractCount)", Page.CONTRACTS, "عرض العمليات المسجلة")
+            )),
+            AssistantFolder("الأقساط والمواعيد", "المتأخر والمستحق والقريب", Icons.Rounded.EventNote, Color(0xFFD45B55), listOf(
+                AssistantAction("الأقساط المتأخرة ($overdueCount)", Page.INSTALLMENTS, "فتح قائمة الأقساط ومراجعة المتأخر"),
+                AssistantAction("الأقساط المستحقة اليوم ($todayCount)", Page.INSTALLMENTS, "مراجعة مواعيد استحقاق اليوم"),
+                AssistantAction("كل الأقساط غير المكتملة ($remainingCount)", Page.INSTALLMENTS, "متابعة المبالغ المتبقية"),
+                AssistantAction("العملاء المتأخرون", Page.OVERDUE_CUSTOMERS, "فتح قائمة العملاء المتأخرين")
+            )),
+            AssistantFolder("العملاء", "إدارة ملفات العملاء ومتابعتهم", Icons.Rounded.PeopleAlt, Color(0xFF27966B), listOf(
+                AssistantAction("كل العملاء ($customerCount)", Page.CUSTOMERS, "فتح ملفات العملاء"),
+                AssistantAction("العملاء المنتظمون", Page.REGULAR_CUSTOMERS, "متابعة العملاء المنتظمين"),
+                AssistantAction("العملاء المتأخرون", Page.OVERDUE_CUSTOMERS, "متابعة العملاء المتأخرين")
+            )),
+            AssistantFolder("المنتجات وعمليات التقسيط", "العمليات والمنتجات المرتبطة بالعملاء", Icons.Rounded.Inventory2, Color(0xFFC58A32), listOf(
+                AssistantAction("كل عمليات التقسيط ($contractCount)", Page.CONTRACTS, "فتح جميع العمليات"),
+                AssistantAction("العمليات النشطة ($activeCount)", Page.CONTRACTS, "مراجعة العمليات النشطة"),
+                AssistantAction("العمليات المكتملة ($completedCount)", Page.CONTRACTS, "مراجعة العمليات المكتملة"),
+                AssistantAction("العقود والإيصالات", Page.RECEIPTS, "فتح المستندات والإيصالات")
+            )),
+            AssistantFolder("التحصيلات والمدفوعات", "متابعة الأموال التي تم تحصيلها", Icons.Rounded.Payments, Color(0xFF248F9A), listOf(
+                AssistantAction("سجل التحصيلات: ${money(collectedAmount)}", Page.COLLECTIONS, "فتح سجل المدفوعات"),
+                AssistantAction("حالة الأقساط", Page.INSTALLMENTS, "مراجعة حالة السداد"),
+                AssistantAction("الإيصالات", Page.RECEIPTS, "فتح الإيصالات")
+            )),
+            AssistantFolder("المصروفات", "عرض ومراجعة المصروفات المسجلة", Icons.Rounded.ReceiptLong, Color(0xFFB56A39), listOf(
+                AssistantAction("إجمالي المصروفات: ${money(expensesAmount)}", Page.EXPENSES, "فتح سجل المصروفات"),
+                AssistantAction("التقارير المالية", Page.REPORTS, "مراجعة أثر المصروفات")
+            )),
+            AssistantFolder("الأرباح والمبيعات", "مؤشرات المبيعات والربح", Icons.Rounded.TrendingUp, Color(0xFF29966B), listOf(
+                AssistantAction("إجمالي المبيعات: ${money(salesAmount)}", Page.REPORTS, "عرض تقارير المبيعات"),
+                AssistantAction("الأرباح المتوقعة: ${money(expectedProfitAmount)}", Page.PROFITS, "فتح الأرباح المتوقعة"),
+                AssistantAction("الأرباح الفعلية: ${money(realizedProfitAmount)}", Page.PROFITS, "فتح الأرباح الفعلية"),
+                AssistantAction("تفاصيل الأرباح", Page.PROFITS, "فتح قسم الأرباح")
+            )),
+            AssistantFolder("الخزينة ورأس المال", "حركة الأموال ورصيد الصندوق", Icons.Rounded.AccountBalanceWallet, Color(0xFF7355B5), listOf(
+                AssistantAction("رصيد الصندوق: ${money(cashBalance)}", Page.CASH, "فتح الصندوق"),
+                AssistantAction("حركة الصندوق", Page.CASH, "مراجعة الوارد والمنصرف"),
+                AssistantAction("التحصيلات", Page.COLLECTIONS, "مراجعة الأموال المحصلة")
+            )),
+            AssistantFolder("التنبيهات والتذكيرات", "متابعة الإشعارات وسجلها", Icons.Rounded.NotificationsActive, Color(0xFFB64C82), listOf(
+                AssistantAction("الإشعارات", Page.NOTIFICATIONS, "فتح مركز الإشعارات"),
+                AssistantAction("إعدادات الإشعارات", Page.SETTINGS, "تعديل إعدادات التنبيه")
+            )),
+            AssistantFolder("النشاط وسجل العمليات", "مراجعة ما تم داخل التطبيق", Icons.Rounded.History, Color(0xFF557B9D), listOf(
+                AssistantAction("سجل النشاط", Page.ACTIVITY_LOG, "عرض العمليات المسجلة"),
+                AssistantAction("سلة المحذوفات", Page.TRASH, "مراجعة العناصر المحذوفة")
+            )),
+            AssistantFolder("النسخ الاحتياطي والحماية", "حماية بيانات التطبيق وإدارتها", Icons.Rounded.Security, Color(0xFF687C8D), listOf(
+                AssistantAction("النسخ الاحتياطي", Page.BACKUP, "إنشاء أو استعادة نسخة احتياطية"),
+                AssistantAction("الإعدادات", Page.SETTINGS, "فتح إعدادات التطبيق")
+            )),
+            AssistantFolder("أقساطي الشخصية", "قسم مستقل لمشترياتك الشخصية", Icons.Rounded.Person, Color(0xFF9B68BD), listOf(
+                AssistantAction("فتح أقساطي الشخصية", Page.PERSONAL_INSTALLMENTS, "إدارة أقساطك الشخصية بشكل مستقل")
+            ))
+        )
+    }
+    var selectedFolder by remember { mutableStateOf<String?>(null) }
+    val selected = folders.firstOrNull { it.title == selectedFolder }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 760.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, null, Modifier.padding(12.dp).size(27.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        AqsatiText("المساعد الذكي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        AqsatiText("تحكم سريع في أقسام تطبيق أقساطي", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "إغلاق المساعد") }
                 }
-                q.contains("عميل") -> { answer = "سأفتح لك قائمة العملاء."; onNavigate(Page.CUSTOMERS) }
-                q.contains("عملية") || q.contains("عقد") -> { answer = "سأفتح لك عمليات التقسيط."; onNavigate(Page.CONTRACTS) }
-                q.contains("مصروف") -> { answer = "سأفتح لك المصروفات."; onNavigate(Page.EXPENSES) }
-                q.contains("تقرير") || q.contains("ربح") -> { answer = "سأفتح لك التقارير."; onNavigate(Page.REPORTS) }
-                q.contains("إيصال") || q.contains("ايصال") -> { answer = "سأفتح لك العقود والإيصالات."; onNavigate(Page.RECEIPTS) }
-                else -> answer = "لم أفهم الأمر بعد. النسخة الحالية تدعم فتح الأقسام وعرض بعض المؤشرات فقط؛ لا تنفذ أوامر مالية أو صوتية تلقائياً."
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (selected == null) {
+                    AqsatiText("اختر المجلد للوصول إلى الأوامر والاختصارات الخاصة به.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        modifier = Modifier.weight(1f, fill = false).heightIn(max = 590.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        items(folders.chunked(2)) { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                pair.forEach { folder ->
+                                    Card(
+                                        onClick = { selectedFolder = folder.title },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(18.dp),
+                                        colors = CardDefaults.cardColors(containerColor = folder.tint.copy(alpha = 0.09f)),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, folder.tint.copy(alpha = 0.25f))
+                                    ) {
+                                        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Surface(shape = RoundedCornerShape(12.dp), color = folder.tint.copy(alpha = 0.15f)) {
+                                                Icon(folder.icon, null, Modifier.padding(9.dp).size(23.dp), tint = folder.tint)
+                                            }
+                                            AqsatiText(folder.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                            AqsatiText(folder.subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                            AqsatiText("${folder.actions.size} أوامر", style = MaterialTheme.typography.labelSmall, color = folder.tint, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { selectedFolder = null }) { Icon(Icons.Rounded.ArrowForward, contentDescription = "رجوع للمجلدات") }
+                        Column(Modifier.weight(1f)) {
+                            AqsatiText(selected.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                            AqsatiText(selected.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Surface(shape = CircleShape, color = selected.tint.copy(alpha = 0.13f)) {
+                            Icon(selected.icon, null, Modifier.padding(10.dp), tint = selected.tint)
+                        }
+                    }
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        modifier = Modifier.weight(1f, fill = false).heightIn(max = 590.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(selected.actions) { action ->
+                            Card(
+                                onClick = { onNavigate(action.page) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f))
+                            ) {
+                                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        AqsatiText(action.title, fontWeight = FontWeight.SemiBold)
+                                        AqsatiText(action.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Icon(Icons.Rounded.ChevronLeft, null, tint = selected.tint)
+                                }
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { AqsatiText("إغلاق") }
             }
-        }) { AqsatiText("تنفيذ") }
-    }, dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إغلاق") } })
+        }
+    }
 }
 
 @Composable
