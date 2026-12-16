@@ -54,10 +54,11 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
             val graceDays = prefs.getInt("personal_grace_days", 2).coerceIn(0, 7)
             val graceMillis = TimeUnit.DAYS.toMillis(graceDays.toLong())
             val scheduledOverdueAt = inputData.getLong("overdueAt", 0L)
+            val scheduledReminderAt = inputData.getLong("reminderAt", 0L)
             val effectiveOverdueAt = if (scheduledOverdueAt > 0L) scheduledOverdueAt else row.dueAt + graceMillis
             if (late && now < effectiveOverdueAt) return Result.retry()
-            if (late && scheduledOverdueAt > 0L && now < scheduledOverdueAt) return Result.retry()
-            if (!late && (row.dueAt < now - TimeUnit.DAYS.toMillis(1) || now >= row.dueAt)) return Result.success()
+            if (!late && scheduledReminderAt > 0L && now < scheduledReminderAt) return Result.retry()
+            if (!late && now >= row.dueAt) return Result.success()
 
             val seller = db.personalInstallmentsDao().sellerForPurchase(purchase.sellerId)
             if (Build.VERSION.SDK_INT >= 26) {
