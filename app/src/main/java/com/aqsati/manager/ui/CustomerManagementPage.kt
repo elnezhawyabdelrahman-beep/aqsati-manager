@@ -1306,18 +1306,7 @@ private fun AddCustomerProductScreen(
                         AqsatiText("وقت الإشعار: " + String.format(Locale("ar", "EG"), "%02d:%02d", reminderHour, reminderMinute))
                     }
                     AqsatiText("يمكنك تحديد موعد مختلف لكل منتج.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(onClick = {
-                        val cal = Calendar.getInstance().apply { timeInMillis = firstDue }
-                        DatePickerDialog(context, { _, year, month, day ->
-                            firstDue = Calendar.getInstance().apply {
-                                set(year, month, day, 9, 0, 0); set(Calendar.MILLISECOND, 0)
-                            }.timeInMillis
-                        }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-                    }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
-                        Icon(Icons.Rounded.CalendarMonth, null)
-                        Spacer(Modifier.width(8.dp))
-                        AqsatiText("موعد أول قسط: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(firstDue)))
-                    }
+                    AqsatiDatePickerButton("موعد أول قسط", firstDue, Modifier.fillMaxWidth()) { firstDue = it }
                 }
             }
             Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
@@ -1678,11 +1667,7 @@ private fun ContractFinancialEditDialog(
                 AqsatiText("المتبقي بعد المقدم والتحصيلات: ${moneyText((total - downPayment - initialPaidSoFar).coerceAtLeast(0L))}")
                 AqsatiText("متوسط القسط الجديد: ${moneyText((total - downPayment - initialPaidSoFar).coerceAtLeast(0L) / installmentCount)}")
             }
-            OutlinedButton(onClick = {
-                val cal = Calendar.getInstance().apply { timeInMillis = due }
-                DatePickerDialog(context, { _, y, m, d -> due = Calendar.getInstance().apply { set(y, m, d, 9, 0, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis },
-                    cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-            }, modifier = Modifier.fillMaxWidth()) { AqsatiText("موعد أول قسط متبقٍ: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(due))) }
+            AqsatiDatePickerButton("موعد أول قسط متبقٍ", due, Modifier.fillMaxWidth()) { due = it }
             if (validation.isNotBlank()) AqsatiText(validation, color = MaterialTheme.colorScheme.error)
             AqsatiText("سيتم الحفاظ على التحصيلات السابقة وتسجيل فرق المقدم أو تكلفة الشراء كحركة تسوية في الصندوق.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } },
@@ -1748,11 +1733,7 @@ private fun PaymentEditDialog(initialAmount: Long, initialPaidAt: Long, initialN
     AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("تعديل الدفعة") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(amount, { amount = it }, label = { AqsatiText("المبلغ بالجنيه") }, singleLine = true)
-            OutlinedButton(onClick = {
-                val cal = Calendar.getInstance().apply { timeInMillis = paidAt }
-                DatePickerDialog(context, { _, y, m, d -> paidAt = Calendar.getInstance().apply { set(y,m,d,12,0,0); set(Calendar.MILLISECOND,0) }.timeInMillis },
-                    cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-            }) { AqsatiText("تاريخ الدفعة: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(paidAt))) }
+            AqsatiDatePickerButton("تاريخ الدفعة", paidAt, Modifier.fillMaxWidth()) { paidAt = it }
             OutlinedTextField(note, { note = it }, label = { AqsatiText("ملاحظة") })
             OutlinedTextField(receiptNumber, { receiptNumber = it }, label = { AqsatiText("رقم الإيصال (اختياري)") }, singleLine = true)
         } },
