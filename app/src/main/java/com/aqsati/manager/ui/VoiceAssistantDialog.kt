@@ -51,16 +51,17 @@ fun VoiceAssistantDialog(
     var question by remember { mutableStateOf("") }
     var listening by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("اضغط على الميكروفون واتكلم") }
-    var speechReady by remember { mutableStateOf(false) }
     var ttsReady by remember { mutableStateOf(false) }
 
     val tts = remember(context) {
         TextToSpeech(context) { result ->
             ttsReady = result == TextToSpeech.SUCCESS
-            if (ttsReady) {
-                tts.language = Locale("ar", "EG")
-                tts.setSpeechRate(0.96f)
-            }
+        }
+    }
+    LaunchedEffect(ttsReady) {
+        if (ttsReady) {
+            tts.language = Locale("ar", "EG")
+            tts.setSpeechRate(0.96f)
         }
     }
     DisposableEffect(tts) {
@@ -99,8 +100,6 @@ fun VoiceAssistantDialog(
                 override fun onPartialResults(partialResults: Bundle?) = Unit
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
             })
-        } else {
-            speechReady = false
         }
         onDispose { recognizer?.cancel(); recognizer?.destroy() }
     }
