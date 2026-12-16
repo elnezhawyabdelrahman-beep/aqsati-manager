@@ -70,7 +70,7 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
                 val defaultOverdueAt = row.dueAt + graceMillis
                 val savedOverdueAt = prefs.getLong("commercial_overdue_at_${row.id}", 0L)
                 val configuredOverdueAt = if (savedOverdueAt >= row.dueAt + TimeUnit.DAYS.toMillis(1)) savedOverdueAt else defaultOverdueAt
-                configuredOverdueAt > 0L && configuredOverdueAt <= now
+                configuredOverdueAt >= todayStart && configuredOverdueAt <= now
             }
             val overdueIds = overdue.map { it.id }.toSet()
             createChannel()
