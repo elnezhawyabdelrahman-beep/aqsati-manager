@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -645,7 +646,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
   }
  }
 }
-@Composable private fun PCard(label:String,value:String,modifier:Modifier=Modifier.fillMaxWidth()){Card(modifier,shape = MaterialTheme.shapes.medium){Column(Modifier.padding(12.dp)){Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)}}}
+@Composable private fun PCard(label:String,value:String,modifier:Modifier=Modifier.fillMaxWidth()){Card(modifier.animateContentSize(),shape = MaterialTheme.shapes.medium){Column(Modifier.padding(12.dp)){Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)}}}
 @Composable private fun PValue(label:String,value:String,modifier:Modifier){Column(modifier.padding(6.dp)){Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold)}}
 @Composable private fun PEmpty(){Card{Column(Modifier.fillMaxWidth().padding(22.dp),horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Rounded.Storefront,null);Text("لا يوجد بائعون حتى الآن",fontWeight=FontWeight.Bold);Text("أضف اسم البائع ثم المنتجات التي اشتريتها منه.",style=MaterialTheme.typography.bodySmall)}}}
 @Composable private fun PSellerDialog(close:()->Unit,save:(String,String?,String?,String?,String?)->Unit){
