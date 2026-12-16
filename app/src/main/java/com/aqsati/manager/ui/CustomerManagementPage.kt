@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -721,7 +722,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                     paidTotal > 0L -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.30f)
                     else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.20f)
                 }
-                Surface(modifier = Modifier.fillMaxWidth().clickable(enabled = !selectingContracts) { expandedId = if (expandedId == contract.id) null else contract.id },
+                Surface(modifier = Modifier.fillMaxWidth().animateContentSize().clickable(enabled = !selectingContracts) { expandedId = if (expandedId == contract.id) null else contract.id },
                     shape = MaterialTheme.shapes.large, color = contractCardColor, tonalElevation = 2.dp) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
