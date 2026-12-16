@@ -81,7 +81,7 @@ fun AqsatiDateTimePickerButton(
                     selectedDate.set(Calendar.SECOND, 0)
                     selectedDate.set(Calendar.MILLISECOND, 0)
                     onValueChange(selectedDate.timeInMillis)
-                }, selectedDate.get(Calendar.HOUR_OF_DAY), selectedDate.get(Calendar.MINUTE), true).show()
+                }, selectedDate.get(Calendar.HOUR_OF_DAY), selectedDate.get(Calendar.MINUTE), false).show()
             }, current.get(Calendar.YEAR), current.get(Calendar.MONTH), current.get(Calendar.DAY_OF_MONTH)).show()
         },
         modifier = modifier,
@@ -89,7 +89,7 @@ fun AqsatiDateTimePickerButton(
     ) {
         Icon(Icons.Rounded.CalendarMonth, null)
         Spacer(Modifier.width(7.dp))
-        AqsatiText("$label: " + SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(value)))
+        AqsatiText("$label: " + SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale("ar","EG")).format(Date(value)))
     }
 }
 
@@ -111,14 +111,14 @@ fun AqsatiTimePickerButton(
                 current.set(Calendar.SECOND, 0)
                 current.set(Calendar.MILLISECOND, 0)
                 onValueChange(current.timeInMillis)
-            }, current.get(Calendar.HOUR_OF_DAY), current.get(Calendar.MINUTE), true).show()
+            }, current.get(Calendar.HOUR_OF_DAY), current.get(Calendar.MINUTE), false).show()
         },
         modifier = modifier,
         shape = MaterialTheme.shapes.medium
     ) {
         Icon(Icons.Rounded.AccessTime, null)
         Spacer(Modifier.width(7.dp))
-        AqsatiText("$label: " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(value)))
+        AqsatiText("$label: " + SimpleDateFormat("hh:mm a", Locale("ar","EG")).format(Date(value)))
     }
 }
 
@@ -135,12 +135,12 @@ fun AqsatiReminderCountdown(value: Long, sentPreferenceKey: String) {
     }
     val nowState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
     val sentState = androidx.compose.runtime.remember(sentPreferenceKey) {
-        androidx.compose.runtime.mutableStateOf(prefs.getBoolean(sentPreferenceKey, false))
+        androidx.compose.runtime.mutableStateOf(sentPreferenceKey.isNotBlank() && prefs.getBoolean(sentPreferenceKey, false))
     }
     androidx.compose.runtime.LaunchedEffect(value, sentPreferenceKey) {
-        while (!sentState.value) {
+        while (!sentState.value && value > System.currentTimeMillis()) {
             nowState.longValue = System.currentTimeMillis()
-            sentState.value = prefs.getBoolean(sentPreferenceKey, false)
+            sentState.value = sentPreferenceKey.isNotBlank() && prefs.getBoolean(sentPreferenceKey, false)
             val remaining = value - nowState.longValue
             kotlinx.coroutines.delay(if (remaining in 1..3_600_000L) 15_000L else 60_000L)
         }
@@ -149,7 +149,7 @@ fun AqsatiReminderCountdown(value: Long, sentPreferenceKey: String) {
     val sent = sentState.value
     val label = when {
         sent -> "تم الإرسال"
-        value <= now -> "موعد الإشعار حان"
+        value <= now -> if (sentPreferenceKey.isBlank()) "موعد الإشعار الآن" else "موعد الإشعار حان"
         else -> {
             val minutes = ((value - now) + 59_999L) / 60_000L
             val days = minutes / 1440L

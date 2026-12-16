@@ -689,7 +689,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                 }
                 Surface(modifier = Modifier.fillMaxWidth().animateContentSize().clickable(enabled = !selectingContracts) { expandedId = if (expandedId == contract.id) null else contract.id },
                     shape = MaterialTheme.shapes.large, color = contractCardColor, tonalElevation = 2.dp) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (selectingContracts) Checkbox(checked = contract.id in selectedContractIds, onCheckedChange = { checked ->
                                 selectedContractIds = if (checked) selectedContractIds + contract.id else selectedContractIds - contract.id
@@ -1198,7 +1198,9 @@ private fun AddCustomerProductScreen(
         set(Calendar.HOUR_OF_DAY, reminderHour); set(Calendar.MINUTE, reminderMinute)
         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis) }
-    val validReminderAt = reminderAt < firstDue && reminderAt > System.currentTimeMillis()
+    var reminderEnabled by remember { mutableStateOf(true) }
+    val firstDueEnd = Calendar.getInstance().apply { timeInMillis = firstDue; set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999) }.timeInMillis
+    val validReminderAt = !reminderEnabled || (reminderAt < firstDueEnd && reminderAt > System.currentTimeMillis())
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
 
@@ -1279,9 +1281,16 @@ private fun AddCustomerProductScreen(
                         label = { AqsatiText("عدد الأشهر") }, suffix = { AqsatiText("شهر") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     Text("موعد تذكير الأقساط", fontWeight = FontWeight.SemiBold)
-                    AqsatiDateTimePickerButton("موعد التذكير الأول", reminderAt, Modifier.fillMaxWidth()) { reminderAt = it }
-                    if (!validReminderAt) AqsatiText("اختر موعد تذكير مستقبلياً وقبل موعد أول قسط.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    AqsatiText("سيُطبّق نفس الفارق والساعة على الأقساط الشهرية التالية، ويمكنك تعديل موعد كل قسط لاحقاً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = reminderEnabled, onCheckedChange = { reminderEnabled = it })
+                        AqsatiText("تفعيل موعد التذكير الأول (اختياري)", fontWeight = FontWeight.Medium)
+                    }
+                    if (reminderEnabled) {
+                        AqsatiDateTimePickerButton("موعد التذكير الأول", reminderAt, Modifier.fillMaxWidth()) { reminderAt = it }
+                        AqsatiReminderCountdown(reminderAt, "")
+                        if (!validReminderAt) AqsatiText("اختر موعدًا مستقبليًا قبل نهاية يوم أول قسط.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        AqsatiText("سيُطبّق نفس الفارق والساعة على الأقساط الشهرية التالية، ويمكنك تعديل موعد كل قسط لاحقاً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     AqsatiDatePickerButton("موعد أول قسط", firstDue, Modifier.fillMaxWidth()) { firstDue = it }
                 }
             }
@@ -1331,10 +1340,15 @@ private fun AddCustomerProductScreen(
                                     val reminderDay = Calendar.getInstance().apply { timeInMillis = reminderAt; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
                                     val leadDays = ((dueDay.timeInMillis - reminderDay.timeInMillis) / 86_400_000L).toInt().coerceIn(0, 30)
                                     reminderPrefs.edit()
+                                        .putBoolean("commercial_reminder_enabled_contract_$contractId", reminderEnabled)
                                         .putInt("commercial_product_reminder_days_$contractId", leadDays)
                                         .putInt("commercial_product_reminder_hour_$contractId", selectedReminder.get(Calendar.HOUR_OF_DAY))
                                         .putInt("commercial_product_reminder_minute_$contractId", selectedReminder.get(Calendar.MINUTE))
+                                        .putLong("commercial_reminder_at_contract_$contractId", if (reminderEnabled) reminderAt else 0L)
+                                        .putBoolean("commercial_reminder_sent_contract_$contractId", false)
                                         .apply()
+                                    if (reminderEnabled) com.aqsati.manager.notifications.ReminderScheduler.scheduleCustom(context, contractId, reminderAt)
+                                    else com.aqsati.manager.notifications.ReminderScheduler.cancelCustom(context, contractId)
                                     onSaved()
                                 }.onFailure { error = it.message ?: "تعذر حفظ العملية. حاول مرة أخرى." }
                             }

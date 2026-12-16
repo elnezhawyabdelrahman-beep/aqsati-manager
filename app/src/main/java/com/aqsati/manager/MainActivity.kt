@@ -536,13 +536,12 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                                     val hasUnread = commercialUnreadCount > 0
                                     Surface(
                                         modifier = Modifier.size(42.dp).clickable {
-                                            NotificationInbox.markAllRead(context, "general")
                                             generalInbox = NotificationInbox.all(context, "general")
                                             navigate(Page.NOTIFICATIONS)
                                         },
                                         shape = RoundedCornerShape(12.dp),
-                                        color = if (hasUnread) Color.Transparent else Color(0xFFE5E7EB),
-                                        border = if (hasUnread) androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF22B85A)) else null
+                                        color = Color.Transparent,
+                                        border = null
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(Icons.Rounded.NotificationsNone, contentDescription = localizedAqsatiLabel("إشعارات النشاط التجاري"))
@@ -930,11 +929,9 @@ private fun CommercialNotificationsPage(
                     }
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (!item.isRead) Color(0xFFE8F5EC)
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                        shape = MaterialTheme.shapes.medium
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFE5E7EB)),
+                        shape = MaterialTheme.shapes.medium,
+                        border = if (!item.isRead) androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF22B85A)) else null
                     ) {
                         Column(
                             Modifier.fillMaxWidth().clickable {

@@ -129,7 +129,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  val actionablePersonal=pendingPersonal.filter{it.dueAt<=now}
  val personalUnread=personalInbox.count{!it.isRead}
  fun refreshPersonalInbox(){personalInbox=NotificationInbox.all(context,"personal")}
- fun openPersonalNotificationCenter(){NotificationInbox.markAllRead(context,"personal");refreshPersonalInbox();showPersonalNotifications=true}
+ fun openPersonalNotificationCenter(){refreshPersonalInbox();showPersonalNotifications=true}
  val personalExportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
   if(uri!=null)scope.launch{runCatching{
    val json=withContext(Dispatchers.IO){PersonalBackupManager(dao).exportJson()}
@@ -179,8 +179,8 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     Surface(
      modifier=Modifier.size(42.dp).clickable{openPersonalNotificationCenter()},
      shape=RoundedCornerShape(12.dp),
-     color=if(personalUnread>0)Color.Transparent else Color(0xFFE5E7EB),
-     border=if(personalUnread>0)androidx.compose.foundation.BorderStroke(1.5.dp,Color(0xFF22B85A)) else null
+     color=Color.Transparent,
+      border=null
     ){
      Box(contentAlignment=Alignment.Center){
       Icon(Icons.Rounded.Notifications,null)
@@ -201,8 +201,8 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     Surface(
      modifier=Modifier.size(42.dp).clickable{openPersonalNotificationCenter()},
      shape=RoundedCornerShape(12.dp),
-     color=if(personalUnread>0)Color.Transparent else Color(0xFFE5E7EB),
-     border=if(personalUnread>0)androidx.compose.foundation.BorderStroke(1.5.dp,Color(0xFF22B85A)) else null
+     color=Color.Transparent,
+      border=null
     ){
      Box(contentAlignment=Alignment.Center){
       Icon(Icons.Rounded.Notifications,null)
@@ -281,8 +281,8 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     Surface(
      modifier=Modifier.size(42.dp).clickable{openPersonalNotificationCenter()},
      shape=RoundedCornerShape(12.dp),
-     color=if(personalUnread>0)Color.Transparent else Color(0xFFE5E7EB),
-     border=if(personalUnread>0)androidx.compose.foundation.BorderStroke(1.5.dp,Color(0xFF22B85A)) else null
+     color=Color.Transparent,
+      border=null
     ){
      Box(contentAlignment=Alignment.Center){
       Icon(Icons.Rounded.Notifications,null)
@@ -616,7 +616,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
    personalInbox.sortedByDescending{it.receivedAt}.forEach{item->
     val time=SimpleDateFormat("yyyy/MM/dd • h:mm a",Locale("ar","EG")).format(Date(item.receivedAt))
     val kind=when{item.id.contains("overdue",true)->"تأخير قسط";item.id.contains("partial",true)->"سداد جزئي";else->"تذكير قسط"}
-    Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=if(!item.isRead)Color(0xFFE8F5EC)else MaterialTheme.colorScheme.surfaceVariant),shape=MaterialTheme.shapes.medium){
+    Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Color(0xFFE5E7EB)),shape=MaterialTheme.shapes.medium,border=if(!item.isRead)androidx.compose.foundation.BorderStroke(1.5.dp,Color(0xFF22B85A)) else null){
      Column(Modifier.fillMaxWidth().clickable{NotificationInbox.markRead(context,"personal",item.id);refreshPersonalInbox()}.padding(11.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
       Row(verticalAlignment=Alignment.CenterVertically){
        if(selectingPersonalNotifications)Checkbox(checked=item.id in selectedPersonalNotificationIds,onCheckedChange={checked->selectedPersonalNotificationIds=if(checked)selectedPersonalNotificationIds+item.id else selectedPersonalNotificationIds-item.id})
@@ -704,7 +704,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
   }
  }
 }
-@Composable private fun PCard(label:String,value:String,modifier:Modifier=Modifier.fillMaxWidth()){Card(modifier.animateContentSize(),shape = MaterialTheme.shapes.medium){Column(Modifier.padding(12.dp)){Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)}}}
+@Composable private fun PCard(label:String,value:String,modifier:Modifier=Modifier.fillMaxWidth()){Card(modifier.animateContentSize(),shape = MaterialTheme.shapes.medium){Column(Modifier.padding(9.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall)}}}
 @Composable private fun PValue(label:String,value:String,modifier:Modifier){Column(modifier.padding(6.dp)){Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold)}}
 @Composable private fun PEmpty(){Card{Column(Modifier.fillMaxWidth().padding(22.dp),horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Rounded.Storefront,null);Text("لا يوجد بائعون حتى الآن",fontWeight=FontWeight.Bold);Text("أضف اسم البائع ثم المنتجات التي اشتريتها منه.",style=MaterialTheme.typography.bodySmall)}}}
 @Composable private fun PSellerDialog(close:()->Unit,save:(String,String?,String?,String?,String?)->Unit){
