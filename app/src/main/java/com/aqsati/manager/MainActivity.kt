@@ -4314,7 +4314,7 @@ private fun AssistantDialog(
                                                 .onFailure { statusMessage="تعذر الحفظ: ${it.message}" }
                                         }
                                     },enabled=!busy && customerName.isNotBlank(),modifier=Modifier.weight(1f)){AqsatiText("تأكيد الإضافة")}
-                                    OutlinedButton(onClick={clearCommand},modifier=Modifier.weight(1f)){AqsatiText("إلغاء")}
+                                    OutlinedButton(onClick={clearCommand()},modifier=Modifier.weight(1f)){AqsatiText("إلغاء")}
                                 }
                             } else Button(onClick={showReview=true},enabled=customerName.isNotBlank(),modifier=Modifier.fillMaxWidth()){AqsatiText("مراجعة البيانات")}
                         }
@@ -4371,7 +4371,7 @@ private fun AssistantDialog(
                                 AqsatiText("مراجعة المصروف: $expenseTitle • ${expenseAmount} جنيه • $expenseCategory")
                                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                     Button(onClick={vm.addExpense(expenseTitle,parseMoney(expenseAmount),expenseCategory);statusMessage="تم إرسال المصروف للحفظ.";showReview=false},enabled=expenseTitle.isNotBlank()&&parseMoney(expenseAmount)>0,modifier=Modifier.weight(1f)){AqsatiText("تأكيد الإضافة")}
-                                    OutlinedButton(onClick={clearCommand},modifier=Modifier.weight(1f)){AqsatiText("إلغاء")}
+                                    OutlinedButton(onClick={clearCommand()},modifier=Modifier.weight(1f)){AqsatiText("إلغاء")}
                                 }
                             }else Button(onClick={showReview=true},enabled=expenseTitle.isNotBlank()&&parseMoney(expenseAmount)>0,modifier=Modifier.fillMaxWidth()){AqsatiText("مراجعة البيانات")}
                         }
