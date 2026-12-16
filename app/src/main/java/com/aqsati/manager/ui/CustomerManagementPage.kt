@@ -1730,7 +1730,7 @@ private fun InstallmentEditDialog(
     var reminderAt by remember(initialDueAt) { mutableLongStateOf(initialReminderAt) }
     var overdueAt by remember(initialDueAt) { mutableLongStateOf(initialOverdueAt) }
     var note by remember(initialDueAt) { mutableStateOf(initialNote) }
-    val validReminder = reminderAt < dueAt && reminderAt > System.currentTimeMillis()
+    val validReminder = reminderAt < dueAt && (reminderAt > System.currentTimeMillis() || dueAt <= System.currentTimeMillis())
     val validOverdue = overdueAt >= dueAt + 86_400_000L && overdueAt > System.currentTimeMillis()
     AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("تعديل القسط") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
