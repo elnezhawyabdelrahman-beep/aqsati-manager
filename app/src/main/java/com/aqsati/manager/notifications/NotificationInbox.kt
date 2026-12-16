@@ -65,7 +65,7 @@ object NotificationInbox {
     }
 
     private fun safeTitle(title: String, id: String): String {
-        if (title.isBlank() || title.contains('{') || title.contains("ID", ignoreCase = true)) {
+        if (title.isBlank() || title == "إشعار عام" || title.contains('{') || title.contains("ID", ignoreCase = true)) {
             return when {
                 id.contains("overdue", true) -> "تنبيه بتأخر قسط"
                 id.startsWith("commercial_before_") -> "تذكير بموعد قسط"
@@ -81,7 +81,7 @@ object NotificationInbox {
 
     private fun safeMessage(message: String): String {
         val technical = message.contains('{') || message.contains('}') ||
-            message.contains("ID ", true) || message.contains("payload", true) ||
+            message.contains("ID", true) || message.contains("payload", true) ||
             message.contains("notification", true) || message.contains("json", true)
         if (technical || message.isBlank()) {
             return "تم تسجيل تنبيه داخل تطبيق أقساطي. افتح التطبيق للاطلاع على التفاصيل."

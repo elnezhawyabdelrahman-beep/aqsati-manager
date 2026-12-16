@@ -127,25 +127,29 @@ fun AqsatiTimePickerButton(
 @Composable
 fun AqsatiReminderCountdown(value: Long, sentPreferenceKey: String) {
     val context = LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences(
-        if (sentPreferenceKey.startsWith("personal_")) "aqsati_personal_settings" else "aqsati_settings",
-        android.content.Context.MODE_PRIVATE
-    ) }
-    var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
-    var sent by androidx.compose.runtime.remember(sentPreferenceKey) {
+    val prefs = androidx.compose.runtime.remember(context) {
+        context.getSharedPreferences(
+            if (sentPreferenceKey.startsWith("personal_")) "aqsati_personal_settings" else "aqsati_settings",
+            android.content.Context.MODE_PRIVATE
+        )
+    }
+    val nowState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    val sentState = androidx.compose.runtime.remember(sentPreferenceKey) {
         androidx.compose.runtime.mutableStateOf(prefs.getBoolean(sentPreferenceKey, false))
     }
     androidx.compose.runtime.LaunchedEffect(value, sentPreferenceKey) {
-        while (!sent) {
-            now = System.currentTimeMillis()
-            sent = prefs.getBoolean(sentPreferenceKey, false)
-            val remaining = value - now
+        while (!sentState.value) {
+            nowState.longValue = System.currentTimeMillis()
+            sentState.value = prefs.getBoolean(sentPreferenceKey, false)
+            val remaining = value - nowState.longValue
             kotlinx.coroutines.delay(if (remaining in 1..3_600_000L) 15_000L else 60_000L)
         }
     }
+    val now = nowState.longValue
+    val sent = sentState.value
     val label = when {
         sent -> "تم الإرسال"
-        value <= now -> "موعد الإشعار حان، وجارٍ انتظار إرساله"
+        value <= now -> "موعد الإشعار حان"
         else -> {
             val minutes = ((value - now) + 59_999L) / 60_000L
             val days = minutes / 1440L

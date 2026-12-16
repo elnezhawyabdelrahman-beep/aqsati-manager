@@ -618,6 +618,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                 }
             }
         }
+        Spacer(Modifier.height(5.dp))
         if (showUpcomingOptions) AlertDialog(
             onDismissRequest = { showUpcomingOptions = false },
             title = { AqsatiText("حدد فترة الأقساط القادمة") },
