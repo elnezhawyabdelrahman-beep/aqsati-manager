@@ -215,16 +215,21 @@ class AqsatiViewModel(private val dao: AqsatiDao, private val personalDao: Perso
                 }
                 var remainder = if (installmentAmountPiasters != null && installmentAmountPiasters > 0L)
                     remaining - base * installmentCount else remaining % installmentCount
-                val calendar = Calendar.getInstance().apply { timeInMillis = firstDueAt }
+                val anchorDay = Calendar.getInstance().apply { timeInMillis = firstDueAt }.get(Calendar.DAY_OF_MONTH)
                 val schedule = if (remaining == 0L) emptyList() else (0 until installmentCount).map { index ->
-                    if (index > 0) calendar.add(Calendar.MONTH, 1)
+                    val dueCalendar = Calendar.getInstance().apply {
+                        timeInMillis = firstDueAt
+                        set(Calendar.DAY_OF_MONTH, 1)
+                        add(Calendar.MONTH, index)
+                        set(Calendar.DAY_OF_MONTH, minOf(anchorDay, getActualMaximum(Calendar.DAY_OF_MONTH)))
+                    }
                     val extra = if (installmentAmountPiasters != null && installmentAmountPiasters > 0L) {
                         if (index == installmentCount - 1) remainder else 0L
                     } else if (remainder-- > 0L) 1L else 0L
                     InstallmentEntity(
                         contractId = 0L,
                         amountPiasters = base + extra,
-                        dueAt = calendar.timeInMillis
+                        dueAt = dueCalendar.timeInMillis
                     )
                 }
                 val downEntry = if (downPaymentPiasters > 0L) CashEntryEntity(
