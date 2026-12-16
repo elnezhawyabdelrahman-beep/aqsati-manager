@@ -78,6 +78,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
 import com.aqsati.manager.data.AqsatiDatabase
 import com.aqsati.manager.data.PersonalInstallmentsDao
+import com.aqsati.manager.ui.VoiceAssistantDialog
 import com.aqsati.manager.ui.PersonalInstallmentsPage
 import com.aqsati.manager.ui.TrashPage
 import com.aqsati.manager.data.CustomerEntity
@@ -381,6 +382,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
     var showExitConfirmation by remember { mutableStateOf(false) }
     var drawerOpen by remember { mutableStateOf(false) }
     var showGlobalSearch by remember { mutableStateOf(false) }
+    var showVoiceAssistant by remember { mutableStateOf(false) }
     var globalSearchQuery by remember { mutableStateOf("") }
     var selectedSearchCustomerId by remember { mutableStateOf<Long?>(null) }
     var selectedSearchContractId by remember { mutableStateOf(initialContractId) }
@@ -560,6 +562,17 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                         },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
                     )
+                },
+                floatingActionButton = {
+                    if (page != Page.PERSONAL_INSTALLMENTS) {
+                        FloatingActionButton(
+                            onClick = { showVoiceAssistant = true },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ) {
+                            Icon(Icons.Rounded.Mic, contentDescription = "فتح المساعد الصوتي")
+                        }
+                    }
                 }
             ) { innerPadding ->
                 Box(Modifier.fillMaxSize().padding(innerPadding)) {
@@ -643,6 +656,56 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                 content(Modifier.weight(1f))
             }
         }
+    }
+
+    if (showVoiceAssistant) {
+        val now = System.currentTimeMillis()
+        val assistantTodayStart = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val assistantTomorrowStart = Calendar.getInstance().apply {
+            timeInMillis = assistantTodayStart
+            add(Calendar.DAY_OF_YEAR, 1)
+        }.timeInMillis
+        val unpaidRows = installments.filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters }
+        val overdueRows = unpaidRows.filter { it.dueAt + graceMillis <= now }
+        val todayRows = unpaidRows.filter { it.dueAt >= assistantTodayStart && it.dueAt < assistantTomorrowStart }
+        val monthlyCollected = payments.filter { payment ->
+            val paymentDate = Calendar.getInstance().apply { timeInMillis = payment.paidAt }
+            val currentDate = Calendar.getInstance()
+            paymentDate.get(Calendar.YEAR) == currentDate.get(Calendar.YEAR) &&
+                paymentDate.get(Calendar.MONTH) == currentDate.get(Calendar.MONTH)
+        }.sumOf { it.amountPiasters }
+        VoiceAssistantDialog(
+            onDismiss = { showVoiceAssistant = false },
+            onAsk = { raw ->
+                val q = raw.lowercase(Locale("ar", "EG"))
+                when {
+                    q.contains("متأخر") || q.contains("تأخير") ->
+                        "عندك ${overdueRows.size} قسط متأخر، وإجمالي المتبقي فيها ${money(overdueRows.sumOf { it.amountPiasters - it.paidPiasters })}."
+                    q.contains("النهارده") || q.contains("اليوم") ->
+                        "عندك ${todayRows.size} قسط مستحق النهارده، وإجمالي المطلوب ${money(todayRows.sumOf { it.amountPiasters - it.paidPiasters })}."
+                    q.contains("الشهر") && (q.contains("اتحصل") || q.contains("تحصيل") || q.contains("جمعنا")) ->
+                        "إجمالي التحصيلات خلال الشهر الحالي ${money(monthlyCollected)}."
+                    q.contains("اتحصل") || q.contains("التحصيل") || q.contains("جمعنا") ->
+                        "إجمالي التحصيلات المسجلة ${money(collected)}."
+                    q.contains("الصندوق") || q.contains("الخزنة") ->
+                        "رصيد الصندوق الحالي ${money(cashBalance)}."
+                    q.contains("عميل") || q.contains("العملاء") ->
+                        "عدد العملاء المسجلين ${customers.size} عميل، وعدد عمليات التقسيط ${contracts.size} عملية."
+                    q.contains("باقي") || q.contains("متبقي") || q.contains("مديون") ->
+                        "إجمالي المبالغ المتبقية على العملاء ${money(balances)}."
+                    q.contains("مبيعات") || q.contains("المبيعات") ->
+                        "إجمالي قيمة المبيعات بالتقسيط ${money(sales)}."
+                    q.contains("مصروف") || q.contains("المصروفات") ->
+                        "إجمالي المصروفات المسجلة ${money(expenses)}."
+                    else ->
+                        "أقدر أجاوبك حاليًا عن الأقساط المتأخرة، وأقساط النهارده، والتحصيلات، ورصيد الصندوق، والعملاء، والمبالغ المتبقية، والمبيعات والمصروفات. اسألني عن واحدة منهم."
+                }
+            }
+        )
     }
 
     if (showGlobalSearch) {
