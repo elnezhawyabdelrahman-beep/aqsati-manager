@@ -98,7 +98,6 @@ fun VoiceAssistantDialog(
                 ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             ) {
                 runCatching {
-                    recognizer.cancel()
                     recognizer.startListening(speechIntent())
                     status = "سامعك... اتكلم براحتك"
                 }.onFailure {
