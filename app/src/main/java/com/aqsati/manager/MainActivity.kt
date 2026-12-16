@@ -4040,6 +4040,7 @@ private fun AssistantDialog(
         )),
         AssistantFolder("العملاء", "إضافة العملاء وإدارة ملفاتهم", Icons.Rounded.PeopleAlt, Color(0xFF27966B), listOf(
             AssistantAction("add_customer","إضافة عميل جديد","إدخال البيانات ثم مراجعتها قبل الحفظ"),
+            AssistantAction("add_contract","إضافة منتج وعملية تقسيط","اختيار العميل وإدخال بيانات المنتج وجدول الأقساط"),
             AssistantAction("find_customer","البحث عن عميل","اختيار عميل وفتح ملفه"),
             AssistantAction("edit_customer","تعديل اسم عميل","اختيار العميل ومراجعة الاسم الجديد"),
             AssistantAction("delete_customer","حذف عميل","عرض العميل وتأكيد الحذف قبل التنفيذ"),
@@ -4108,6 +4109,13 @@ private fun AssistantDialog(
     var expenseCategory by remember { mutableStateOf("مصروفات عامة") }
     var paymentAmount by remember { mutableStateOf("") }
     var editedName by remember { mutableStateOf("") }
+    var contractProductName by remember { mutableStateOf("") }
+    var contractCashPrice by remember { mutableStateOf("") }
+    var contractIncrease by remember { mutableStateOf("0") }
+    var contractDownPayment by remember { mutableStateOf("0") }
+    var contractPurchaseCost by remember { mutableStateOf("") }
+    var contractInstallmentCount by remember { mutableStateOf("12") }
+    var contractFirstDueAt by remember { mutableLongStateOf(Calendar.getInstance().apply { add(Calendar.MONTH, 1) }.timeInMillis) }
     var showReview by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -4118,11 +4126,11 @@ private fun AssistantDialog(
     fun clearCommand() {
         selectedCommand = null; selectedCustomer = null; selectedContract = null; selectedInstallment = null
         showReview = false; statusMessage = ""; customerName = ""; customerPhone = ""; customerAddress = ""
-        expenseTitle = ""; expenseAmount = ""; expenseCategory = "مصروفات عامة"; paymentAmount = ""; editedName = ""
+        expenseTitle = ""; expenseAmount = ""; expenseCategory = "مصروفات عامة"; paymentAmount = ""; editedName = ""; contractProductName = ""; contractCashPrice = ""; contractIncrease = "0"; contractDownPayment = "0"; contractPurchaseCost = ""; contractInstallmentCount = "12"; contractFirstDueAt = Calendar.getInstance().apply { add(Calendar.MONTH, 1) }.timeInMillis
     }
     fun runNavigation(key: String) {
         val target = when (key) {
-            "customers","add_customer","find_customer","edit_customer","delete_customer" -> Page.CUSTOMERS
+            "customers","add_customer","add_contract","find_customer","edit_customer","delete_customer" -> Page.CUSTOMERS
             "regular" -> Page.REGULAR_CUSTOMERS
             "late_customers" -> Page.OVERDUE_CUSTOMERS
             "contracts","active","completed","find_product","edit_product","delete_product" -> Page.CONTRACTS
@@ -4309,6 +4317,51 @@ private fun AssistantDialog(
                                     OutlinedButton(onClick={clearCommand},modifier=Modifier.weight(1f)){AqsatiText("إلغاء")}
                                 }
                             } else Button(onClick={showReview=true},enabled=customerName.isNotBlank(),modifier=Modifier.fillMaxWidth()){AqsatiText("مراجعة البيانات")}
+                        }
+                        "add_contract" -> {
+                            if (selectedCustomer == null) {
+                                AqsatiText("اختر العميل الذي ستُضاف إليه عملية التقسيط.")
+                                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 350.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(customers) { customer ->
+                                        Card(onClick = { selectedCustomer = customer }, modifier = Modifier.fillMaxWidth()) {
+                                            AqsatiText(customer.fullName, Modifier.padding(13.dp), fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            } else {
+                                AqsatiText("العميل: \${selectedCustomer!!.fullName}", fontWeight = FontWeight.Bold)
+                                OutlinedTextField(contractProductName,{contractProductName=it},Modifier.fillMaxWidth(),label={AqsatiText("اسم المنتج")},singleLine=true)
+                                OutlinedTextField(contractCashPrice,{contractCashPrice=it},Modifier.fillMaxWidth(),label={AqsatiText("سعر الكاش بالجنيه")},singleLine=true)
+                                OutlinedTextField(contractIncrease,{contractIncrease=it},Modifier.fillMaxWidth(),label={AqsatiText("نسبة الزيادة %")},singleLine=true)
+                                OutlinedTextField(contractDownPayment,{contractDownPayment=it},Modifier.fillMaxWidth(),label={AqsatiText("المقدم بالجنيه")},singleLine=true)
+                                OutlinedTextField(contractPurchaseCost,{contractPurchaseCost=it},Modifier.fillMaxWidth(),label={AqsatiText("تكلفة الشراء الأصلية بالجنيه")},singleLine=true)
+                                OutlinedTextField(contractInstallmentCount,{contractInstallmentCount=it.filter(Char::isDigit).take(3)},Modifier.fillMaxWidth(),label={AqsatiText("عدد الأقساط")},singleLine=true)
+                                val dueCalendar = Calendar.getInstance().apply { timeInMillis = contractFirstDueAt }
+                                OutlinedButton(onClick = {
+                                    DatePickerDialog(context, { _, year, month, day ->
+                                        contractFirstDueAt = Calendar.getInstance().apply { set(year, month, day, 9, 0, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+                                    }, dueCalendar.get(Calendar.YEAR), dueCalendar.get(Calendar.MONTH), dueCalendar.get(Calendar.DAY_OF_MONTH)).show()
+                                }, modifier=Modifier.fillMaxWidth()) { AqsatiText("أول موعد استحقاق: \${dateLabel(contractFirstDueAt)}") }
+                                if (showReview) {
+                                    AqsatiText("مراجعة العملية: العميل \${selectedCustomer!!.fullName} • المنتج $contractProductName • الكاش $contractCashPrice • الزيادة $contractIncrease% • المقدم $contractDownPayment • التكلفة $contractPurchaseCost • عدد الأقساط $contractInstallmentCount • أول استحقاق \${dateLabel(contractFirstDueAt)}")
+                                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick={
+                                            val cash=parseMoney(contractCashPrice); val down=parseMoney(contractDownPayment)
+                                            val cost=parseMoney(contractPurchaseCost); val rate=contractIncrease.toDoubleOrNull(); val count=contractInstallmentCount.toIntOrNull()
+                                            if (rate==null || count==null || cost<=0L) statusMessage="راجع نسبة الزيادة وعدد الأقساط وتكلفة الشراء."
+                                            else {
+                                                busy=true
+                                                vm.addContract(selectedCustomer!!.id,contractProductName,cash,rate,down,count,contractFirstDueAt,purchaseCostPiasters=cost) { result ->
+                                                    busy=false
+                                                    result.onSuccess { statusMessage="تمت إضافة المنتج وإنشاء جدول الأقساط."; showReview=false }
+                                                        .onFailure { statusMessage="تعذر إنشاء العملية: \${it.message}" }
+                                                }
+                                            }
+                                        },enabled=!busy && contractProductName.isNotBlank() && parseMoney(contractCashPrice)>0 && parseMoney(contractPurchaseCost)>0 && contractInstallmentCount.toIntOrNull() in 1..120,modifier=Modifier.weight(1f)){AqsatiText("تأكيد الإضافة")}
+                                        OutlinedButton(onClick={showReview=false},modifier=Modifier.weight(1f)){AqsatiText("تعديل")}
+                                    }
+                                } else Button(onClick={showReview=true},enabled=contractProductName.isNotBlank()&&parseMoney(contractCashPrice)>0&&parseMoney(contractPurchaseCost)>0&&contractInstallmentCount.toIntOrNull() in 1..120,modifier=Modifier.fillMaxWidth()){AqsatiText("مراجعة بيانات العملية")}
+                            }
                         }
                         "add_expense" -> {
                             OutlinedTextField(expenseTitle,{expenseTitle=it},Modifier.fillMaxWidth(),label={AqsatiText("اسم المصروف")},singleLine=true)
