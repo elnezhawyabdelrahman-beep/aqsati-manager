@@ -1520,21 +1520,20 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                             OutlinedButton(onClick = { editing = contract }) {
                                 Icon(Icons.Rounded.Edit, null); Spacer(Modifier.width(4.dp)); AqsatiText("تعديل")
                             }
-                            OutlinedButton(onClick = {
-                                val first = rows.filter { it.paidPiasters < it.amountPiasters }.minByOrNull { it.dueAt }
-                                if (first == null) feedback = "لا توجد أقساط متبقية لإعادة الجدولة."
-                                else {
-                                    AqsatiDatePickerButton("موعد أول قسط متبقٍ", first.dueAt, Modifier.fillMaxWidth()) { due ->
-                                        vm.rescheduleRemainingInstallments(contract.id, due, "MONTHLY") { result ->
-                                            feedback = result.fold(
-                                                { "تم تحديث مواعيد ${it} قسط متبقٍ." },
-                                                { "تعذرت إعادة الجدولة: ${it.message ?: "خطأ"}" }
-                                            )
-                                        }
+                            val firstRemaining = rows.filter { it.paidPiasters < it.amountPiasters }.minByOrNull { it.dueAt }
+                            if (firstRemaining != null) {
+                                AqsatiDatePickerButton("إعادة جدولة", firstRemaining.dueAt, Modifier.weight(1f)) { due ->
+                                    vm.rescheduleRemainingInstallments(contract.id, due, "MONTHLY") { result ->
+                                        feedback = result.fold(
+                                            { "تم تحديث مواعيد ${it} قسط متبقٍ." },
+                                            { "تعذرت إعادة الجدولة: ${it.message ?: "خطأ"}" }
+                                        )
                                     }
                                 }
-                            }) {
-                                Icon(Icons.Rounded.Event, null); Spacer(Modifier.width(4.dp)); AqsatiText("إعادة جدولة")
+                            } else {
+                                OutlinedButton(onClick = { feedback = "لا توجد أقساط متبقية لإعادة الجدولة." }) {
+                                    AqsatiText("إعادة جدولة")
+                                }
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
