@@ -33,6 +33,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -539,7 +545,12 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                 }
             ) { innerPadding ->
                 Box(Modifier.fillMaxSize().padding(innerPadding)) {
-                when (page) {
+                AnimatedContent(
+                    targetState = page,
+                    transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.985f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.985f)) },
+                    label = "aqsati_page_transition"
+                ) { targetPage ->
+                when (targetPage) {
                     Page.HOME -> HomeDashboardPage(
                         customerCount = customers.size, productCount = contracts.size, activeContracts = active, completedContracts = completed,
                         collected = collected, balances = balances, cashBalance = cashBalance,
@@ -584,7 +595,8 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                         onOpenContract = { contract -> selectedSearchCustomerId = contract.customerId; selectedSearchContractId = contract.id; navigate(Page.CUSTOMERS) })
                     Page.RECEIPTS -> ReceiptsPage(contracts, customers, installments, payments)
                     Page.SETTINGS, Page.BACKUP -> SettingsPage(vm, database.personalInstallmentsDao(), language, notificationsEnabled, darkMode, accentColor, notificationPermissionGranted, notificationPermissionStatus, notificationCategoryPrefs, gracePeriodDays, onGracePeriodDays = { days -> val next = days.coerceIn(0, 7); if (next != gracePeriodDays) vm.recordExternalActivity("settings", "تعديل فترة السماح", "تم ضبط فترة السماح إلى $next يوم."); gracePeriodDays = next; settingsPrefs.edit().putInt("commercial_grace_days", gracePeriodDays).apply() }, onNotificationCategory = { key, enabled -> notificationCategoryPrefs[key] = enabled; settingsPrefs.edit().putBoolean("notify_$key", enabled).apply(); vm.recordExternalActivity("settings", "تغيير نوع إشعار", "$key: ${if (enabled) "مفعّل" else "متوقف"}.") }, onRequestNotificationPermission = ::requestNotificationPermission, onAccentColor = { color -> onAccentColor(color); vm.recordExternalActivity("settings", "تغيير لون التطبيق", "تم تغيير لون الواجهة.") }, onLanguage = { language = it; settingsPrefs.edit().putString("language", it).apply(); vm.recordExternalActivity("settings", "تغيير لغة التطبيق", "تم اختيار اللغة: $it.") }, onNotifications = { enabled -> notificationsEnabled = enabled; settingsPrefs.edit().putBoolean("installment_reminders", enabled).apply(); ReminderScheduler.schedule(context.applicationContext, enabled); vm.recordExternalActivity("settings", "تغيير التذكيرات", if (enabled) "تم تفعيل تذكيرات الأقساط." else "تم إيقاف تذكيرات الأقساط.") }, onDarkMode = { enabled -> onDarkMode(enabled); vm.recordExternalActivity("settings", "تغيير المظهر", if (enabled) "تم تفعيل الوضع الليلي." else "تم تفعيل الوضع الفاتح.") })
-                    else -> EmptySectionPage(title = page.title, modifier = Modifier.fillMaxSize())
+                    else -> EmptySectionPage(title = targetPage.title, modifier = Modifier.fillMaxSize())
+                }
                 }
                 }
             }
