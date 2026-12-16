@@ -672,7 +672,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
   set(Calendar.MINUTE,defaultMinute.coerceIn(0,59))
   set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
  }.timeInMillis)}
- val validReminder=reminderAt<due&&reminderAt>System.currentTimeMillis()
+ val validReminder=reminderAt<due&&(reminderAt>System.currentTimeMillis()||due<=System.currentTimeMillis())
  val t=pParse(total);val d=pParse(down);val n=count.toIntOrNull()
  AlertDialog(onDismissRequest=close,title={Text("إضافة منتج بالتقسيط")},text={
   Column(Modifier.heightIn(max=550.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
