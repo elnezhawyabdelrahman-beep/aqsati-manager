@@ -185,7 +185,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     ){
      Box(contentAlignment=Alignment.Center){
       Icon(Icons.Rounded.Notifications,null)
-      if(personalUnread>0)Surface(Modifier.align(Alignment.TopEnd).offset(x=(-2).dp,y=2.dp).size(9.dp),shape=RoundedCornerShape(50),color=Color(0xFF22B85A)){}
+      if(personalUnread>0)Surface(Modifier.align(Alignment.CenterEnd).offset(x=(-8).dp,y=(-8).dp).size(9.dp),shape=RoundedCornerShape(50),color=Color(0xFF22B85A)){}
      }
     }
    }
@@ -207,7 +207,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     ){
      Box(contentAlignment=Alignment.Center){
       Icon(Icons.Rounded.Notifications,null)
-      if(personalUnread>0)Surface(Modifier.align(Alignment.TopEnd).offset(x=(-2).dp,y=2.dp).size(9.dp),shape=RoundedCornerShape(50),color=Color(0xFF22B85A)){}
+      if(personalUnread>0)Surface(Modifier.align(Alignment.CenterEnd).offset(x=(-8).dp,y=(-8).dp).size(9.dp),shape=RoundedCornerShape(50),color=Color(0xFF22B85A)){}
      }
     }
    }
@@ -287,7 +287,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     ){
      Box(contentAlignment=Alignment.Center){
       Icon(Icons.Rounded.Notifications,null)
-      if(personalUnread>0)Surface(Modifier.align(Alignment.TopEnd).offset(x=(-2).dp,y=2.dp).size(9.dp),shape=RoundedCornerShape(50),color=Color(0xFF22B85A)){}
+      if(personalUnread>0)Surface(Modifier.align(Alignment.CenterEnd).offset(x=(-8).dp,y=(-8).dp).size(9.dp),shape=RoundedCornerShape(50),color=Color(0xFF22B85A)){}
      }
     }
    }

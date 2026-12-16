@@ -546,7 +546,7 @@ private fun AqsatiApp(vm: AqsatiViewModel, database: AqsatiDatabase, darkMode: B
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(Icons.Rounded.NotificationsNone, contentDescription = localizedAqsatiLabel("إشعارات النشاط التجاري"))
                                             if (hasUnread) Surface(
-                                                modifier = Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp).size(9.dp),
+                                                modifier = Modifier.align(Alignment.CenterEnd).offset(x = (-8).dp, y = (-8).dp).size(9.dp),
                                                 shape = CircleShape, color = Color(0xFF22B85A)
                                             ) {}
                                         }
