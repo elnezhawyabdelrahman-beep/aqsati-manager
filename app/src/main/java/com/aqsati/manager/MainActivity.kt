@@ -104,6 +104,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    // Compose handles the new size/orientation without destroying the current UI composition.
+    // Keeping this Activity alive preserves the active page, search, dialogs and in-progress forms.
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         intent.getStringExtra("inbox_notification_id")?.let { id ->
