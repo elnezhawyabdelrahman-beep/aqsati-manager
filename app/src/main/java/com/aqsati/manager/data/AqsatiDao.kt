@@ -381,11 +381,14 @@ interface AqsatiDao {
         }
         val baseExtra = manualInstallmentPiasters ?: (remaining / slots)
         var remainder = if (manualInstallmentPiasters == null) remaining % slots else remaining - baseExtra * (slots - 1L)
-        val calendar = Calendar.getInstance().apply { timeInMillis = firstDueAt }
+        val anchorDay = Calendar.getInstance().apply { timeInMillis = firstDueAt }.get(Calendar.DAY_OF_MONTH)
 
         for (index in 0 until slots) {
-            if (index > 0) {
-                calendar.add(Calendar.MONTH, 1)
+            val dueCalendar = Calendar.getInstance().apply {
+                timeInMillis = firstDueAt
+                set(Calendar.DAY_OF_MONTH, 1)
+                add(Calendar.MONTH, index)
+                set(Calendar.DAY_OF_MONTH, minOf(anchorDay, getActualMaximum(Calendar.DAY_OF_MONTH)))
             }
             val old = reusable.getOrNull(index)
             val alreadyPaid = old?.paidPiasters ?: 0L
@@ -397,14 +400,14 @@ interface AqsatiDao {
                 else -> "UPCOMING"
             }
             if (old != null) {
-                check(updateInstallmentScheduleRow(old.id, amount, calendar.timeInMillis, status) == 1) {
+                check(updateInstallmentScheduleRow(old.id, amount, dueCalendar.timeInMillis, status) == 1) {
                     "تعذر تحديث أحد الأقساط"
                 }
             } else {
                 addInstallments(listOf(InstallmentEntity(
                     contractId = contractId,
                     amountPiasters = amount,
-                    dueAt = calendar.timeInMillis,
+                    dueAt = dueCalendar.timeInMillis,
                     paidPiasters = 0L,
                     status = status
                 )))
@@ -434,12 +437,15 @@ interface AqsatiDao {
         require(contract.status == "ACTIVE") { "Only active contracts can be rescheduled" }
         val unpaid = getContractInstallmentsOnce(contractId).filter { it.status != "CANCELLED" && it.paidPiasters < it.amountPiasters }.sortedBy { it.dueAt }
         if (unpaid.isEmpty()) return 0
-        val calendar = Calendar.getInstance().apply { timeInMillis = firstDueAt }
+        val anchorDay = Calendar.getInstance().apply { timeInMillis = firstDueAt }.get(Calendar.DAY_OF_MONTH)
         unpaid.forEachIndexed { index, installment ->
-            if (index > 0) {
-                calendar.add(Calendar.MONTH, 1)
+            val dueCalendar = Calendar.getInstance().apply {
+                timeInMillis = firstDueAt
+                set(Calendar.DAY_OF_MONTH, 1)
+                add(Calendar.MONTH, index)
+                set(Calendar.DAY_OF_MONTH, minOf(anchorDay, getActualMaximum(Calendar.DAY_OF_MONTH)))
             }
-            updateInstallmentDueDate(installment.id, calendar.timeInMillis)
+            updateInstallmentDueDate(installment.id, dueCalendar.timeInMillis)
         }
         return unpaid.size
     }
