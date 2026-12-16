@@ -34,6 +34,7 @@ fun AqsatiDatePickerButton(
             DatePickerDialog(context, { _, year, month, day ->
                 val updated = Calendar.getInstance().apply {
                     timeInMillis = value
+                    set(Calendar.DAY_OF_MONTH, 1)
                     set(Calendar.YEAR, year)
                     set(Calendar.MONTH, month)
                     set(Calendar.DAY_OF_MONTH, day)
@@ -69,6 +70,7 @@ fun AqsatiDateTimePickerButton(
             DatePickerDialog(context, { _, year, month, day ->
                 val selectedDate = Calendar.getInstance().apply {
                     timeInMillis = value
+                    set(Calendar.DAY_OF_MONTH, 1)
                     set(Calendar.YEAR, year)
                     set(Calendar.MONTH, month)
                     set(Calendar.DAY_OF_MONTH, day)
