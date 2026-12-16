@@ -66,7 +66,11 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
             val tomorrowStart = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
             val reminderDateEnd = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 31) }.timeInMillis
             val upcoming = dao.getUpcomingInstallments(todayStart, reminderDateEnd)
-            val overdue = dao.getOverdueInstallments(now).filter { it.dueAt + graceMillis <= now }
+            val overdue = dao.getOverdueInstallments(now).filter { row ->
+                val defaultOverdueAt = row.dueAt + graceMillis
+                val configuredOverdueAt = prefs.getLong("commercial_overdue_at_${row.id}", defaultOverdueAt)
+                configuredOverdueAt > 0L && configuredOverdueAt <= now
+            }
             val overdueIds = overdue.map { it.id }.toSet()
             createChannel()
 
