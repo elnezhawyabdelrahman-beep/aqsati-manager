@@ -469,7 +469,13 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      OutlinedTextField(defaultCountText,{v->defaultCountText=v;v.toIntOrNull()?.takeIf{it in 1..120}?.let{defaultInstallmentCount=it;personalPrefs.edit().putInt("default_installment_count",it).apply();onActivityLog("settings","أقساطي الشخصية • تغيير عدد الأقساط الافتراضي إلى $it")}},label={Text("عدد الأقساط الافتراضي للمنتجات الجديدة")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)
      Text("التذكير الافتراضي للمنتجات الجديدة",fontWeight=FontWeight.SemiBold)
      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(selected=defaultReminderDays==0,onClick={defaultReminderDays=0;personalPrefs.edit().putInt("default_reminder_days",0).apply();onActivityLog("settings","أقساطي الشخصية • ضبط التذكير الافتراضي في نفس اليوم")},label={Text("نفس اليوم")});FilterChip(selected=defaultReminderDays==1,onClick={defaultReminderDays=1;personalPrefs.edit().putInt("default_reminder_days",1).apply();onActivityLog("settings","أقساطي الشخصية • ضبط التذكير قبل الاستحقاق بيوم")},label={Text("قبلها بيوم")});FilterChip(selected=defaultReminderDays==2,onClick={defaultReminderDays=2;personalPrefs.edit().putInt("default_reminder_days",2).apply();onActivityLog("settings","أقساطي الشخصية • ضبط التذكير قبل الاستحقاق بيومين")},label={Text("قبلها بيومين")})}
-     OutlinedButton(onClick={TimePickerDialog(context,{_,h,m->defaultReminderHour=h;defaultReminderMinute=m;personalPrefs.edit().putInt("default_reminder_hour",h).putInt("default_reminder_minute",m).apply();onActivityLog("settings","أقساطي الشخصية • تغيير وقت التذكير الافتراضي إلى ${pTime(h,m)}")},defaultReminderHour,defaultReminderMinute,true).show()},modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.AccessTime,null);Spacer(Modifier.width(8.dp));Text("الوقت الافتراضي: ${pTime(defaultReminderHour,defaultReminderMinute)}")}
+      val defaultTimeValue=Calendar.getInstance().apply{set(Calendar.HOUR_OF_DAY,defaultReminderHour);set(Calendar.MINUTE,defaultReminderMinute);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}.timeInMillis
+      AqsatiTimePickerButton("الوقت الافتراضي",defaultTimeValue,Modifier.fillMaxWidth()){selected->
+       val picked=Calendar.getInstance().apply{timeInMillis=selected}
+       defaultReminderHour=picked.get(Calendar.HOUR_OF_DAY);defaultReminderMinute=picked.get(Calendar.MINUTE)
+       personalPrefs.edit().putInt("default_reminder_hour",defaultReminderHour).putInt("default_reminder_minute",defaultReminderMinute).apply()
+       onActivityLog("settings","أقساطي الشخصية • تغيير وقت التذكير الافتراضي إلى ${pTime(defaultReminderHour,defaultReminderMinute)}")
+      }
      Text("تُستخدم هذه القيم عند إضافة منتج جديد، ويمكن تغيير موعده من شاشة الإضافة.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
     "notifications"->{
