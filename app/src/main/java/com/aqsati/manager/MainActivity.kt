@@ -89,6 +89,7 @@ import com.aqsati.manager.data.CashEntryEntity
 import com.aqsati.manager.ui.AqsatiViewModel
 import com.aqsati.manager.ui.CustomerManagementPage
 import com.aqsati.manager.ui.AqsatiText
+import com.aqsati.manager.ui.AqsatiDatePickerButton
 import com.aqsati.manager.ui.LocalAppLanguage
 import com.aqsati.manager.ui.localizedAqsatiLabel
 import com.aqsati.manager.security.OwnerVault
@@ -1523,18 +1524,14 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                                 val first = rows.filter { it.paidPiasters < it.amountPiasters }.minByOrNull { it.dueAt }
                                 if (first == null) feedback = "لا توجد أقساط متبقية لإعادة الجدولة."
                                 else {
-                                    val cal = Calendar.getInstance().apply { timeInMillis = first.dueAt }
-                                    DatePickerDialog(context, { _, year, month, day ->
-                                        val due = Calendar.getInstance().apply {
-                                            set(year, month, day, 9, 0, 0); set(Calendar.MILLISECOND, 0)
-                                        }.timeInMillis
+                                    AqsatiDatePickerButton("موعد أول قسط متبقٍ", first.dueAt, Modifier.fillMaxWidth()) { due ->
                                         vm.rescheduleRemainingInstallments(contract.id, due, "MONTHLY") { result ->
                                             feedback = result.fold(
                                                 { "تم تحديث مواعيد ${it} قسط متبقٍ." },
                                                 { "تعذرت إعادة الجدولة: ${it.message ?: "خطأ"}" }
                                             )
                                         }
-                                    }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                                    }
                                 }
                             }) {
                                 Icon(Icons.Rounded.Event, null); Spacer(Modifier.width(4.dp)); AqsatiText("إعادة جدولة")
@@ -1614,16 +1611,7 @@ private fun ContractsPage(vm: AqsatiViewModel) {
                         supportingText = { AqsatiText("اتركه فارغاً للتوزيع التلقائي، وآخر قسط يستوعب فرق التقريب.") },
                         singleLine = true
                     )
-                    OutlinedButton(onClick = {
-                        val cal = Calendar.getInstance().apply { timeInMillis = firstDueAt }
-                        DatePickerDialog(contextForEdit, { _, year, month, day ->
-                            firstDueAt = Calendar.getInstance().apply {
-                                set(year, month, day, 9, 0, 0); set(Calendar.MILLISECOND, 0)
-                            }.timeInMillis
-                        }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-                    }, modifier = Modifier.fillMaxWidth()) {
-                        AqsatiText("موعد أول قسط متبقٍ: ${date(firstDueAt)}")
-                    }
+                    AqsatiDatePickerButton("موعد أول قسط متبقٍ", firstDueAt, Modifier.fillMaxWidth()) { firstDueAt = it }
                     if (previewTotal != null && countValue != null && countValue > fullyPaidCount && downPiasters <= previewTotal) {
                         val previewRemaining = previewTotal - downPiasters -
                             contractRows.sumOf { it.paidPiasters }
@@ -1993,18 +1981,11 @@ private fun InstallmentsPage(
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = {
-                        val calendar = Calendar.getInstance().apply { timeInMillis = row.dueAt }
-                        DatePickerDialog(context, { _, year, month, day ->
-                            val newDate = Calendar.getInstance().apply {
-                                set(year, month, day, 9, 0, 0)
-                                set(Calendar.MILLISECOND, 0)
-                            }.timeInMillis
-                            vm.rescheduleInstallment(row.id, newDate)
-                            detailRow = null
-                            feedback = "تم تحديث موعد استحقاق القسط."
-                        }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).show()
-                    }) { AqsatiText("تعديل الموعد") }
+                    AqsatiDatePickerButton("تعديل موعد الاستحقاق", row.dueAt) { newDate ->
+                        vm.rescheduleInstallment(row.id, newDate)
+                        detailRow = null
+                        feedback = "تم تحديث موعد استحقاق القسط."
+                    }
                     if (row.paidPiasters < row.amountPiasters) {
                         Button(onClick = { detailRow = null; payingRow = row }) { AqsatiText("تسجيل تحصيل") }
                     }
@@ -2351,10 +2332,7 @@ private fun AddCashEntryDialog(
                 Spacer(Modifier.width(16.dp))
                 RadioButton(selected = direction == "OUT", onClick = { direction = "OUT" }); AqsatiText("صادر")
             }
-            OutlinedButton(onClick = {
-                val cal=Calendar.getInstance().apply{timeInMillis=createdAt}
-                DatePickerDialog(context,{_,y,m,d->createdAt=Calendar.getInstance().apply{set(y,m,d,12,0,0);set(Calendar.MILLISECOND,0)}.timeInMillis},cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show()
-            },modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.CalendarMonth,null);Spacer(Modifier.width(6.dp));AqsatiText("تاريخ الحركة: "+date(createdAt))}
+            AqsatiDatePickerButton("تاريخ الحركة", createdAt, Modifier.fillMaxWidth()) { createdAt = it }
             OutlinedTextField(note,{note=it},label={AqsatiText("ملاحظات")},modifier=Modifier.fillMaxWidth())
             Box {
                 OutlinedButton(onClick = { customerMenu = true }, modifier = Modifier.fillMaxWidth()) { AqsatiText(customers.firstOrNull { it.id == customerId }?.fullName ?: "ربط بعميل (اختياري)") }
@@ -2392,7 +2370,7 @@ private fun CashEntryEditDialog(initial: CashEntryEntity, customers: List<Custom
         OutlinedTextField(title,{title=it},label={AqsatiText("البيان")})
         OutlinedTextField(amount,{amount=it},label={AqsatiText("المبلغ بالجنيه")})
         Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=direction=="IN",onClick={direction="IN"});AqsatiText("وارد");RadioButton(selected=direction=="OUT",onClick={direction="OUT"});AqsatiText("صادر")}
-        OutlinedButton(onClick={val c=Calendar.getInstance().apply{timeInMillis=createdAt};DatePickerDialog(context,{_,y,m,d->createdAt=Calendar.getInstance().apply{set(y,m,d,12,0,0);set(Calendar.MILLISECOND,0)}.timeInMillis},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show()}){AqsatiText("تاريخ الحركة: "+date(createdAt))}
+        AqsatiDatePickerButton("تاريخ الحركة", createdAt, Modifier.fillMaxWidth()) { createdAt = it }
         OutlinedTextField(note,{note=it},label={AqsatiText("ملاحظات")})
         Box {
             OutlinedButton(onClick={customerMenu=true},modifier=Modifier.fillMaxWidth()) { AqsatiText(customers.firstOrNull{it.id==customerId}?.fullName ?: "حركة عامة للنشاط") }
@@ -2678,14 +2656,7 @@ private fun AddExpenseDialog(
                 OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("اسم المصروف") }, singleLine = true)
                 OutlinedTextField(amount, { amount = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("المبلغ بالجنيه") }, singleLine = true)
                 OutlinedTextField(category, { category = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("نوع المصروف") }, singleLine = true)
-                OutlinedButton(onClick = {
-                    val cal = Calendar.getInstance().apply { timeInMillis = createdAt }
-                    DatePickerDialog(context, { _, year, month, day ->
-                        createdAt = Calendar.getInstance().apply { set(year, month, day, 12, 0, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
-                    }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.CalendarMonth, null); Spacer(Modifier.width(7.dp)); AqsatiText("تاريخ المصروف: " + date(createdAt))
-                }
+                AqsatiDatePickerButton("تاريخ المصروف", createdAt, Modifier.fillMaxWidth()) { createdAt = it }
                 Box {
                     OutlinedButton(onClick = { customerMenu = true }, modifier = Modifier.fillMaxWidth()) {
                         AqsatiText(customers.firstOrNull { it.id == customerId }?.fullName ?: "مصروف عام للنشاط")
