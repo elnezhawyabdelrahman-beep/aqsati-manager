@@ -158,8 +158,17 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
   val rem=t-d;if(rem<count){msg="المتبقي لا يكفي لعدد الأقساط.";return}
   scope.launch{val undoBefore=PersonalBackupManager(dao).exportJson();runCatching{
    val id=dao.addPurchase(PersonalPurchaseEntity(sellerId=sid?:error("البائع غير محدد"),productName=n.trim(),totalPiasters=t,downPaymentPiasters=d,installmentCount=count,firstDueAt=first,reminderDaysBefore=lead,reminderHour=h,reminderMinute=m))
-   val cal=Calendar.getInstance().apply{timeInMillis=first};var extra=rem%count;val base=rem/count
-   val rows=(0 until count).map{idx->if(idx>0)cal.add(Calendar.MONTH,1);PersonalInstallmentEntity(purchaseId=id,amountPiasters=base+(if(extra>0){extra--;1L}else 0L),dueAt=cal.timeInMillis)}
+   val anchorDay=Calendar.getInstance().apply{timeInMillis=first}.get(Calendar.DAY_OF_MONTH)
+   var extra=rem%count;val base=rem/count
+   val rows=(0 until count).map{idx->
+    val dueCalendar=Calendar.getInstance().apply{
+     timeInMillis=first
+     set(Calendar.DAY_OF_MONTH,1)
+     add(Calendar.MONTH,idx)
+     set(Calendar.DAY_OF_MONTH,minOf(anchorDay,getActualMaximum(Calendar.DAY_OF_MONTH)))
+    }
+    PersonalInstallmentEntity(purchaseId=id,amountPiasters=base+(if(extra>0){extra--;1L}else 0L),dueAt=dueCalendar.timeInMillis)
+   }
    dao.addInstallments(rows);rows.forEach{row->PersonalReminderScheduler.schedule(context,id,row.id,row.dueAt,lead,h,m)}
   }.onSuccess{onUndoSnapshot("إضافة منتج شخصي",undoBefore);onActivityLog("personal","إضافة منتج شخصي • $n • تم إنشاء المنتج وأقساطه وجدولة تذكيرات كل قسط بصورة مستقلة.");addProduct=false;msg="تم حفظ المنتج وإنشاء الأقساط وجدولة الإشعارات."}.onFailure{msg="تعذرت إضافة المنتج: ${it.message}"}}
  }
