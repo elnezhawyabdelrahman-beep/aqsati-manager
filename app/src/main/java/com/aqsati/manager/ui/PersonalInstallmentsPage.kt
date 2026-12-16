@@ -402,10 +402,22 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
   scope.launch{val undoBefore=PersonalBackupManager(dao).exportJson();runCatching{dao.updateSellerFields(target.id,name.trim(),phone.ifBlank{null},address.ifBlank{null},notes.ifBlank{null},target.photoUri)}.onSuccess{onUndoSnapshot("تعديل بائع شخصي",undoBefore);onActivityLog("personal","تعديل بيانات بائع • ${target.name} • تم تعديل بياناته في قسم أقساطي الشخصية.");msg="تم تعديل بيانات البائع."}.onFailure{msg="تعذر تعديل البائع: ${it.message}"}}
   editingSeller=null
  }
- if(editingPersonalInstallment!=null)PInstallmentEditDialog(editingPersonalInstallment!!,{editingPersonalInstallment=null}){amount,dueAt->
-  val target=editingPersonalInstallment?:return@PInstallmentEditDialog
-  scope.launch{val undoBefore=PersonalBackupManager(dao).exportJson();runCatching{dao.updatePersonalInstallmentSafely(target.id,amount,dueAt)}.onSuccess{onUndoSnapshot("تعديل قسط شخصي",undoBefore);onActivityLog("personal","تعديل قسط شخصي #${target.id} • تم تعديل قيمته أو موعده وإعادة حساب المنتج.");msg="تم تعديل القسط وإعادة حساب إجمالي المنتج."}.onFailure{msg="تعذر تعديل القسط: ${it.message}"}}
-  editingPersonalInstallment=null
+ if(editingPersonalInstallment!=null) {
+  val target=editingPersonalInstallment!!
+  val defaultLateAt=Calendar.getInstance().apply { timeInMillis=target.dueAt; add(Calendar.DAY_OF_YEAR,2) }.timeInMillis
+  val selectedLateAt=personalPrefs.getLong("personal_overdue_at_${target.id}",defaultLateAt)
+  PInstallmentEditDialog(target,selectedLateAt,{editingPersonalInstallment=null}){amount,dueAt,overdueAt->
+   scope.launch{val undoBefore=PersonalBackupManager(dao).exportJson();runCatching{
+    dao.updatePersonalInstallmentSafely(target.id,amount,dueAt)
+    personalPrefs.edit().putLong("personal_overdue_at_${target.id}",overdueAt).apply()
+    val updated=dao.getInstallment(target.id)
+    val purchase=dao.getPurchase(target.purchaseId)
+    if(updated!=null&&purchase!=null&&updated.paidPiasters<updated.amountPiasters){
+     PersonalReminderScheduler.schedule(context,purchase.id,target.id,updated.dueAt,purchase.reminderDaysBefore,purchase.reminderHour,purchase.reminderMinute)
+    } else PersonalReminderScheduler.cancelInstallment(context,target.purchaseId,target.id)
+   }.onSuccess{onUndoSnapshot("تعديل قسط شخصي",undoBefore);onActivityLog("personal","تعديل قسط شخصي #${target.id} • تم تعديل قيمته وموعد الاستحقاق وموعد إشعار التأخير.");msg="تم تعديل القسط وموعد إشعار التأخير."}.onFailure{msg="تعذر تعديل القسط: ${it.message}"}}
+   editingPersonalInstallment=null
+  }
  }
  deletingPersonalInstallment?.let{target->AlertDialog(onDismissRequest={deletingPersonalInstallment=null},title={Text("حذف القسط")},text={Text("سيتم حذف القسط وسجل دفعاته، وتعديل إجمالي المنتج تلقائياً.")},confirmButton={TextButton(onClick={scope.launch{val undoBefore=PersonalBackupManager(dao).exportJson();TrashManager.archivePersonal(activityDao,"installment",target.id,"قسط شخصي رقم #"+target.id,undoBefore);runCatching{dao.deletePersonalInstallmentSafely(target.id)}.onSuccess{onUndoSnapshot("حذف قسط شخصي",undoBefore);onActivityLog("personal","حذف قسط شخصي #${target.id} ونقل بياناته إلى سلة المحذوفات.");PersonalReminderScheduler.cancelInstallment(context,target.purchaseId,target.id);msg="تم حذف القسط وتحديث إجمالي المنتج."}.onFailure{msg="تعذر حذف القسط: ${it.message}"};deletingPersonalInstallment=null}}){Text("حذف",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={deletingPersonalInstallment=null}){Text("إلغاء")}})}
  if(editingPersonalPayment!=null)PPersonalPaymentEditDialog(editingPersonalPayment!!,{editingPersonalPayment=null}){amount,paidAt,note->
@@ -703,11 +715,18 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  var notes by remember(initial.id){mutableStateOf(initial.notes.orEmpty())}
  AlertDialog(onDismissRequest=close,title={Text("تعديل بيانات البائع")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){OutlinedTextField(name,{name=it},label={Text("اسم البائع")});OutlinedTextField(phone,{phone=it},label={Text("رقم الهاتف")});OutlinedTextField(address,{address=it},label={Text("العنوان")});OutlinedTextField(notes,{notes=it},label={Text("ملاحظات")})}},confirmButton={TextButton(enabled=name.isNotBlank(),onClick={save(name,phone,address,notes)}){Text("حفظ")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
 }
-@Composable private fun PInstallmentEditDialog(initial:PersonalInstallmentEntity,close:()->Unit,save:(Long,Long)->Unit){
- val ctx=LocalContext.current
+@Composable private fun PInstallmentEditDialog(initial:PersonalInstallmentEntity,initialOverdueAt:Long,close:()->Unit,save:(Long,Long,Long)->Unit){
  var amount by remember(initial.id){mutableStateOf(String.format(Locale.US,"%.2f",initial.amountPiasters/100.0))}
  var due by remember(initial.id){mutableLongStateOf(initial.dueAt)}
- AlertDialog(onDismissRequest=close,title={Text("تعديل القسط")},text={Column(verticalArrangement=Arrangement.spacedBy(7.dp)){OutlinedTextField(amount,{amount=it},label={Text("قيمة القسط بالجنيه")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedButton(onClick={val c=Calendar.getInstance().apply{timeInMillis=due};DatePickerDialog(ctx,{_,y,m,d->due=Calendar.getInstance().apply{set(y,m,d,12,0,0);set(Calendar.MILLISECOND,0)}.timeInMillis},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show()}){Text("موعد الاستحقاق: ${pDate(due)}")}}},confirmButton={TextButton(onClick={pParse(amount)?.takeIf{it>0}?.let{save(it,due)}}){Text("حفظ")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
+ var overdueAt by remember(initial.id){mutableLongStateOf(initialOverdueAt)}
+ AlertDialog(onDismissRequest=close,title={Text("تعديل القسط")},text={
+  Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+   OutlinedTextField(amount,{amount=it},label={Text("قيمة القسط بالجنيه")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
+   AqsatiDatePickerButton("موعد الاستحقاق",due,Modifier.fillMaxWidth()){due=it}
+   AqsatiDateTimePickerButton("موعد إشعار التأخير",overdueAt,Modifier.fillMaxWidth()){overdueAt=it}
+   Text("موعد إشعار التأخير الافتراضي بعد يومين من الاستحقاق. يمكنك تغييره لهذا القسط فقط.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+ },confirmButton={TextButton(onClick={pParse(amount)?.takeIf{it>0}?.let{save(it,due,overdueAt)}}){Text("حفظ")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
 }
 @Composable private fun PPersonalPaymentEditDialog(initial:PersonalPaymentEntity,close:()->Unit,save:(Long,Long,String?)->Unit){
  val ctx=LocalContext.current
