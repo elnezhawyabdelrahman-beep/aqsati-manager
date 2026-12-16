@@ -64,6 +64,34 @@ object NotificationInbox {
         write(context, scope, emptyList())
     }
 
+    private fun safeTitle(title: String, id: String): String {
+        if (title.isBlank() || title.contains('{') || title.contains("ID", ignoreCase = true)) {
+            return when {
+                id.contains("overdue", true) -> "تنبيه بتأخر قسط"
+                id.startsWith("commercial_before_") -> "تذكير بموعد قسط"
+                id.startsWith("commercial_due_") -> "موعد القسط اليوم"
+                id.startsWith("personal_") -> "تنبيه قسط شخصي"
+                id.startsWith("activity_") -> "نشاط تطبيق أقساطي"
+                else -> "تنبيه من أقساطي"
+            }
+        }
+        return title.replace(Regex("\\b[A-Za-z_]{2,}\\b"), "").trim()
+            .ifBlank { "تنبيه من أقساطي" }
+    }
+
+    private fun safeMessage(message: String): String {
+        val technical = message.contains('{') || message.contains('}') ||
+            message.contains("ID ", true) || message.contains("payload", true) ||
+            message.contains("notification", true) || message.contains("json", true)
+        if (technical || message.isBlank()) {
+            return "تم تسجيل تنبيه داخل تطبيق أقساطي. افتح التطبيق للاطلاع على التفاصيل."
+        }
+        return message.replace(Regex("\\b[A-Za-z_]{2,}\\b"), "")
+            .replace(Regex("[{}\\[\\]\\\"=,:;]+"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+            .ifBlank { "تم تسجيل تنبيه داخل تطبيق أقساطي." }
+    }
+
     private fun prefs(context: Context, scope: String) =
         context.getSharedPreferences("${FILE}_${scope}", Context.MODE_PRIVATE)
 
@@ -77,8 +105,8 @@ object NotificationInbox {
                     add(
                         InboxNotification(
                             id = o.getString("id"),
-                            title = o.optString("title"),
-                            message = o.optString("message"),
+                            title = safeTitle(o.optString("title"), o.optString("id")),
+                            message = safeMessage(o.optString("message")),
                             receivedAt = o.optLong("receivedAt"),
                             isRead = o.optBoolean("isRead"),
                             contractId = if (o.has("contractId") && !o.isNull("contractId")) o.optLong("contractId") else null,

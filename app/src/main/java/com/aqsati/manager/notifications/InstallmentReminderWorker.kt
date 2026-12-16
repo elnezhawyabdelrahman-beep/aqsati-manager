@@ -158,6 +158,17 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
             .build()
         if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
             NotificationManagerCompat.from(context).notify(notificationId, notification)
+            val sentKey = when (stage) {
+                "before" -> "commercial_before_sent_$installmentId"
+                "due" -> "commercial_due_sent_$installmentId"
+                else -> "commercial_overdue_sent_$installmentId"
+            }
+            context.getSharedPreferences("aqsati_settings", Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(sentKey, true)
+                .putLong("${sentKey}_at", System.currentTimeMillis())
+                .putBoolean("commercial_reminder_sent_$installmentId", !overdue)
+                .apply()
         }
     }
 

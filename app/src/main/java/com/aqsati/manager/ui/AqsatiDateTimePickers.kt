@@ -121,3 +121,49 @@ fun AqsatiTimePickerButton(
         AqsatiText("$label: " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(value)))
     }
 }
+
+
+/** Lightweight live countdown; the worker persists the actual delivery state. */
+@Composable
+fun AqsatiReminderCountdown(value: Long, sentPreferenceKey: String) {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences(
+        if (sentPreferenceKey.startsWith("personal_")) "aqsati_personal_settings" else "aqsati_settings",
+        android.content.Context.MODE_PRIVATE
+    ) }
+    var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    var sent by androidx.compose.runtime.remember(sentPreferenceKey) {
+        androidx.compose.runtime.mutableStateOf(prefs.getBoolean(sentPreferenceKey, false))
+    }
+    androidx.compose.runtime.LaunchedEffect(value, sentPreferenceKey) {
+        while (!sent) {
+            now = System.currentTimeMillis()
+            sent = prefs.getBoolean(sentPreferenceKey, false)
+            val remaining = value - now
+            kotlinx.coroutines.delay(if (remaining in 1..3_600_000L) 15_000L else 60_000L)
+        }
+    }
+    val label = when {
+        sent -> "تم الإرسال"
+        value <= now -> "موعد الإشعار حان، وجارٍ انتظار إرساله"
+        else -> {
+            val minutes = ((value - now) + 59_999L) / 60_000L
+            val days = minutes / 1440L
+            val hours = (minutes % 1440L) / 60L
+            val rest = minutes % 60L
+            val remaining = when {
+                days > 0 && hours > 0 -> "$days يوم و$hours ساعة"
+                days > 0 -> "$days يوم"
+                hours > 0 && rest > 0 -> "$hours ساعة و$rest دقيقة"
+                hours > 0 -> "$hours ساعة"
+                else -> "$minutes دقيقة"
+            }
+            "متبقي على الإشعار: $remaining"
+        }
+    }
+    androidx.compose.material3.Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        color = if (sent) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+    )
+}

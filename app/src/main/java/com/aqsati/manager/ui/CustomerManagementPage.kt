@@ -12,12 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -36,7 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -54,7 +48,6 @@ import com.aqsati.manager.data.ContractEntity
 import com.aqsati.manager.ui.AqsatiViewModel
 import com.aqsati.manager.createAqsatiPdf
 import com.aqsati.manager.shareAqsatiPdf
-import kotlinx.coroutines.flow.collect
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -387,17 +380,6 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
     val allExpenses by vm.expenses.collectAsState()
     val allCashEntries by vm.cashEntries.collectAsState()
     val productListState = rememberLazyListState()
-    var showCustomerDocuments by remember { mutableStateOf(true) }
-    LaunchedEffect(productListState) {
-        var previousPosition = 0
-        snapshotFlow {
-            productListState.firstVisibleItemIndex * 100000 + productListState.firstVisibleItemScrollOffset
-        }.collect { position ->
-            if (position > previousPosition) showCustomerDocuments = false
-            else if (position < previousPosition) showCustomerDocuments = true
-            previousPosition = position
-        }
-    }
     LaunchedEffect(openPaymentId, openContractId, openInstallmentId, payments) {
         if (openInstallmentId != null && openContractId != null) expandedId = openContractId
         if (openPaymentId != null && openContractId != null) {
@@ -591,68 +573,50 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
             ))
         }
 
-        AnimatedVisibility(
-            visible = showCustomerDocuments,
-            enter = fadeIn() + slideInVertically(initialOffsetY = { -it / 5 }),
-            exit = fadeOut() + slideOutVertically(targetOffsetY = { -it / 5 })
-        ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val tabletLayout = maxWidth >= 600.dp
-            Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
-                Column(Modifier.fillMaxWidth().padding(if (tabletLayout) 12.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(if (tabletLayout) 6.dp else 8.dp)) {
+            Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+                Column(Modifier.fillMaxWidth().padding(if (tabletLayout) 8.dp else 5.dp), verticalArrangement = Arrangement.spacedBy(if (tabletLayout) 4.dp else 2.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            AqsatiText("مستندات إضافية للعميل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            AqsatiText("اختر نوع الكشف الذي تريد مشاركته مع العميل.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            AqsatiText("مشاركة الإيصالات", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            AqsatiText("اختر الكشف المطلوب", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            AqsatiText("مؤشر الالتزام", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            AqsatiText("${commitmentScore}٪", color = if (commitmentScore >= 80) MaterialTheme.colorScheme.tertiary else if (commitmentScore >= 50) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                            AqsatiText("الالتزام", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            AqsatiText("${commitmentScore}٪", style = MaterialTheme.typography.labelMedium, color = if (commitmentScore >= 80) MaterialTheme.colorScheme.tertiary else if (commitmentScore >= 50) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                         }
                     }
-                    LinearProgressIndicator(progress = { commitmentScore / 100f }, modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(progress = { commitmentScore / 100f }, modifier = Modifier.fillMaxWidth().height(3.dp))
                     AqsatiText(
                         if (elapsedRowsForScore.isEmpty()) "لا توجد أقساط حل موعدها بعد." else "تم سداد ${paidOnTimeRowsForScore} من ${elapsedRowsForScore.size} قسط مستحق في موعده أو ضمن فترة السماح.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (tabletLayout) 1 else 2
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1
                     )
-                    if (tabletLayout) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { shareCustomerCollections() }, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Rounded.ReceiptLong, null); Spacer(Modifier.width(5.dp)); AqsatiText("مشاركة إجمالي تحصيلات العميل")
-                            }
-                            OutlinedButton(onClick = { shareCustomerOverdue() }, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Rounded.WarningAmber, null); Spacer(Modifier.width(5.dp)); AqsatiText("مشاركة كشف الأقساط المتأخرة")
-                            }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        OutlinedButton(onClick = { shareCustomerCollections() }, modifier = Modifier.weight(1f).heightIn(min = 32.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                            Icon(Icons.Rounded.ReceiptLong, null, Modifier.size(13.dp)); Spacer(Modifier.width(3.dp))
+                            AqsatiText("التحصيلات", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { showUpcomingOptions = true }, modifier = Modifier.weight(1f)) { AqsatiText("الفترة: ${upcomingDays} يومًا قادمة") }
-                            OutlinedButton(onClick = { shareCustomerUpcoming() }, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Rounded.CalendarMonth, null); Spacer(Modifier.width(5.dp)); AqsatiText("مشاركة الأقساط القادمة")
-                            }
+                        OutlinedButton(onClick = { shareCustomerOverdue() }, modifier = Modifier.weight(1f).heightIn(min = 32.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                            Icon(Icons.Rounded.WarningAmber, null, Modifier.size(13.dp)); Spacer(Modifier.width(3.dp))
+                            AqsatiText("المتأخرة", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
-                        OutlinedButton(onClick = { shareCustomerSummary() }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Rounded.Summarize, null); Spacer(Modifier.width(7.dp)); AqsatiText("مشاركة كشف الحساب المختصر")
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { showUpcomingOptions = true }, modifier = Modifier.weight(1f).heightIn(min = 30.dp), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) {
+                            AqsatiText("الفترة: ${upcomingDays} يوم", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
-                    } else {
-                        OutlinedButton(onClick = { shareCustomerCollections() }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Rounded.ReceiptLong, null); Spacer(Modifier.width(7.dp)); AqsatiText("مشاركة إجمالي تحصيلات العميل")
+                        OutlinedButton(onClick = { shareCustomerUpcoming() }, modifier = Modifier.weight(1f).heightIn(min = 32.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                            Icon(Icons.Rounded.CalendarMonth, null, Modifier.size(13.dp)); Spacer(Modifier.width(3.dp))
+                            AqsatiText("القادمة", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
-                        OutlinedButton(onClick = { shareCustomerOverdue() }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Rounded.WarningAmber, null); Spacer(Modifier.width(7.dp)); AqsatiText("مشاركة كشف الأقساط المتأخرة")
-                        }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { showUpcomingOptions = true }, modifier = Modifier.weight(1f)) { AqsatiText("الفترة: ${upcomingDays} يومًا قادمة") }
-                            OutlinedButton(onClick = { shareCustomerUpcoming() }) {
-                                Icon(Icons.Rounded.CalendarMonth, null); Spacer(Modifier.width(5.dp)); AqsatiText("مشاركة الأقساط القادمة")
-                            }
-                        }
-                        OutlinedButton(onClick = { shareCustomerSummary() }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Rounded.Summarize, null); Spacer(Modifier.width(7.dp)); AqsatiText("مشاركة كشف الحساب المختصر")
+                        OutlinedButton(onClick = { shareCustomerSummary() }, modifier = Modifier.weight(1f).heightIn(min = 32.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                            Icon(Icons.Rounded.Summarize, null, Modifier.size(13.dp)); Spacer(Modifier.width(3.dp))
+                            AqsatiText("كشف مختصر", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                     }
                 }
             }
-        }
         }
         if (showUpcomingOptions) AlertDialog(
             onDismissRequest = { showUpcomingOptions = false },
@@ -1131,12 +1095,16 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
             set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }.timeInMillis
         val reminderAt = reminderPrefs.getLong("commercial_reminder_at_${row.id}", defaultReminderAt)
-        InstallmentEditDialog(row.amountPiasters, row.dueAt, row.note.orEmpty(), reminderAt, lateAt, onDismiss = { editingInstallment = null }) { amount, dueAt, note, selectedReminderAt, overdueAt ->
+        InstallmentEditDialog(row.id, row.amountPiasters, row.dueAt, row.note.orEmpty(), reminderAt, lateAt, onDismiss = { editingInstallment = null }) { amount, dueAt, note, selectedReminderAt, overdueAt ->
             vm.updateInstallment(row.id, amount, dueAt, note) { result ->
                 if (result.getOrDefault(false)) {
                     reminderPrefs.edit()
                         .putLong("commercial_reminder_at_${row.id}", selectedReminderAt)
                         .putLong("commercial_overdue_at_${row.id}", overdueAt)
+                        .remove("commercial_reminder_sent_${row.id}")
+                        .remove("commercial_before_sent_${row.id}")
+                        .remove("commercial_due_sent_${row.id}")
+                        .remove("commercial_overdue_sent_${row.id}")
                         .apply()
                     actionMessage = "تم تعديل القسط ومواعيد التذكير وإشعار التأخير."
                 } else actionMessage = "تعذر تعديل القسط: ${result.exceptionOrNull()?.message}"
@@ -1717,6 +1685,7 @@ private fun ContractDetailsEditDialog(initialName: String, initialNotes: String,
 
 @Composable
 private fun InstallmentEditDialog(
+    installmentId: Long,
     initialAmount: Long,
     initialDueAt: Long,
     initialNote: String,
@@ -1737,7 +1706,9 @@ private fun InstallmentEditDialog(
             OutlinedTextField(amount, { amount = it }, label = { AqsatiText("قيمة القسط بالجنيه") }, singleLine = true)
             AqsatiDatePickerButton("موعد الاستحقاق", dueAt, Modifier.fillMaxWidth()) { dueAt = it }
             AqsatiDateTimePickerButton("موعد تذكير القسط", reminderAt, Modifier.fillMaxWidth()) { reminderAt = it }
+            AqsatiReminderCountdown(reminderAt, "commercial_reminder_sent_$installmentId")
             AqsatiDateTimePickerButton("موعد إشعار التأخير", overdueAt, Modifier.fillMaxWidth()) { overdueAt = it }
+            AqsatiReminderCountdown(overdueAt, "commercial_overdue_sent_$installmentId")
             if (!validReminder) AqsatiText("يجب أن يكون التذكير قبل الاستحقاق وفي موعد لم يمر.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             if (!validOverdue) AqsatiText("يجب أن يكون إشعار التأخير بعد الاستحقاق بيوم على الأقل وفي موعد لم يمر.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("ملاحظات القسط") }, minLines = 2)

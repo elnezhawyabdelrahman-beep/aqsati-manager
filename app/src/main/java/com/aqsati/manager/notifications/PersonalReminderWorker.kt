@@ -113,6 +113,8 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
                 .build()
             if (NotificationManagerCompat.from(ctx).areNotificationsEnabled()) {
                 NotificationManagerCompat.from(ctx).notify(notificationId, notification)
+                val sentKey = if (late) "personal_overdue_sent_$installmentId" else "personal_due_sent_$installmentId"
+                prefs.edit().putBoolean(sentKey, true).putLong("${sentKey}_at", System.currentTimeMillis()).apply()
             }
             Result.success()
         } catch (_: Exception) {

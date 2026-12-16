@@ -823,10 +823,22 @@ private fun postAqsatiActivityNotification(context: android.content.Context, tit
     val channelId = "aqsati_activity_events"
     val manager = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(channelId, "نشاط تطبيق أقساطي", NotificationManager.IMPORTANCE_DEFAULT))
-    val body = details.ifBlank { "تم تنفيذ إجراء جديد داخل تطبيق أقساطي." }
-    NotificationInbox.add(context, "general", "activity_${System.currentTimeMillis()}", title, body)
+    val cleanedTitle = title.takeIf { it.isNotBlank() && !it.contains('{') && !it.contains("ID", ignoreCase = true) }
+        ?: "تنبيه من أقساطي"
+    val technicalPayload = details.contains('{') || details.contains('}') || details.contains("ID ", ignoreCase = true) ||
+        details.contains("null", ignoreCase = true) || details.contains("payload", ignoreCase = true) ||
+        details.contains("notification", ignoreCase = true) || details.contains("json", ignoreCase = true)
+    val body = if (details.isBlank() || technicalPayload) {
+        "تم تنفيذ إجراء جديد داخل تطبيق أقساطي. افتح التطبيق للاطلاع على التفاصيل."
+    } else {
+        details.replace(Regex("\\b[A-Za-z_]{2,}\\b"), "")
+            .replace(Regex("[{}\\[\\]\\\"=,:;]+"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+            .takeIf { it.isNotBlank() } ?: "تم تنفيذ إجراء جديد داخل تطبيق أقساطي."
+    }
+    NotificationInbox.add(context, "general", "activity_${System.currentTimeMillis()}", cleanedTitle, body)
     val notification = NotificationCompat.Builder(context, channelId).setSmallIcon(android.R.drawable.ic_dialog_info)
-        .setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setAutoCancel(true).build()
+        .setContentTitle(cleanedTitle).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setAutoCancel(true).build()
     NotificationManagerCompat.from(context).notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
 }
 
@@ -895,7 +907,8 @@ private fun CommercialNotificationsPage(
                     val kind = when {
                         item.id.contains("overdue", ignoreCase = true) -> "تأخير قسط"
                         item.id.startsWith("commercial_before_") || item.id.startsWith("commercial_due_") -> "تذكير قسط"
-                        else -> "إشعار عام"
+                        item.id.startsWith("activity_") -> "نشاط التطبيق"
+                        else -> "تنبيه من أقساطي"
                     }
                     Card(
                         modifier = Modifier.fillMaxWidth(),

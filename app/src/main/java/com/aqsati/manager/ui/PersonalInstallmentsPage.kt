@@ -436,6 +436,8 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     personalPrefs.edit()
      .putLong("personal_reminder_at_${target.id}",reminderAt)
      .putLong("personal_overdue_at_${target.id}",overdueAt)
+     .remove("personal_due_sent_${target.id}")
+     .remove("personal_overdue_sent_${target.id}")
      .apply()
     val updated=dao.getInstallment(target.id)
     val purchase=dao.getPurchase(target.purchaseId)
@@ -780,7 +782,9 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
    OutlinedTextField(amount,{amount=it},label={Text("قيمة القسط بالجنيه")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
    AqsatiDatePickerButton("موعد الاستحقاق",due,Modifier.fillMaxWidth()){due=it}
    AqsatiDateTimePickerButton("موعد تذكير القسط",reminderAt,Modifier.fillMaxWidth()){reminderAt=it}
+   AqsatiReminderCountdown(reminderAt, "personal_due_sent_${initial.id}")
    AqsatiDateTimePickerButton("موعد إشعار التأخير",overdueAt,Modifier.fillMaxWidth()){overdueAt=it}
+   AqsatiReminderCountdown(overdueAt, "personal_overdue_sent_${initial.id}")
    if(!validReminder)Text("يجب أن يكون التذكير قبل موعد الاستحقاق.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
    if(!validOverdue)Text("يجب أن يكون إشعار التأخير بعد الاستحقاق بيوم على الأقل وفي موعد لم يمر.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
    Text("الإعداد الافتراضي لإشعار التأخير بعد يومين من الاستحقاق. ويمكن ضبط كل موعد لهذا القسط بشكل مستقل.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
