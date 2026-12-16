@@ -1106,14 +1106,25 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
     }
     editingInstallment?.let { row ->
         val defaultLateAt = Calendar.getInstance().apply { timeInMillis = row.dueAt; add(Calendar.DAY_OF_YEAR, 2) }.timeInMillis
-        val lateAt = context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE)
-            .getLong("commercial_overdue_at_${row.id}", defaultLateAt)
-        InstallmentEditDialog(row.amountPiasters, row.dueAt, row.note.orEmpty(), lateAt, onDismiss = { editingInstallment = null }) { amount, dueAt, note, overdueAt ->
+        val reminderPrefs = context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE)
+        val lateAt = reminderPrefs.getLong("commercial_overdue_at_${row.id}", defaultLateAt)
+        val contract = contracts.firstOrNull { it.id == row.contractId }
+        val defaultReminderAt = Calendar.getInstance().apply {
+            timeInMillis = row.dueAt
+            add(Calendar.DAY_OF_YEAR, -reminderPrefs.getInt("commercial_product_reminder_days_${row.contractId}", reminderPrefs.getInt("commercial_reminder_days_before", 2)).coerceIn(0, 30))
+            set(Calendar.HOUR_OF_DAY, reminderPrefs.getInt("commercial_product_reminder_hour_${row.contractId}", reminderPrefs.getInt("commercial_reminder_hour", 9)).coerceIn(0, 23))
+            set(Calendar.MINUTE, reminderPrefs.getInt("commercial_product_reminder_minute_${row.contractId}", reminderPrefs.getInt("commercial_reminder_minute", 0)).coerceIn(0, 59))
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val reminderAt = reminderPrefs.getLong("commercial_reminder_at_${row.id}", defaultReminderAt)
+        InstallmentEditDialog(row.amountPiasters, row.dueAt, row.note.orEmpty(), reminderAt, lateAt, onDismiss = { editingInstallment = null }) { amount, dueAt, note, selectedReminderAt, overdueAt ->
             vm.updateInstallment(row.id, amount, dueAt, note) { result ->
                 if (result.getOrDefault(false)) {
-                    context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE)
-                        .edit().putLong("commercial_overdue_at_${row.id}", overdueAt).apply()
-                    actionMessage = "تم تعديل القسط وموعد إشعار التأخير."
+                    reminderPrefs.edit()
+                        .putLong("commercial_reminder_at_${row.id}", selectedReminderAt)
+                        .putLong("commercial_overdue_at_${row.id}", overdueAt)
+                        .apply()
+                    actionMessage = "تم تعديل القسط ومواعيد التذكير وإشعار التأخير."
                 } else actionMessage = "تعذر تعديل القسط: ${result.exceptionOrNull()?.message}"
             }
             editingInstallment = null
@@ -1701,24 +1712,29 @@ private fun InstallmentEditDialog(
     initialAmount: Long,
     initialDueAt: Long,
     initialNote: String,
+    initialReminderAt: Long,
     initialOverdueAt: Long,
     onDismiss: () -> Unit,
-    onSave: (Long, Long, String, Long) -> Unit
+    onSave: (Long, Long, String, Long, Long) -> Unit
 ) {
     var amount by remember(initialDueAt) { mutableStateOf(String.format(Locale.US, "%.2f", initialAmount / 100.0)) }
     var dueAt by remember(initialDueAt) { mutableLongStateOf(initialDueAt) }
+    var reminderAt by remember(initialDueAt) { mutableLongStateOf(initialReminderAt) }
     var overdueAt by remember(initialDueAt) { mutableLongStateOf(initialOverdueAt) }
     var note by remember(initialDueAt) { mutableStateOf(initialNote) }
+    val validReminder = reminderAt < dueAt && reminderAt > System.currentTimeMillis()
+    val validOverdue = overdueAt >= dueAt + 86_400_000L && overdueAt > System.currentTimeMillis()
     AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("تعديل القسط") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(amount, { amount = it }, label = { AqsatiText("قيمة القسط بالجنيه") }, singleLine = true)
             AqsatiDatePickerButton("موعد الاستحقاق", dueAt, Modifier.fillMaxWidth()) { dueAt = it }
+            AqsatiDateTimePickerButton("موعد تذكير القسط", reminderAt, Modifier.fillMaxWidth()) { reminderAt = it }
             AqsatiDateTimePickerButton("موعد إشعار التأخير", overdueAt, Modifier.fillMaxWidth()) { overdueAt = it }
+            if (!validReminder) AqsatiText("يجب أن يكون التذكير قبل الاستحقاق وفي موعد لم يمر.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (!validOverdue) AqsatiText("يجب أن يكون إشعار التأخير بعد الاستحقاق بيوم على الأقل وفي موعد لم يمر.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("ملاحظات القسط") }, minLines = 2)
-            AqsatiText("موعد إشعار التأخير الافتراضي بعد يومين من الاستحقاق، ويمكن تغييره لهذا القسط فقط.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } },
-        confirmButton = { TextButton(onClick = { parseMoneyLocal(amount).takeIf { it > 0L }?.let { onSave(it, dueAt, note, overdueAt) } }) { AqsatiText("حفظ") } },
+        confirmButton = { TextButton(enabled = validReminder && validOverdue, onClick = { parseMoneyLocal(amount).takeIf { it > 0L }?.let { onSave(it, dueAt, note, reminderAt, overdueAt) } }) { AqsatiText("حفظ") } },
         dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } })
 }
 
