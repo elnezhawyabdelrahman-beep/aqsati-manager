@@ -1105,9 +1105,16 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
             dismissButton = { TextButton(onClick = { deletingContract = null }) { AqsatiText("إلغاء") } })
     }
     editingInstallment?.let { row ->
-        InstallmentEditDialog(row.amountPiasters, row.dueAt, row.note.orEmpty(), onDismiss = { editingInstallment = null }) { amount, dueAt, note ->
+        val defaultLateAt = Calendar.getInstance().apply { timeInMillis = row.dueAt; add(Calendar.DAY_OF_YEAR, 2) }.timeInMillis
+        val lateAt = context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE)
+            .getLong("commercial_overdue_at_${row.id}", defaultLateAt)
+        InstallmentEditDialog(row.amountPiasters, row.dueAt, row.note.orEmpty(), lateAt, onDismiss = { editingInstallment = null }) { amount, dueAt, note, overdueAt ->
             vm.updateInstallment(row.id, amount, dueAt, note) { result ->
-                actionMessage = if (result.getOrDefault(false)) "تم تعديل القسط وإجمالي العملية." else "تعذر تعديل القسط: ${result.exceptionOrNull()?.message}"
+                if (result.getOrDefault(false)) {
+                    context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE)
+                        .edit().putLong("commercial_overdue_at_${row.id}", overdueAt).apply()
+                    actionMessage = "تم تعديل القسط وموعد إشعار التأخير."
+                } else actionMessage = "تعذر تعديل القسط: ${result.exceptionOrNull()?.message}"
             }
             editingInstallment = null
         }
@@ -1690,22 +1697,28 @@ private fun ContractDetailsEditDialog(initialName: String, initialNotes: String,
 }
 
 @Composable
-private fun InstallmentEditDialog(initialAmount: Long, initialDueAt: Long, initialNote: String, onDismiss: () -> Unit, onSave: (Long, Long, String) -> Unit) {
-    val context = LocalContext.current
+private fun InstallmentEditDialog(
+    initialAmount: Long,
+    initialDueAt: Long,
+    initialNote: String,
+    initialOverdueAt: Long,
+    onDismiss: () -> Unit,
+    onSave: (Long, Long, String, Long) -> Unit
+) {
     var amount by remember(initialDueAt) { mutableStateOf(String.format(Locale.US, "%.2f", initialAmount / 100.0)) }
     var dueAt by remember(initialDueAt) { mutableLongStateOf(initialDueAt) }
+    var overdueAt by remember(initialDueAt) { mutableLongStateOf(initialOverdueAt) }
     var note by remember(initialDueAt) { mutableStateOf(initialNote) }
     AlertDialog(onDismissRequest = onDismiss, title = { AqsatiText("تعديل القسط") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(amount, { amount = it }, label = { AqsatiText("قيمة القسط بالجنيه") }, singleLine = true)
-            OutlinedButton(onClick = {
-                val cal = Calendar.getInstance().apply { timeInMillis = dueAt }
-                DatePickerDialog(context, { _, y, m, d -> dueAt = Calendar.getInstance().apply { set(y,m,d,12,0,0); set(Calendar.MILLISECOND,0) }.timeInMillis },
-                    cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-            }) { AqsatiText("موعد الاستحقاق: " + SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(dueAt))) }
+            AqsatiDatePickerButton("موعد الاستحقاق", dueAt, Modifier.fillMaxWidth()) { dueAt = it }
+            AqsatiDateTimePickerButton("موعد إشعار التأخير", overdueAt, Modifier.fillMaxWidth()) { overdueAt = it }
             OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { AqsatiText("ملاحظات القسط") }, minLines = 2)
+            AqsatiText("موعد إشعار التأخير الافتراضي بعد يومين من الاستحقاق، ويمكن تغييره لهذا القسط فقط.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } },
-        confirmButton = { TextButton(onClick = { parseMoneyLocal(amount).takeIf { it > 0L }?.let { onSave(it, dueAt, note) } }) { AqsatiText("حفظ") } },
+        confirmButton = { TextButton(onClick = { parseMoneyLocal(amount).takeIf { it > 0L }?.let { onSave(it, dueAt, note, overdueAt) } }) { AqsatiText("حفظ") } },
         dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } })
 }
 
