@@ -129,7 +129,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  val actionablePersonal=pendingPersonal.filter{it.dueAt<=now}
  val personalUnread=personalInbox.count{!it.isRead}
  fun refreshPersonalInbox(){personalInbox=NotificationInbox.all(context,"personal")}
- fun openPersonalNotificationCenter(){refreshPersonalInbox();showPersonalNotifications=true}
+ fun openPersonalNotificationCenter(){NotificationInbox.markAllRead(context,"personal");refreshPersonalInbox();showPersonalNotifications=true}
  val personalExportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
   if(uri!=null)scope.launch{runCatching{
    val json=withContext(Dispatchers.IO){PersonalBackupManager(dao).exportJson()}
@@ -175,7 +175,19 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  Column(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
   if(pid==null && sid==null) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
    Column(Modifier.weight(1f)) { Text("أقساطي الشخصية",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.ExtraBold); Text("مساحة مستقلة لمشترياتك الشخصية",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-   Box(Modifier.size(48.dp),contentAlignment=Alignment.Center){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)};if(personalUnread>0)Surface(Modifier.align(Alignment.Center).offset(x=9.dp,y=8.dp).size(10.dp),shape=RoundedCornerShape(50),color=Color(0xFF22B85A)){} }
+   Box(Modifier.size(48.dp),contentAlignment=Alignment.Center){
+    Surface(
+     modifier=Modifier.size(42.dp).clickable{openPersonalNotificationCenter()},
+     shape=RoundedCornerShape(12.dp),
+     color=if(personalUnread>0)Color.Transparent else Color(0xFFE5E7EB),
+     border=if(personalUnread>0)androidx.compose.foundation.BorderStroke(1.5.dp,Color(0xFF22B85A)) else null
+    ){
+     Box(contentAlignment=Alignment.Center){
+      Icon(Icons.Rounded.Notifications,null)
+      if(personalUnread>0)Surface(Modifier.align(Alignment.TopEnd).offset(x=(-2).dp,y=2.dp).size(9.dp),shape=RoundedCornerShape(50),color=Color(0xFF22B85A)){}
+     }
+    }
+   }
    IconButton(onClick={showPersonalSettings=true}) { Icon(Icons.Rounded.Settings,null) }
   }
   when{
@@ -185,7 +197,19 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
      Column(Modifier.weight(1f)){Text(product.productName,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text(seller?.name.orEmpty(),style=MaterialTheme.typography.bodySmall)}
      IconButton(onClick={editingPurchaseDetails=product}){Icon(Icons.Rounded.Edit,null)}
      IconButton(onClick={deletingPurchase=product}){Icon(Icons.Rounded.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)}
-     Box(Modifier.size(48.dp),contentAlignment=Alignment.Center){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)};if(personalUnread>0)Surface(Modifier.align(Alignment.Center).offset(x=9.dp,y=8.dp).size(10.dp),shape=RoundedCornerShape(50),color=Color(0xFF22B85A)){} }
+     Box(Modifier.size(48.dp),contentAlignment=Alignment.Center){
+    Surface(
+     modifier=Modifier.size(42.dp).clickable{openPersonalNotificationCenter()},
+     shape=RoundedCornerShape(12.dp),
+     color=if(personalUnread>0)Color.Transparent else Color(0xFFE5E7EB),
+     border=if(personalUnread>0)androidx.compose.foundation.BorderStroke(1.5.dp,Color(0xFF22B85A)) else null
+    ){
+     Box(contentAlignment=Alignment.Center){
+      Icon(Icons.Rounded.Notifications,null)
+      if(personalUnread>0)Surface(Modifier.align(Alignment.TopEnd).offset(x=(-2).dp,y=2.dp).size(9.dp),shape=RoundedCornerShape(50),color=Color(0xFF22B85A)){}
+     }
+    }
+   }
      IconButton(onClick={showPersonalSettings=true}){Icon(Icons.Rounded.Settings,null)}
     }
     val paid=(product.downPaymentPiasters+payments.filter{p->productRows.any{it.id==p.installmentId}}.sumOf{it.amountPiasters}).coerceAtMost(product.totalPiasters)
@@ -253,7 +277,19 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     Row(verticalAlignment=Alignment.CenterVertically){
      IconButton(onClick={sid=null}){Icon(Icons.Rounded.ArrowBack,null)}
      Column(Modifier.weight(1f)){Text(seller.name,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("مشترياتك من هذا البائع",style=MaterialTheme.typography.bodySmall)}
-     Box(Modifier.size(48.dp),contentAlignment=Alignment.Center){IconButton(onClick={openPersonalNotificationCenter()}){Icon(Icons.Rounded.Notifications,null)};if(personalUnread>0)Surface(Modifier.align(Alignment.Center).offset(x=9.dp,y=8.dp).size(10.dp),shape=RoundedCornerShape(50),color=Color(0xFF22B85A)){} }
+     Box(Modifier.size(48.dp),contentAlignment=Alignment.Center){
+    Surface(
+     modifier=Modifier.size(42.dp).clickable{openPersonalNotificationCenter()},
+     shape=RoundedCornerShape(12.dp),
+     color=if(personalUnread>0)Color.Transparent else Color(0xFFE5E7EB),
+     border=if(personalUnread>0)androidx.compose.foundation.BorderStroke(1.5.dp,Color(0xFF22B85A)) else null
+    ){
+     Box(contentAlignment=Alignment.Center){
+      Icon(Icons.Rounded.Notifications,null)
+      if(personalUnread>0)Surface(Modifier.align(Alignment.TopEnd).offset(x=(-2).dp,y=2.dp).size(9.dp),shape=RoundedCornerShape(50),color=Color(0xFF22B85A)){}
+     }
+    }
+   }
      IconButton(onClick={showPersonalSettings=true}){Icon(Icons.Rounded.Settings,null)}
      IconButton(onClick={sellerInfo=true}){Icon(Icons.Rounded.Info,null)}
      IconButton(onClick={editingSeller=seller}){Icon(Icons.Rounded.Edit,null)}
