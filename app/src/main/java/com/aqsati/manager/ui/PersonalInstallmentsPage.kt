@@ -660,21 +660,35 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  AlertDialog(onDismissRequest=close,title={Text("إضافة بائع")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){OutlinedTextField(name,{name=it},label={Text("اسم البائع *")});OutlinedTextField(phone,{phone=it},label={Text("رقم الهاتف (اختياري)")});OutlinedTextField(address,{address=it},label={Text("العنوان (اختياري)")});OutlinedTextField(notes,{notes=it},label={Text("ملاحظات (اختياري)")});OutlinedButton(onClick={picker.launch("image/*")}){Icon(Icons.Rounded.AddPhotoAlternate,null);Text(if(photo==null)"إضافة صورة اختيارية" else "تم اختيار الصورة")}}},confirmButton={TextButton(enabled=name.isNotBlank(),onClick={save(name,phone.ifBlank{null},address.ifBlank{null},notes.ifBlank{null},photo)}){Text("إضافة")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
 }
 @Composable private fun PProductDialog(close:()->Unit,defaultCount:Int,defaultDays:Int,defaultHour:Int,defaultMinute:Int,save:(String,String,String,String,Long,String,String,String)->Unit){
- val ctx=LocalContext.current;var name by remember{mutableStateOf("")};var total by remember{mutableStateOf("")};var down by remember{mutableStateOf("0")};var count by remember{mutableStateOf(defaultCount.toString())}
- var due by remember{mutableLongStateOf(Calendar.getInstance().apply{add(Calendar.MONTH,1)}.timeInMillis)};var days by remember{mutableStateOf(defaultDays.toString())};var hour by remember{mutableStateOf(defaultHour.toString())};var minute by remember{mutableStateOf(defaultMinute.toString())}
- AlertDialog(onDismissRequest=close,title={Text("إضافة منتج بالتقسيط")},text={Column(Modifier.heightIn(max=550.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
-  OutlinedTextField(name,{name=it},label={Text("اسم المنتج *")});OutlinedTextField(total,{total=it},label={Text("السعر الإجمالي بالتقسيط *")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(down,{down=it},label={Text("المقدم")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(count,{count=it},label={Text("عدد الأقساط")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
-  OutlinedButton(onClick={val c=Calendar.getInstance().apply{timeInMillis=due};DatePickerDialog(ctx,{_,y,m,d->c.set(y,m,d);due=c.timeInMillis},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show()},modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.CalendarMonth,null);Text("تاريخ أول قسط: ${pDate(due)}")}
-  Text("موعد الإشعار",fontWeight=FontWeight.SemiBold)
-  Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-   FilterChip(selected=days=="0",onClick={days="0"},label={Text("نفس يوم الاستحقاق")})
-   FilterChip(selected=days=="1",onClick={days="1"},label={Text("قبل الموعد بيوم")})
+ var name by remember{mutableStateOf("")}
+ var total by remember{mutableStateOf("")}
+ var down by remember{mutableStateOf("0")}
+ var count by remember{mutableStateOf(defaultCount.toString())}
+ var due by remember{mutableLongStateOf(Calendar.getInstance().apply{add(Calendar.MONTH,1)}.timeInMillis)}
+ var reminderAt by remember{mutableLongStateOf(Calendar.getInstance().apply{
+  timeInMillis=due
+  add(Calendar.DAY_OF_YEAR,-defaultDays.coerceIn(0,30))
+  set(Calendar.HOUR_OF_DAY,defaultHour.coerceIn(0,23))
+  set(Calendar.MINUTE,defaultMinute.coerceIn(0,59))
+  set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
+ }.timeInMillis)}
+ val validReminder=reminderAt<due&&reminderAt>System.currentTimeMillis()
+ val t=pParse(total);val d=pParse(down);val n=count.toIntOrNull()
+ AlertDialog(onDismissRequest=close,title={Text("إضافة منتج بالتقسيط")},text={
+  Column(Modifier.heightIn(max=550.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+   OutlinedTextField(name,{name=it},label={Text("اسم المنتج *")},modifier=Modifier.fillMaxWidth())
+   OutlinedTextField(total,{total=it},label={Text("السعر الإجمالي بالتقسيط *")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
+   OutlinedTextField(down,{down=it},label={Text("المقدم")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
+   OutlinedTextField(count,{count=it},label={Text("عدد الأقساط")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth())
+   AqsatiDatePickerButton("تاريخ أول قسط",due,Modifier.fillMaxWidth()){due=it}
+   AqsatiDateTimePickerButton("موعد التذكير",reminderAt,Modifier.fillMaxWidth()){reminderAt=it}
+   if(!validReminder)Text("اختر موعد تذكير مستقبلياً وقبل موعد الاستحقاق.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+   if(t!=null&&d!=null&&n!=null&&n>0&&d<=t)Text("المتبقي: ${pMoney(t-d)} • القسط التقريبي: ${pMoney((t-d)/n)}",color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.bodySmall)
   }
-  OutlinedButton(onClick={TimePickerDialog(ctx,{_,h,m->hour=h.toString();minute=m.toString()},hour.toIntOrNull()?:9,minute.toIntOrNull()?:0,true).show()},modifier=Modifier.fillMaxWidth()){
-   Icon(Icons.Rounded.AccessTime,null);Spacer(Modifier.width(8.dp));Text("موعد الإشعار: ${pTime(hour.toIntOrNull()?:9,minute.toIntOrNull()?:0)}")
-  }
-  val t=pParse(total);val d=pParse(down);val n=count.toIntOrNull();if(t!=null&&d!=null&&n!=null&&n>0&&d<=t)Text("المتبقي: ${pMoney(t-d)} • القسط التقريبي: ${pMoney((t-d)/n)}",color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.bodySmall)
- }},confirmButton={TextButton(onClick={save(name,total,down,count,due,days,hour,minute)}){Text("حفظ وإنشاء الأقساط")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
+ },confirmButton={TextButton(enabled=name.isNotBlank()&&validReminder,onClick={
+  val selected=Calendar.getInstance().apply{timeInMillis=reminderAt}
+  save(name,total,down,count,due,pDaysBetween(due,reminderAt).toString(),selected.get(Calendar.HOUR_OF_DAY).toString(),selected.get(Calendar.MINUTE).toString())
+ }){Text("حفظ وإنشاء الأقساط")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
 }
 @Composable private fun PPaymentDialog(remaining:Long,close:()->Unit,save:(Long,String?)->Unit){
  var amount by remember{mutableStateOf((remaining/100.0).toString())};var note by remember{mutableStateOf("")}
@@ -687,18 +701,22 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
 }
 
 @Composable private fun PPurchaseEditDialog(initial:PersonalPurchaseEntity,sellers:List<PersonalSellerEntity>,close:()->Unit,save:(String,Long,Long,Long,Int,Long,Int,Int,Int)->Unit){
- val ctx=LocalContext.current
  var name by remember(initial.id){mutableStateOf(initial.productName)}
  var sellerId by remember(initial.id){mutableLongStateOf(initial.sellerId)}
  var total by remember(initial.id){mutableStateOf(String.format(Locale.US,"%.2f",initial.totalPiasters/100.0))}
  var down by remember(initial.id){mutableStateOf(String.format(Locale.US,"%.2f",initial.downPaymentPiasters/100.0))}
  var count by remember(initial.id){mutableStateOf(initial.installmentCount.toString())}
  var due by remember(initial.id){mutableLongStateOf(initial.firstDueAt)}
- var days by remember(initial.id){mutableStateOf(initial.reminderDaysBefore.toString())}
- var hour by remember(initial.id){mutableStateOf(initial.reminderHour.toString())}
- var minute by remember(initial.id){mutableStateOf(initial.reminderMinute.toString())}
+ var reminderAt by remember(initial.id){mutableLongStateOf(Calendar.getInstance().apply{
+  timeInMillis=initial.firstDueAt
+  add(Calendar.DAY_OF_YEAR,-initial.reminderDaysBefore.coerceIn(0,30))
+  set(Calendar.HOUR_OF_DAY,initial.reminderHour)
+  set(Calendar.MINUTE,initial.reminderMinute)
+  set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
+ }.timeInMillis)}
  var sellerMenu by remember{mutableStateOf(false)}
  val totalValue=pParse(total);val downValue=pParse(down);val countValue=count.toIntOrNull()
+ val validReminder=reminderAt<due&&reminderAt>System.currentTimeMillis()
  AlertDialog(onDismissRequest=close,title={Text("تعديل اتفاق الشراء بالكامل")},text={
   Column(Modifier.fillMaxWidth().heightIn(max=570.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)){
    Text("بيانات المنتج",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
@@ -716,14 +734,16 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
     Text("المتبقي للأقساط: ${pMoney(remaining)} • متوسط القسط: ${pMoney(remaining/countValue)}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.SemiBold)
    }
    Text("جدول السداد",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
-   OutlinedButton(onClick={val c=Calendar.getInstance().apply{timeInMillis=due};DatePickerDialog(ctx,{_,y,m,d->due=Calendar.getInstance().apply{set(y,m,d,12,0,0);set(Calendar.MILLISECOND,0)}.timeInMillis},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show()},modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.CalendarMonth,null);Spacer(Modifier.width(7.dp));Text("أول قسط: ${pDate(due)}")}
-   Text("موعد التذكير",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
-   Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(0,1,3,7).forEach{value->FilterChip(selected=days==value.toString(),onClick={days=value.toString()},label={Text(if(value==0)"يوم الاستحقاق" else "قبل $value يوم")})}}
-   OutlinedButton(onClick={TimePickerDialog(ctx,{_,h,m->hour=h.toString();minute=m.toString()},hour.toIntOrNull()?:9,minute.toIntOrNull()?:0,true).show()},modifier=Modifier.fillMaxWidth()){Icon(Icons.Rounded.AccessTime,null);Spacer(Modifier.width(7.dp));Text("وقت التذكير: ${pTime(hour.toIntOrNull()?:9,minute.toIntOrNull()?:0)}")}
+   AqsatiDatePickerButton("أول قسط",due,Modifier.fillMaxWidth()){due=it}
+   AqsatiDateTimePickerButton("موعد التذكير",reminderAt,Modifier.fillMaxWidth()){reminderAt=it}
+   if(!validReminder)Text("اختر موعد تذكير مستقبلياً وقبل موعد الاستحقاق.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
    Text("سيتم الحفاظ على كل الدفعات المسجلة، وإعادة توزيع المتبقي على الجدول الجديد. لا يمكن جعل الإجمالي الجديد أقل من المبالغ المدفوعة بالفعل.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
   }
- },confirmButton={TextButton(enabled=name.isNotBlank()&&sellers.any{it.id==sellerId}&&totalValue!=null&&totalValue>0&&downValue!=null&&countValue!=null&&countValue in 1..120&&downValue<=totalValue,onClick={
-  if(totalValue!=null&&downValue!=null&&countValue!=null)save(name.trim(),sellerId,totalValue,downValue,countValue,due,days.toIntOrNull()?:1,hour.toIntOrNull()?:9,minute.toIntOrNull()?:0)
+ },confirmButton={TextButton(enabled=name.isNotBlank()&&sellers.any{it.id==sellerId}&&totalValue!=null&&totalValue>0&&downValue!=null&&countValue!=null&&countValue in 1..120&&downValue<=totalValue&&validReminder,onClick={
+  if(totalValue!=null&&downValue!=null&&countValue!=null){
+   val selected=Calendar.getInstance().apply{timeInMillis=reminderAt}
+   save(name.trim(),sellerId,totalValue,downValue,countValue,due,pDaysBetween(due,reminderAt),selected.get(Calendar.HOUR_OF_DAY),selected.get(Calendar.MINUTE))
+  }
  }){Text("حفظ الاتفاق وإعادة جدولة الأقساط")}},dismissButton={TextButton(onClick=close){Text("إلغاء")}})
 }
 @Composable private fun PSellerEditDialog(initial:PersonalSellerEntity,close:()->Unit,save:(String,String,String,String)->Unit){
