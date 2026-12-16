@@ -50,6 +50,11 @@ import java.util.Locale
 private fun pMoney(v:Long)=FinancialPrivacy.display(v)
 private fun pParse(v:String):Long?=v.trim().replace(",","").toDoubleOrNull()?.takeIf{it>=0}?.let{(it*100).toLong()}
 private fun pDate(v:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.getDefault()).format(Date(v))
+private fun pDaysBetween(later:Long,earlier:Long):Int{
+ val end=Calendar.getInstance().apply{timeInMillis=later;set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}
+ val start=Calendar.getInstance().apply{timeInMillis=earlier;set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}
+ return ((end.timeInMillis-start.timeInMillis)/86_400_000L).toInt().coerceIn(0,30)
+}
 private fun pTime(hour:Int,minute:Int)=String.format(Locale("ar","EG"),"%02d:%02d",hour,minute)
 private fun showPersonalPartialPaymentNotification(context:android.content.Context,seller:String,product:String,index:Int,paid:Long,remaining:Long,purchaseId:Long,installmentId:Long){
  val body="إجمالي المدفوع من القسط رقم $index لمنتج $product لدى $seller: ${pMoney(paid)}. المتبقي ${pMoney(remaining)}."
