@@ -53,6 +53,13 @@ object PersonalReminderScheduler {
         hour: Int,
         minute: Int
     ) {
+        val dueDayEnd = Calendar.getInstance().apply {
+            timeInMillis = dueAt
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }.timeInMillis
         val due = Calendar.getInstance().apply {
             timeInMillis = dueAt
             set(Calendar.HOUR_OF_DAY, hour.coerceIn(0, 23))
@@ -75,7 +82,7 @@ object PersonalReminderScheduler {
             .getLong("personal_overdue_at_$installmentId", 0L)
         val overdueAt = if (savedOverdueAt >= due.timeInMillis + TimeUnit.DAYS.toMillis(1)) savedOverdueAt else defaultOverdueAt
 
-        if (reminderEnabled && reminderAt > System.currentTimeMillis() && reminderAt < due.timeInMillis) {
+        if (reminderEnabled && reminderAt > System.currentTimeMillis() && reminderAt < dueDayEnd) {
             enqueue(context, dueWorkName(purchaseId, installmentId), purchaseId, installmentId,
                 reminderAt - System.currentTimeMillis(), false, reminderAt)
         } else {

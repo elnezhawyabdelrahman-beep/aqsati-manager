@@ -47,6 +47,7 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
             val row = db.personalInstallmentsDao().getInstallmentOnce(installmentId) ?: return Result.success()
             if (row.paidPiasters >= row.amountPiasters) return Result.success()
             val purchase = db.personalInstallmentsDao().getPurchase(purchaseId) ?: return Result.success()
+            if (!late && !prefs.getBoolean("personal_reminder_enabled_purchase_$purchaseId", true)) return Result.success()
             if (row.purchaseId != purchaseId) return Result.success()
             val all = db.personalInstallmentsDao().installmentsForPurchase(purchaseId)
             if (all.none { it.id == installmentId }) return Result.success()
@@ -65,7 +66,11 @@ class PersonalReminderWorker(context: Context, params: WorkerParameters) : Corou
             if (late && scheduledOverdueAt > 0L && scheduledOverdueAt < todayStart) return Result.success()
             if (!late && scheduledReminderAt > 0L && now < scheduledReminderAt) return Result.retry()
             if (!late && scheduledReminderAt > 0L && scheduledReminderAt < todayStart) return Result.success()
-            if (!late && now >= row.dueAt) return Result.success()
+            val dueDayEnd = Calendar.getInstance().apply {
+                timeInMillis = row.dueAt
+                set(Calendar.HOUR_OF_DAY,23);set(Calendar.MINUTE,59);set(Calendar.SECOND,59);set(Calendar.MILLISECOND,999)
+            }.timeInMillis
+            if (!late && now >= dueDayEnd) return Result.success()
 
             val seller = db.personalInstallmentsDao().sellerForPurchase(purchase.sellerId)
             if (Build.VERSION.SDK_INT >= 26) {
