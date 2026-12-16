@@ -62,14 +62,20 @@ object PersonalReminderScheduler {
         }.timeInMillis
         val graceDays = context.getSharedPreferences("aqsati_personal_settings", Context.MODE_PRIVATE)
             .getInt("personal_grace_days", 2).coerceIn(0, 7)
-        val overdueAt = (due.clone() as Calendar).apply {
+        val defaultOverdueAt = (due.clone() as Calendar).apply {
             add(Calendar.DAY_OF_YEAR, graceDays)
         }.timeInMillis
+        val overdueAt = context.getSharedPreferences("aqsati_personal_settings", Context.MODE_PRIVATE)
+            .getLong("personal_overdue_at_$installmentId", defaultOverdueAt)
 
         enqueue(context, dueWorkName(purchaseId, installmentId), purchaseId, installmentId,
             reminderAt - System.currentTimeMillis(), false)
-        enqueue(context, overdueWorkName(purchaseId, installmentId), purchaseId, installmentId,
-            overdueAt - System.currentTimeMillis(), true)
+        if (overdueAt > System.currentTimeMillis()) {
+            enqueue(context, overdueWorkName(purchaseId, installmentId), purchaseId, installmentId,
+                overdueAt - System.currentTimeMillis(), true)
+        } else {
+            WorkManager.getInstance(context).cancelUniqueWork(overdueWorkName(purchaseId, installmentId))
+        }
     }
 
     fun cancelInstallment(context: Context, purchaseId: Long, installmentId: Long) {
