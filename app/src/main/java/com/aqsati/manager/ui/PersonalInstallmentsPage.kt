@@ -733,7 +733,7 @@ private fun showPersonalPartialPaymentNotification(context:android.content.Conte
  var due by remember(initial.id){mutableLongStateOf(initial.dueAt)}
  var reminderAt by remember(initial.id){mutableLongStateOf(initialReminderAt)}
  var overdueAt by remember(initial.id){mutableLongStateOf(initialOverdueAt)}
- val validReminder=reminderAt<due
+ val validReminder=reminderAt<due&&reminderAt>System.currentTimeMillis()
  val validOverdue=overdueAt>=due+java.util.concurrent.TimeUnit.DAYS.toMillis(1)&&overdueAt>System.currentTimeMillis()
  AlertDialog(onDismissRequest=close,title={Text("تعديل القسط")},text={
   Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
