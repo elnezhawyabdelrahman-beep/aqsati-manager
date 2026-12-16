@@ -26,13 +26,15 @@ object PersonalReminderScheduler {
         purchaseId: Long,
         installmentId: Long,
         delay: Long,
-        overdue: Boolean
+        overdue: Boolean,
+        overdueAt: Long = 0L
     ) {
         val request = OneTimeWorkRequestBuilder<PersonalReminderWorker>()
             .setInputData(workDataOf(
                 "purchaseId" to purchaseId,
                 "installmentId" to installmentId,
-                "overdue" to overdue
+                "overdue" to overdue,
+                "overdueAt" to overdueAt
             ))
             .addTag("personal_purchase_$purchaseId")
             .addTag("personal_installment_$installmentId")
@@ -72,7 +74,7 @@ object PersonalReminderScheduler {
             reminderAt - System.currentTimeMillis(), false)
         if (overdueAt > System.currentTimeMillis()) {
             enqueue(context, overdueWorkName(purchaseId, installmentId), purchaseId, installmentId,
-                overdueAt - System.currentTimeMillis(), true)
+                overdueAt - System.currentTimeMillis(), true, overdueAt)
         } else {
             WorkManager.getInstance(context).cancelUniqueWork(overdueWorkName(purchaseId, installmentId))
         }
