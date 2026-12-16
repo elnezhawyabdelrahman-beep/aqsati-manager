@@ -1652,7 +1652,7 @@ private fun ContractFinancialEditDialog(
         set(Calendar.HOUR_OF_DAY, defaultHour); set(Calendar.MINUTE, defaultMinute)
         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis) }
-    val validReminderAt = reminderAt < due && reminderAt > System.currentTimeMillis()
+    val validReminderAt = reminderAt < due && (reminderAt > System.currentTimeMillis() || due <= System.currentTimeMillis())
     var paidFromCash by remember(initial.id) { mutableStateOf(initial.purchaseCostPaidFromCash) }
     var validation by remember { mutableStateOf("") }
     val price = parseMoneyLocal(cashPrice)
