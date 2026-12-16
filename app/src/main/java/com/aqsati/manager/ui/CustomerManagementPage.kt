@@ -1061,7 +1061,7 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
         val contractRows = vm.installments.value.filter { it.contractId == contract.id && it.status != "CANCELLED" }
         val firstDue = contractRows.filter { it.paidPiasters < it.amountPiasters }.minByOrNull { it.dueAt }?.dueAt ?: contract.firstDueAt
         ContractFinancialEditDialog(contract, vm.purchaseCostPiasters(contract) ?: 0L, firstDue, contractRows.sumOf { it.paidPiasters },
-            onDismiss = { editingContract = null }) { name, notes, cashPrice, increase, down, count, due, purchaseCost, paidFromCash, photoUri ->
+            onDismiss = { editingContract = null }) { name, notes, cashPrice, increase, down, count, due, purchaseCost, paidFromCash, photoUri, reminderAt ->
             vm.reviseContractFinancials(
                 contractId = contract.id, productName = name, notes = notes,
                 cashPricePiasters = cashPrice, increasePercent = increase,
@@ -1070,7 +1070,20 @@ private fun CustomerProductsPanel(customer: CustomerEntity, vm: AqsatiViewModel,
                 newPurchaseCostPiasters = purchaseCost, purchaseCostPaidFromCash = paidFromCash
             ) { result ->
                 actionMessage = result.fold(
-                    { "تم تعديل بيانات المنتج والأسعار والمقدم والتكلفة وجدول الأقساط." },
+                    {
+                        val selected = Calendar.getInstance().apply { timeInMillis = reminderAt }
+                        val dueDay = Calendar.getInstance().apply { timeInMillis = due; set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0) }
+                        val reminderDay = Calendar.getInstance().apply { timeInMillis = reminderAt; set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0) }
+                        val lead = ((dueDay.timeInMillis-reminderDay.timeInMillis)/86_400_000L).toInt().coerceIn(0,30)
+                        val prefs = context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE)
+                        val editor = prefs.edit()
+                            .putInt("commercial_product_reminder_days_${contract.id}", lead)
+                            .putInt("commercial_product_reminder_hour_${contract.id}", selected.get(Calendar.HOUR_OF_DAY))
+                            .putInt("commercial_product_reminder_minute_${contract.id}", selected.get(Calendar.MINUTE))
+                        contractRows.forEach { editor.remove("commercial_reminder_at_${it.id}") }
+                        editor.apply()
+                        "تم تعديل بيانات المنتج والأسعار والمقدم والتكلفة وجدول الأقساط ومواعيد التذكير."
+                    },
                     { "تعذر تعديل العملية: ${it.message ?: "خطأ"}" }
                 )
             }
@@ -1617,7 +1630,7 @@ private fun ContractPhotoPickerRow(selectedUri: String?, onSelected: (String?) -
 private fun ContractFinancialEditDialog(
     initial: ContractEntity, initialPurchaseCost: Long, initialFirstDueAt: Long, initialPaidSoFar: Long,
     onDismiss: () -> Unit,
-    onSave: (String, String, Long, Double, Long, Int, Long, Long, Boolean, String?) -> Unit
+    onSave: (String, String, Long, Double, Long, Int, Long, Long, Boolean, String?, Long) -> Unit
 ) {
     val context = LocalContext.current
     var name by remember(initial.id) { mutableStateOf(initial.productName) }
@@ -1629,6 +1642,16 @@ private fun ContractFinancialEditDialog(
     var down by remember(initial.id) { mutableStateOf(String.format(Locale.US, "%.2f", initial.downPaymentPiasters / 100.0)) }
     var count by remember(initial.id) { mutableStateOf(initial.installmentCount.toString()) }
     var due by remember(initial.id) { mutableLongStateOf(initialFirstDueAt) }
+    val reminderPrefs = remember(context) { context.getSharedPreferences("aqsati_settings", android.content.Context.MODE_PRIVATE) }
+    val defaultLead = reminderPrefs.getInt("commercial_product_reminder_days_${initial.id}", reminderPrefs.getInt("commercial_reminder_days_before", 2)).coerceIn(0, 30)
+    val defaultHour = reminderPrefs.getInt("commercial_product_reminder_hour_${initial.id}", reminderPrefs.getInt("commercial_reminder_hour", 9)).coerceIn(0, 23)
+    val defaultMinute = reminderPrefs.getInt("commercial_product_reminder_minute_${initial.id}", reminderPrefs.getInt("commercial_reminder_minute", 0)).coerceIn(0, 59)
+    var reminderAt by remember(initial.id) { mutableLongStateOf(Calendar.getInstance().apply {
+        timeInMillis = initialFirstDueAt; add(Calendar.DAY_OF_YEAR, -defaultLead)
+        set(Calendar.HOUR_OF_DAY, defaultHour); set(Calendar.MINUTE, defaultMinute)
+        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis) }
+    val validReminderAt = reminderAt < due && reminderAt > System.currentTimeMillis()
     var paidFromCash by remember(initial.id) { mutableStateOf(initial.purchaseCostPaidFromCash) }
     var validation by remember { mutableStateOf("") }
     val price = parseMoneyLocal(cashPrice)
@@ -1665,12 +1688,14 @@ private fun ContractFinancialEditDialog(
                 AqsatiText("متوسط القسط الجديد: ${moneyText((total - downPayment - initialPaidSoFar).coerceAtLeast(0L) / installmentCount)}")
             }
             AqsatiDatePickerButton("موعد أول قسط متبقٍ", due, Modifier.fillMaxWidth()) { due = it }
+            AqsatiDateTimePickerButton("موعد التذكير", reminderAt, Modifier.fillMaxWidth()) { reminderAt = it }
+            if (!validReminderAt) AqsatiText("اختر موعد تذكير مستقبلياً وقبل الاستحقاق.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             if (validation.isNotBlank()) AqsatiText(validation, color = MaterialTheme.colorScheme.error)
             AqsatiText("سيتم الحفاظ على التحصيلات السابقة وتسجيل فرق المقدم أو تكلفة الشراء كحركة تسوية في الصندوق.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } },
         confirmButton = { Button(enabled = name.isNotBlank() && price > 0L && cost > 0L && downPayment in 0..price &&
-            increase != null && increase.isFinite() && increase >= 0.0 && installmentCount != null && installmentCount > 0,
-            onClick = { if (increase != null && installmentCount != null) onSave(name.trim(), notes, price, increase, downPayment, installmentCount, due, cost, paidFromCash, photoUri) }) {
+            increase != null && increase.isFinite() && increase >= 0.0 && installmentCount != null && installmentCount > 0 && validReminderAt,
+            onClick = { if (increase != null && installmentCount != null) onSave(name.trim(), notes, price, increase, downPayment, installmentCount, due, cost, paidFromCash, photoUri, reminderAt) }) {
             AqsatiText("حفظ التعديلات")
         } },
         dismissButton = { TextButton(onClick = onDismiss) { AqsatiText("إلغاء") } }
