@@ -1209,6 +1209,13 @@ private fun AddCustomerProductScreen(
     var reminderLeadDays by remember { mutableIntStateOf(reminderPrefs.getInt("commercial_reminder_days_before", 2).coerceIn(0, 30)) }
     var reminderHour by remember { mutableIntStateOf(reminderPrefs.getInt("commercial_reminder_hour", 9).coerceIn(0, 23)) }
     var reminderMinute by remember { mutableIntStateOf(reminderPrefs.getInt("commercial_reminder_minute", 0).coerceIn(0, 59)) }
+    var reminderAt by remember { mutableLongStateOf(Calendar.getInstance().apply {
+        timeInMillis = firstDue
+        add(Calendar.DAY_OF_YEAR, -reminderLeadDays)
+        set(Calendar.HOUR_OF_DAY, reminderHour); set(Calendar.MINUTE, reminderMinute)
+        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis) }
+    val validReminderAt = reminderAt < firstDue && reminderAt > System.currentTimeMillis()
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
 
@@ -1231,7 +1238,7 @@ private fun AddCustomerProductScreen(
     val valid = product.isNotBlank() && costValue > 0L && cashValue > 0L &&
         percentValue != null && percentValue >= java.math.BigDecimal.ZERO &&
         downValue in 0..cashValue && monthCount in 1..120 && firstDue > 0L &&
-        total > 0L && remaining > 0L
+        total > 0L && remaining > 0L && validReminderAt
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(
@@ -1288,24 +1295,10 @@ private fun AddCustomerProductScreen(
                     OutlinedTextField(months, { months = it; error = "" }, modifier = Modifier.fillMaxWidth(),
                         label = { AqsatiText("عدد الأشهر") }, suffix = { AqsatiText("شهر") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    Text("موعد إشعار هذا المنتج", fontWeight = FontWeight.SemiBold)
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0, 1, 2, 3, 7, 14, 30).forEach { days ->
-                            FilterChip(selected = reminderLeadDays == days, onClick = { reminderLeadDays = days },
-                                label = { AqsatiText(if (days == 0) "نفس اليوم" else "$days يوم") })
-                        }
-                    }
-                    OutlinedButton(onClick = {
-                        TimePickerDialog(context, { _, hour, minute ->
-                            reminderHour = hour
-                            reminderMinute = minute
-                        }, reminderHour, reminderMinute, true).show()
-                    }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.AccessTime, null)
-                        Spacer(Modifier.width(8.dp))
-                        AqsatiText("وقت الإشعار: " + String.format(Locale("ar", "EG"), "%02d:%02d", reminderHour, reminderMinute))
-                    }
-                    AqsatiText("يمكنك تحديد موعد مختلف لكل منتج.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("موعد تذكير الأقساط", fontWeight = FontWeight.SemiBold)
+                    AqsatiDateTimePickerButton("موعد التذكير الأول", reminderAt, Modifier.fillMaxWidth()) { reminderAt = it }
+                    if (!validReminderAt) AqsatiText("اختر موعد تذكير مستقبلياً وقبل موعد أول قسط.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    AqsatiText("سيُطبّق نفس الفارق والساعة على الأقساط الشهرية التالية، ويمكنك تعديل موعد كل قسط لاحقاً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     AqsatiDatePickerButton("موعد أول قسط", firstDue, Modifier.fillMaxWidth()) { firstDue = it }
                 }
             }
@@ -1350,10 +1343,14 @@ private fun AddCustomerProductScreen(
                             onResult = { result ->
                                 saving = false
                                 result.onSuccess { contractId ->
+                                    val selectedReminder = Calendar.getInstance().apply { timeInMillis = reminderAt }
+                                    val dueDay = Calendar.getInstance().apply { timeInMillis = firstDue; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+                                    val reminderDay = Calendar.getInstance().apply { timeInMillis = reminderAt; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+                                    val leadDays = ((dueDay.timeInMillis - reminderDay.timeInMillis) / 86_400_000L).toInt().coerceIn(0, 30)
                                     reminderPrefs.edit()
-                                        .putInt("commercial_product_reminder_days_$contractId", reminderLeadDays)
-                                        .putInt("commercial_product_reminder_hour_$contractId", reminderHour)
-                                        .putInt("commercial_product_reminder_minute_$contractId", reminderMinute)
+                                        .putInt("commercial_product_reminder_days_$contractId", leadDays)
+                                        .putInt("commercial_product_reminder_hour_$contractId", selectedReminder.get(Calendar.HOUR_OF_DAY))
+                                        .putInt("commercial_product_reminder_minute_$contractId", selectedReminder.get(Calendar.MINUTE))
                                         .apply()
                                     onSaved()
                                 }.onFailure { error = it.message ?: "تعذر حفظ العملية. حاول مرة أخرى." }
