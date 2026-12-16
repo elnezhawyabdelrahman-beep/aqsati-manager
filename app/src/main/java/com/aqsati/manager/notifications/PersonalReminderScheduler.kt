@@ -34,7 +34,8 @@ object PersonalReminderScheduler {
                 "purchaseId" to purchaseId,
                 "installmentId" to installmentId,
                 "overdue" to overdue,
-                "overdueAt" to overdueAt
+                "overdueAt" to overdueAt,
+                "reminderAt" to if (overdue) 0L else delay + System.currentTimeMillis()
             ))
             .addTag("personal_purchase_$purchaseId")
             .addTag("personal_installment_$installmentId")
@@ -59,9 +60,11 @@ object PersonalReminderScheduler {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        val reminderAt = (due.clone() as Calendar).apply {
+        val defaultReminderAt = (due.clone() as Calendar).apply {
             add(Calendar.DAY_OF_YEAR, -daysBefore.coerceIn(0, 30))
         }.timeInMillis
+        val reminderAt = context.getSharedPreferences("aqsati_personal_settings", Context.MODE_PRIVATE)
+            .getLong("personal_reminder_at_$installmentId", defaultReminderAt)
         val graceDays = context.getSharedPreferences("aqsati_personal_settings", Context.MODE_PRIVATE)
             .getInt("personal_grace_days", 2).coerceIn(0, 7)
         val defaultOverdueAt = (due.clone() as Calendar).apply {
@@ -70,8 +73,12 @@ object PersonalReminderScheduler {
         val overdueAt = context.getSharedPreferences("aqsati_personal_settings", Context.MODE_PRIVATE)
             .getLong("personal_overdue_at_$installmentId", defaultOverdueAt)
 
-        enqueue(context, dueWorkName(purchaseId, installmentId), purchaseId, installmentId,
-            reminderAt - System.currentTimeMillis(), false)
+        if (reminderAt > System.currentTimeMillis() && reminderAt < due.timeInMillis) {
+            enqueue(context, dueWorkName(purchaseId, installmentId), purchaseId, installmentId,
+                reminderAt - System.currentTimeMillis(), false, reminderAt)
+        } else {
+            WorkManager.getInstance(context).cancelUniqueWork(dueWorkName(purchaseId, installmentId))
+        }
         if (overdueAt > System.currentTimeMillis()) {
             enqueue(context, overdueWorkName(purchaseId, installmentId), purchaseId, installmentId,
                 overdueAt - System.currentTimeMillis(), true, overdueAt)
