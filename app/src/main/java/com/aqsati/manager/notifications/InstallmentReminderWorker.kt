@@ -82,7 +82,12 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
                 val reminderDay = Calendar.getInstance().apply { timeInMillis = dueDay; add(Calendar.DAY_OF_YEAR, -leadDays) }.timeInMillis
                 val clock = Calendar.getInstance()
                 val afterChosenTime = clock.get(Calendar.HOUR_OF_DAY) > hour || (clock.get(Calendar.HOUR_OF_DAY) == hour && clock.get(Calendar.MINUTE) >= minute)
-                if (reminderDay == todayStart && afterChosenTime) {
+                val customReminderAt = prefs.getLong("commercial_reminder_at_${row.id}", 0L)
+                val reminderIsDue = if (customReminderAt > 0L) {
+                    customReminderAt >= todayStart && customReminderAt < tomorrowStart &&
+                        customReminderAt < row.dueAt && now >= customReminderAt
+                } else reminderDay == todayStart && afterChosenTime
+                if (reminderIsDue) {
                     val isBefore = dueDay > todayStart
                     val stage = if (isBefore) "before" else "due"
                     val key = "commercial_${stage}_notified_${row.id}"
